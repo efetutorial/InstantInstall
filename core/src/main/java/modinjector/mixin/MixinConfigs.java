@@ -7,6 +7,8 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -46,6 +48,7 @@ import static modinjector.bytecode.Redefinitions.classBytes;
 import static modinjector.bytecode.Redefinitions.redefineClass;
 import static modinjector.mixin.MethodOverrides.overrideInherited;
 import static modinjector.mixin.MixinApplier.delegate;
+import static modinjector.mixin.MixinApplier.handlersOf;
 import static modinjector.mixin.MixinApplier.postApply;
 
 public final class MixinConfigs {
@@ -61,6 +64,11 @@ public final class MixinConfigs {
 
 	public static Set<String> modIds() {
 		return Collections.unmodifiableSet(modIds);
+	}
+
+	/** Id of the mod that has injected the method, null if it is not from a mixin. */
+	public static String modOf(String method) {
+		return Arrays.stream(method.split("\\$")).filter(modIds::contains).findFirst().orElse(null);
 	}
 
 	public static Object mixinProcessor() throws ReflectiveOperationException {
@@ -80,6 +88,18 @@ public final class MixinConfigs {
 		Field configs = processor.getClass().getDeclaredField("configs");
 		configs.setAccessible(true);
 		return (List<?>) configs.get(processor);
+	}
+
+	/** Forgets mixins of the mods, returns their targetClasses: they keep the changes until they are rebuilt. */
+	public static Set<Class<?>> remove(Collection<String> mods) throws ReflectiveOperationException {
+		Set<Class<?>> changed = new HashSet<>();
+		for (Object config : List.copyOf(mixinConfigs())) {
+			IMixinConfig info = (IMixinConfig) config;
+			if (!info.hasDecoration(FabricUtil.KEY_MOD_ID) || !mods.contains((String) info.getDecoration(FabricUtil.KEY_MOD_ID))) continue;
+			mixinConfigs().remove(config);
+			for (Class<?> target : targets) if (info.getTargets().contains(target.getName())) changed.add(target);
+		}
+		return changed;
 	}
 
 	// MIXINS
@@ -113,6 +133,12 @@ public final class MixinConfigs {
 		return found;
 	}
 
+	/** Mixins of the mods into the class. */
+	public static List<ClassNode> mixinsOf(Collection<String> mods, String target) {
+		return ModClasses.mixins().stream().filter(name -> mods.contains(ModClasses.owner(name)))
+				.map(ModClasses::get).filter(mixin -> mixinTargets(mixin).contains(target)).toList();
+	}
+
 	public static List<String> mixinTargets(ClassNode mixin) {
 		List<String> targets = new ArrayList<>();
 		if (mixin.invisibleAnnotations == null) return targets;
@@ -143,8 +169,9 @@ public final class MixinConfigs {
 		@SuppressWarnings("unchecked")
 		List<Object> pendingConfigs = (List<Object>) pendingField.get(processor);
 
+		Map<String, Object> handles = new HashMap<>();
 		for (Map.Entry<String, ConfigFile> config : configs.entrySet()) {
-			Object mixinConfig = registerConfig(config.getKey(), config.getValue().content(), config.getValue().modId());
+			Object mixinConfig = registerConfig(config.getKey(), config.getValue(), handles);
 			if (mixinConfig != null) pendingConfigs.add(mixinConfig);
 		}
 
@@ -163,13 +190,16 @@ public final class MixinConfigs {
 		for (Class<?> aClass : keys) {
 			byte[] before = classBytes(aClass);
 			if (printDebugClasses) Files.write(new File("before_us_mixins.class").toPath(), before);
+			Class<?> oldHandlers = handlersOf(Type.getInternalName(aClass));
 			redefineClass(aClass, postApply(readClass(before), readClass(bytesAfter.get(aClass))));
-			overrideInherited(aClass);
+			if (handlersOf(Type.getInternalName(aClass)) != oldHandlers) overrideInherited(aClass); // the same - no mod changes the class anymore
 		}
 	}
 
-	public static Object registerConfig(String name, String content, String modId) throws Exception {
-		JsonObject json = new Gson().fromJson(content, JsonObject.class);
+	/** @param handles - registered configs by name: parents of this one are there, and it gets there too */
+	private static Object registerConfig(String name, ConfigFile file, Map<String, Object> handles) throws Exception {
+		String modId = file.modId();
+		JsonObject json = new Gson().fromJson(file.content(), JsonObject.class);
 		json.addProperty("required", false);
 		Class<?> mixinConfigClazz = Class.forName("org.spongepowered.asm.mixin.transformer.MixinConfig");
 		// Mixin has its own version of Gson that reads everything in a different way.
@@ -180,9 +210,12 @@ public final class MixinConfigs {
 				IMixinService.class, String.class, MixinEnvironment.class, IMixinConfigSource.class);
 		onLoad.setAccessible(true);
 		String uniqueName = modId + "_" + System.currentTimeMillis() + "_" + name;
-		ModResources.add(uniqueName, content.getBytes(StandardCharsets.UTF_8)); // MixinExtras reads the config again on its own
+		ModResources.add(uniqueName, file.content().getBytes(StandardCharsets.UTF_8)); // MixinExtras reads the config again on its own
 		MixinEnvironment environment = MixinEnvironment.getDefaultEnvironment();
-		if (!(boolean) onLoad.invoke(mixinConfig, MixinService.getService(), uniqueName, environment, (IMixinConfigSource) null)) {
+		Method assignParent = mixinConfigClazz.getDeclaredMethod("assignParent", Config.class);
+		assignParent.setAccessible(true);
+		if (!(boolean) onLoad.invoke(mixinConfig, MixinService.getService(), uniqueName, environment, (IMixinConfigSource) null)
+				|| file.parent() != null && !(boolean) assignParent.invoke(mixinConfig, handles.get(file.parent()))) {
 			System.out.println("[Injector] Mixin rejected config " + name + " of " + modId);
 			return null;
 		}
@@ -200,7 +233,9 @@ public final class MixinConfigs {
 		getHandleMethod.setAccessible(true);
 		Method registerConfiguration = Mixins.class.getDeclaredMethod("registerConfiguration", Config.class);
 		registerConfiguration.setAccessible(true);
-		registerConfiguration.invoke(null, getHandleMethod.invoke(mixinConfig));
+		Object handle = getHandleMethod.invoke(mixinConfig);
+		registerConfiguration.invoke(null, handle);
+		handles.put(name, handle);
 		return mixinConfig;
 	}
 }
