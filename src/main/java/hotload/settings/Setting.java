@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Properties;
 
 import net.fabricmc.loader.api.FabricLoader;
+import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /** What the player can turn off. Everything is on by default. */
@@ -18,6 +19,7 @@ public enum Setting {
 	REOPEN_WORLD,
 	TURN_OFF_CRASHING_MODS;
 
+	private static final Logger logger = LoggerFactory.getLogger("Hotload");
 	private static final Path file = FabricLoader.getInstance().getConfigDir().resolve("hotload.properties");
 	private static final Properties saved = read();
 
@@ -38,7 +40,7 @@ public enum Setting {
 				saved.store(writer, null);
 			}
 		} catch (IOException e) {
-			LoggerFactory.getLogger("Hotload").error("Can't save settings", e);
+			logger.error("Can't save settings", e);
 		}
 	}
 
@@ -48,7 +50,7 @@ public enum Setting {
 		try (Reader reader = Files.newBufferedReader(file)) {
 			properties.load(reader);
 		} catch (IOException | IllegalArgumentException e) {
-			LoggerFactory.getLogger("Hotload").error("Can't read settings", e);
+			logger.error("Can't read settings", e);
 		}
 		return properties;
 	}
