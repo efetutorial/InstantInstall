@@ -37,6 +37,7 @@ import static modinjector.Natives.deoptimizeReaders;
 import static modinjector.bytecode.ClassTools.loadClasses;
 import static modinjector.bytecode.ClassTools.supertypes;
 import static modinjector.bytecode.Redefinitions.applyRedefinitions;
+import static modinjector.bytecode.Redefinitions.applyToMods;
 import static modinjector.bytecode.Redefinitions.collect;
 import static modinjector.bytecode.Redefinitions.discard;
 import static modinjector.mixin.MethodOverrides.applyForcedOverrides;
@@ -46,7 +47,6 @@ import static modinjector.mixin.MixinConfigs.collectMixins;
 import static modinjector.mixin.MixinConfigs.initMixins;
 import static modinjector.mixin.MixinConfigs.mixinConfigs;
 import static modinjector.mods.AccessWideners.applyAccessWidener;
-import static modinjector.mods.ModReader.checkDependencies;
 import static modinjector.mods.ModReader.readMod;
 import static modinjector.mods.ModReader.sortClasses;
 import static modinjector.mods.ModRegistry.register;
@@ -84,11 +84,11 @@ public final class Injector {
 					System.out.println("[Injector] Nothing to load");
 					return false;
 				}
-				checkDependencies(mods.keySet());
 				Method addMod = FabricLoaderImpl.class.getDeclaredMethod("addMod", ModCandidateImpl.class);
 				addMod.setAccessible(true);
 				for (ModCandidateImpl mod : mods.keySet()) addMod.invoke(FabricLoaderImpl.INSTANCE, mod); // mixin plugins already look for their mod
 				Set<Class<?>> changed = applyMods(mods);
+				applyToMods();
 				EventReplay events = new EventReplay();
 				boolean hasNewEntries = register(mods); // mixins are enabled last, otherwise the game would call them before the mod is ready
 				applyRedefinitions();
