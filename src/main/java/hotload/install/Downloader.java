@@ -11,9 +11,11 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 
 import hotload.inspection.ModFile;
 import hotload.modrinth.Modrinth;
@@ -28,14 +30,30 @@ final class Downloader {
 
 	private static final Path MODS_FOLDER = FabricLoader.getInstance().getGameDir().resolve("mods");
 
+	/** Results of {@link #find} that are not downloaded yet, by the id of the project. */
+	private static final Map<String, CompletableFuture<List<Version>>> found = new ConcurrentHashMap<>();
+
 	private Downloader() {}
 
-	/** The mod and everything it requires, without what is loaded already. */
-	static List<ModFile> download(Project project) throws IOException {
-		Version version = newestOf(Modrinth.versions(project).join()).orElseThrow(() -> new IOException(project.title() + " has no version for this game"));
-		List<Version> versions = new ArrayList<>();
-		collect(version, versions, new HashSet<>(Set.of(project.id())));
+	/** Starts to look for the mod and everything it requires, so that {@link #download} has less to wait for. */
+	static CompletableFuture<List<Version>> find(Project project) {
+		return found.computeIfAbsent(project.id(), id -> CompletableFuture.supplyAsync(() -> {
+			Version version = newestOf(Modrinth.versions(project).join())
+					.orElseThrow(() -> new IllegalStateException(project.title() + " has no version for this game"));
+			List<Version> versions = new ArrayList<>();
+			collect(version, versions, new HashSet<>(Set.of(id)));
+			return versions;
+		}));
+	}
 
+	/** The mod and everything it requires, without what is loaded already. */
+	static List<ModFile> download(Project project) {
+		List<Version> versions;
+		try {
+			versions = find(project).join();
+		} finally {
+			found.remove(project.id()); // the next attempt asks again
+		}
 		List<CompletableFuture<ModFile>> mods = versions.stream().map(Version::file).map(Downloader::download).toList(); // all at once
 		return mods.stream().map(CompletableFuture::join).filter(mod -> !mod.isLoaded()).toList();
 	}
@@ -43,10 +61,10 @@ final class Downloader {
 	/** Adds the version after everything it requires. */
 	private static void collect(Version version, List<Version> versions, Set<String> visited) {
 		List<String> required = version.dependencies().stream().filter(Dependency::isRequired).map(Dependency::projectId).toList();
-		List<CompletableFuture<List<Version>>> found = Modrinth.projects(required).join().stream()
+		List<CompletableFuture<List<Version>>> dependencies = Modrinth.projects(required).join().stream()
 				.filter(dependency -> !Installer.isLoaded(dependency) && visited.add(dependency.id()))
 				.map(Modrinth::versions).toList();
-		for (CompletableFuture<List<Version>> dependency : found) {
+		for (CompletableFuture<List<Version>> dependency : dependencies) {
 			// jars for several loaders also list what only the others need
 			newestOf(dependency.join()).ifPresent(newest -> collect(newest, versions, visited));
 		}
