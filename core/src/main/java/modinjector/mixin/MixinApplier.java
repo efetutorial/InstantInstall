@@ -1,7 +1,6 @@
 package modinjector.mixin;
 
 import java.io.File;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.util.ArrayDeque;
@@ -225,8 +224,6 @@ public final class MixinApplier {
 
 	/** Mixin puts inner classes of mixins in the package of targetClass, but the mixin code has moved to another one. They become public here. */
 	private static void defineInnerClasses(ClassNode external, Target target, Map<String, String> types) throws Exception {
-		Field delegate = classLoader.getClass().getDeclaredField("delegate");
-		delegate.setAccessible(true);
 		Pattern generated = Pattern.compile(Pattern.quote(target.name()) + "\\$.+\\$[0-9a-f]{32}"); // Mixin ends the names with a UUID, 32 hex digits
 		Set<String> known = new HashSet<>();
 		Deque<ClassNode> queue = new ArrayDeque<>(Collections.singleton(external));
@@ -236,7 +233,7 @@ public final class MixinApplier {
 				for (AbstractInsnNode insn : method.instructions) {
 					String name = mentionedClass(insn);
 					if (!generated.matcher(name).matches() || !known.add(name)) continue;
-					ClassNode inner = readClass(bytesAfterMixins(delegate.get(classLoader), name.replace('/', '.')));
+					ClassNode inner = readClass(bytesAfterMixins(name.replace('/', '.')));
 					queue.add(inner);
 					redirect(inner, target, Collections.emptySet(), types);
 					int hidden = Opcodes.ACC_PRIVATE | Opcodes.ACC_PROTECTED;

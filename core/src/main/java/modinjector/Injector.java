@@ -51,7 +51,6 @@ import static modinjector.game.Game.attempt;
 import static modinjector.mixin.MethodOverrides.applyForcedOverrides;
 import static modinjector.mixin.MethodOverrides.hasJumps;
 import static modinjector.mixin.MethodOverrides.overriddenJdkNames;
-import static modinjector.mixin.MixinApplier.delegate;
 import static modinjector.mixin.MixinConfigs.collectMixins;
 import static modinjector.mixin.MixinConfigs.initMixins;
 import static modinjector.mixin.MixinConfigs.mixinConfigs;
@@ -193,11 +192,9 @@ public final class Injector {
 
 	/** Applies all known mixins and the new ones to the classes from the beginning. */
 	private static void rebuild(Set<Class<?>> classes, Map<String, ConfigFile> newConfigs) throws Exception {
-		Field delegate = classLoader.getClass().getDeclaredField("delegate");
-		delegate.setAccessible(true);
 		classes.forEach(MethodOverrides::forgetOriginals);
 		forgetAddedMethods();
-		initMixins(delegate.get(classLoader), newConfigs, classes);
+		initMixins(newConfigs, classes);
 		applyForcedOverrides(classes);
 	}
 

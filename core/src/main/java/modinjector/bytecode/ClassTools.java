@@ -17,6 +17,8 @@ import org.objectweb.asm.tree.ClassNode;
 
 import static modinjector.Environment.classLoader;
 import static modinjector.Environment.trusted;
+import static modinjector.bytecode.Reflection.get;
+import static modinjector.bytecode.Reflection.invoke;
 
 public final class ClassTools {
 
@@ -61,17 +63,13 @@ public final class ClassTools {
 	}
 
 	/** Bytecode of a class of the game after all mixins, as Knot would load it. */
-	public static byte[] bytesAfterMixins(Object knotClassDelegate, String className) throws ReflectiveOperationException {
-		Method getBytes = knotClassDelegate.getClass().getDeclaredMethod("getPostMixinClassByteArray", String.class, boolean.class);
-		getBytes.setAccessible(true);
-		// true is only used for a Log4j class, see MinecraftGameProvider.setupLogHandler
-		return (byte[]) getBytes.invoke(knotClassDelegate, className, false);
+	public static byte[] bytesAfterMixins(String className) throws ReflectiveOperationException {
+		return (byte[]) invoke(get(classLoader, "delegate"), "getPostMixinClassByteArray", className, false); // true is only used for a Log4j class, see MinecraftGameProvider.setupLogHandler
 	}
 
 	/** The class as it is in the game, without mixins. */
 	public static ClassNode classBeforeMixins(Class<?> clazz) throws ReflectiveOperationException {
-		Object delegate = Reflection.get(classLoader, "delegate");
-		return readClass((byte[]) Reflection.invoke(delegate, "getPreMixinClassByteArray", clazz.getName(), true));
+		return readClass((byte[]) invoke(get(classLoader, "delegate"), "getPreMixinClassByteArray", clazz.getName(), true));
 	}
 
 	public static Class<?> findTarget(String internalName) {
