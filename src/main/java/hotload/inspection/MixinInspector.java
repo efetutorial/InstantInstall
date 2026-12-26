@@ -16,7 +16,10 @@ import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
@@ -41,14 +44,28 @@ final class MixinInspector {
 	/** Their objects live in the open world. The next world gets new ones, made by constructors that mixins have changed already. */
 	private static final List<Class<?>> WORLD_OBJECTS = List.of(BlockEntity.class, Entity.class, Level.class, MinecraftServer.class);
 
+	/** What the methods that save and load objects of the world get. */
+	private static final List<String> SAVED_DATA = List.of(Type.getDescriptor(ValueInput.class), Type.getDescriptor(ValueOutput.class));
+
 	private MixinInspector() {}
 
 	static Support inspect(byte[] bytecode) {
-		ClassNode node = new ClassNode();
-		new ClassReader(bytecode).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG);
-		if (changes(node, "<init>")) new ClassReader(bytecode).accept(node = new ClassNode(), ClassReader.SKIP_DEBUG); // the code matters too
-		ClassNode mixin = node;
+		ClassNode signatures = read(bytecode, ClassReader.SKIP_CODE);
+		ClassNode mixin = changes(signatures, "<init>") ? read(bytecode, 0) : signatures; // the code of such hooks matters too
 		return targets(mixin).stream().map(target -> inspect(mixin, target)).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME);
+	}
+
+	/** Whether the class is a mixin with hooks in the methods that save or load entities and blocks. */
+	static boolean changesSaves(byte[] bytecode) {
+		ClassNode node = read(bytecode, ClassReader.SKIP_CODE);
+		return !targets(node).isEmpty() && node.methods.stream().filter(method -> (method.access & Opcodes.ACC_ABSTRACT) == 0)
+				.anyMatch(method -> SAVED_DATA.stream().anyMatch(method.desc::contains));
+	}
+
+	private static ClassNode read(byte[] bytecode, int flags) {
+		ClassNode node = new ClassNode();
+		new ClassReader(bytecode).accept(node, flags | ClassReader.SKIP_DEBUG);
+		return node;
 	}
 
 	private static Support inspect(ClassNode mixin, String target) {

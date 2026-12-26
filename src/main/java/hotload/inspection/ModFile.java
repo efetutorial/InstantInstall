@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BinaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -22,7 +23,7 @@ import net.fabricmc.loader.impl.metadata.NestedJarEntry;
 import net.fabricmc.loader.impl.metadata.ParseMetadataException;
 
 /** A downloaded jar. */
-public record ModFile(String name, byte[] content, LoaderModMetadata metadata, List<ModFile> nested, Support support) {
+public record ModFile(String name, byte[] content, LoaderModMetadata metadata, List<ModFile> nested, Support support, boolean changesSaves) {
 
 	private static final Gson gson = new Gson();
 	private static final Map<String, Support> knownMods = readKnownMods();
@@ -47,7 +48,17 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 			byte[] file = files.get(jar.getFile());
 			if (file != null) nested.add(read(jar.getFile(), file));
 		}
-		return new ModFile(name, content, metadata, nested, inspect(metadata, nested, files));
+		return new ModFile(name, content, metadata, nested, inspect(metadata, nested, files), changesSaves(files));
+	}
+
+	/**
+	 * Whether a running game can go on without the mods from this file: it has to be able to take them back, and the world must not lose data.
+	 *
+	 * @param ids - other mods inside the file stay
+	 */
+	public boolean isSwitchable(Set<String> ids) {
+		if (ids.contains(id()) && (support != Support.ANY_TIME || changesSaves)) return false;
+		return nested.stream().allMatch(mod -> mod.isSwitchable(ids));
 	}
 
 	public String id() {
@@ -78,6 +89,10 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 	private static Support inspect(String path, byte[] content) {
 		if (WORLD_CONTENT.matcher(path).matches()) return Support.WORLD_CLOSED;
 		return path.endsWith(".class") ? MixinInspector.inspect(content) : Support.ANY_TIME;
+	}
+
+	private static boolean changesSaves(Map<String, byte[]> files) {
+		return files.entrySet().stream().anyMatch(file -> file.getKey().endsWith(".class") && MixinInspector.changesSaves(file.getValue()));
 	}
 
 	/** Constants of a loaded enum can't be changed. */
