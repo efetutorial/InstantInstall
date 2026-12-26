@@ -13,6 +13,8 @@ public final class ModClasses {
 
 	private static final Map<String, ClassNode> classes = Rollback.map();
 	private static final Set<String> mixins = Rollback.set();
+	/** Class -> id of its mod. */
+	private static final Map<String, String> owners = Rollback.map();
 
 	public static void add(ClassNode node) {
 		classes.put(node.name, node);
@@ -21,6 +23,16 @@ public final class ModClasses {
 	public static void addMixin(ClassNode node) {
 		add(node);
 		mixins.add(node.name);
+	}
+
+	static void setOwner(String name, String modId) {
+		owners.put(name, modId);
+	}
+
+	/** Id of the mod that the class came from, null if it is not from a loaded mod. */
+	public static String owner(String className) {
+		int lambda = className.indexOf("$$Lambda"); // the JVM makes such classes and names them after the class with the lambda
+		return owners.get((lambda < 0 ? className : className.substring(0, lambda)).replace('.', '/'));
 	}
 
 	/** null - not a class of a mod. */
