@@ -33,18 +33,21 @@ public final class Registries {
 	private final List<Object> registries = new ArrayList<>(), stateIds = new ArrayList<>();
 	private final Map<Object, Map<String, Object>> originals = new IdentityHashMap<>();
 	private final Map<Object, Integer> sizes = new IdentityHashMap<>();
-	private final Object root;
+	private final List<Object> roots = new ArrayList<>();
 	private int knownComponents;
 
 	private Registries() throws ReflectiveOperationException {
-		root = get(findClass("net/minecraft/core/registries/BuiltInRegistries"), "REGISTRY");
+		roots.add(get(findClass("net/minecraft/core/registries/BuiltInRegistries"), "REGISTRY"));
+		if (Game.client() != null) roots.add(get(findClass("net/minecraft/client/core/registries/BuiltInClientRegistries"), "REGISTRY"));
 	}
 
 	public static Registries open() throws ReflectiveOperationException {
 		Registries result = new Registries();
 		Class<?> mapped = findClass("net/minecraft/core/MappedRegistry");
-		result.registries.add(result.root);
-		for (Object registry : (Iterable<?>) result.root) if (mapped.isInstance(registry) && registry != result.root) result.registries.add(registry);
+		result.registries.addAll(result.roots);
+		for (Object root : result.roots) {
+			for (Object registry : (Iterable<?>) root) if (mapped.isInstance(registry) && registry != root) result.registries.add(registry);
+		}
 		result.stateIds.add(get(findClass("net/minecraft/world/level/block/Block"), "BLOCK_STATE_REGISTRY"));
 		result.stateIds.add(get(findClass("net/minecraft/world/level/material/Fluid"), "FLUID_STATE_REGISTRY"));
 		result.knownComponents = ((List<?>) get(componentInitializers(), "initializers")).size();
@@ -106,8 +109,10 @@ public final class Registries {
 			if (layers.added.isEmpty()) restore(ids);
 			else setField(field(ids.getClass(), "tToId"), ids, merge(layers));
 		}
-		for (Object registry : (Iterable<?>) root) {
-			if (!registries.contains(registry) && !(boolean) get(registry, "frozen")) invoke(registry, "freeze"); // created by the mod
+		for (Object root : roots) {
+			for (Object registry : (Iterable<?>) root) {
+				if (!registries.contains(registry) && !(boolean) get(registry, "frozen")) invoke(registry, "freeze"); // created by the mod
+			}
 		}
 		if (changed.isEmpty()) return false;
 
