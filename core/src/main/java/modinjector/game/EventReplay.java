@@ -9,6 +9,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
+import java.util.stream.Stream;
+
+import org.objectweb.asm.Type;
 
 import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.game.Game.get;
@@ -160,6 +163,13 @@ public final class EventReplay {
 
 	public interface Action {
 		void run() throws ReflectiveOperationException;
+	}
+
+	/** Whether it listens to events that tell about the world. */
+	static boolean isReplayed(Object listener) {
+		List<String> types = Arrays.stream(listener.getClass().getInterfaces()).map(Type::getInternalName).toList();
+		return Stream.of(EVENTS, CLIENT_EVENTS).flatMap(Arrays::stream).map(event -> event.substring(0, event.lastIndexOf('.')))
+				.anyMatch(owner -> types.stream().anyMatch(type -> type.startsWith(owner))); // interfaces of listeners are inside of the class with the event
 	}
 
 	public static void attempt(Action action) {

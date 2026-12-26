@@ -17,10 +17,10 @@ import java.util.function.Supplier;
 
 import modinjector.bytecode.ClassTools;
 import modinjector.bytecode.Redefinitions;
+import modinjector.game.Callbacks;
 import modinjector.game.EventReplay;
 import modinjector.game.Game;
 import modinjector.game.LateRegistration;
-import modinjector.game.Listeners;
 import modinjector.game.ResourceReload;
 import modinjector.game.SoundRestart;
 import modinjector.mixin.AddedInterfaces;
@@ -94,6 +94,7 @@ public final class Injector {
 					return false;
 				}
 				for (ModCandidateImpl mod : mods.keySet()) ids.add(mod.getId());
+				Callbacks.turnOn(ids); // they may have failed to load before
 				Method addMod = FabricLoaderImpl.class.getDeclaredMethod("addMod", ModCandidateImpl.class);
 				addMod.setAccessible(true);
 				for (ModCandidateImpl mod : mods.keySet()) addMod.invoke(FabricLoaderImpl.INSTANCE, mod); // mixin plugins already look for their mod
@@ -116,7 +117,7 @@ public final class Injector {
 			} catch (Throwable throwable) {
 				System.out.println("[Injector] The mod is not loaded, the game is not changed");
 				throwable.printStackTrace();
-				attempt(() -> Listeners.remove(listener -> isOwned(listener, ids))); // entrypoints may have added some
+				attempt(() -> Callbacks.turnOff(ids, true)); // entrypoints may have added some
 				rollback.run();
 				return false;
 			} finally {
@@ -218,7 +219,7 @@ public final class Injector {
 				rebuild(changed, Map.of());
 				applyRedefinitions();
 				for (Class<?> target : changed) expose(target);
-				Listeners.remove(listener -> isOwned(listener, mods));
+				Callbacks.turnOff(mods, true);
 				System.out.println("[Injector] Turned off " + mods);
 			} catch (Throwable e) {
 				throw ClassTools.<RuntimeException>sneaky(e);
@@ -229,7 +230,7 @@ public final class Injector {
 	}
 
 	public static boolean isOwned(Object object, Collection<String> mods) {
-		String mod = ModClasses.owner(object.getClass().getName());
+		String mod = ModClasses.owner(object.getClass());
 		return mod != null && mods.contains(mod);
 	}
 

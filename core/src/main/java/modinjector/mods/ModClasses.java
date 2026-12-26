@@ -1,11 +1,18 @@
 package modinjector.mods;
 
+import java.nio.file.Path;
+import java.security.CodeSource;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import modinjector.Rollback;
+import net.fabricmc.loader.impl.FabricLoaderImpl;
+import net.fabricmc.loader.impl.ModContainerImpl;
+import net.fabricmc.loader.impl.util.UrlUtil;
 import org.objectweb.asm.tree.ClassNode;
 
 /** Bytecode of all classes of the loaded mods, including mixins. */
@@ -13,8 +20,16 @@ public final class ModClasses {
 
 	private static final Map<String, ClassNode> classes = Rollback.map();
 	private static final Set<String> mixins = Rollback.set();
-	/** Class -> id of its mod. */
-	private static final Map<String, String> owners = Rollback.map();
+	/** Class -> id of its mod, also of mods that failed to load: they may have added listeners. */
+	private static final Map<String, String> owners = new ConcurrentHashMap<>();
+	/** File -> id of the mod. */
+	private static final Map<Path, String> startupMods = new HashMap<>();
+
+	static {
+		for (ModContainerImpl mod : FabricLoaderImpl.INSTANCE.getModsInternal()) {
+			for (Path file : mod.getCodeSourcePaths()) startupMods.put(file, mod.getMetadata().getId());
+		}
+	}
 
 	public static void add(ClassNode node) {
 		classes.put(node.name, node);
@@ -33,6 +48,13 @@ public final class ModClasses {
 	public static String owner(String className) {
 		int lambda = className.indexOf("$$Lambda"); // the JVM makes such classes and names them after the class with the lambda
 		return owners.get((lambda < 0 ? className : className.substring(0, lambda)).replace('.', '/'));
+	}
+
+	/** The same for any class, also of a mod that was loaded at startup. */
+	public static String owner(Class<?> clazz) {
+		CodeSource source = clazz.getProtectionDomain().getCodeSource();
+		boolean hasFile = source != null && source.getLocation() != null; // classes loaded later don't
+		return hasFile ? startupMods.get(UrlUtil.asPath(source.getLocation())) : owner(clazz.getName());
 	}
 
 	/** null - not a class of a mod. */
