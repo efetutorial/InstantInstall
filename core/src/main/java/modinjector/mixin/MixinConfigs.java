@@ -7,6 +7,8 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -46,6 +48,7 @@ import static modinjector.bytecode.Redefinitions.classBytes;
 import static modinjector.bytecode.Redefinitions.redefineClass;
 import static modinjector.mixin.MethodOverrides.overrideInherited;
 import static modinjector.mixin.MixinApplier.delegate;
+import static modinjector.mixin.MixinApplier.handlersOf;
 import static modinjector.mixin.MixinApplier.postApply;
 
 public final class MixinConfigs {
@@ -61,6 +64,11 @@ public final class MixinConfigs {
 
 	public static Set<String> modIds() {
 		return Collections.unmodifiableSet(modIds);
+	}
+
+	/** Id of the mod that has injected the method, null if it is not from a mixin. */
+	public static String modOf(String method) {
+		return Arrays.stream(method.split("\\$")).filter(modIds::contains).findFirst().orElse(null);
 	}
 
 	public static Object mixinProcessor() throws ReflectiveOperationException {
@@ -80,6 +88,18 @@ public final class MixinConfigs {
 		Field configs = processor.getClass().getDeclaredField("configs");
 		configs.setAccessible(true);
 		return (List<?>) configs.get(processor);
+	}
+
+	/** Forgets mixins of the mods, returns their targetClasses: they keep the changes until they are rebuilt. */
+	public static Set<Class<?>> remove(Collection<String> mods) throws ReflectiveOperationException {
+		Set<Class<?>> changed = new HashSet<>();
+		for (Object config : List.copyOf(mixinConfigs())) {
+			IMixinConfig info = (IMixinConfig) config;
+			if (!info.hasDecoration(FabricUtil.KEY_MOD_ID) || !mods.contains((String) info.getDecoration(FabricUtil.KEY_MOD_ID))) continue;
+			mixinConfigs().remove(config);
+			for (Class<?> target : targets) if (info.getTargets().contains(target.getName())) changed.add(target);
+		}
+		return changed;
 	}
 
 	// MIXINS
@@ -163,8 +183,9 @@ public final class MixinConfigs {
 		for (Class<?> aClass : keys) {
 			byte[] before = classBytes(aClass);
 			if (printDebugClasses) Files.write(new File("before_us_mixins.class").toPath(), before);
+			Class<?> oldHandlers = handlersOf(Type.getInternalName(aClass));
 			redefineClass(aClass, postApply(readClass(before), readClass(bytesAfter.get(aClass))));
-			overrideInherited(aClass);
+			if (handlersOf(Type.getInternalName(aClass)) != oldHandlers) overrideInherited(aClass); // the same - no mod changes the class anymore
 		}
 	}
 
