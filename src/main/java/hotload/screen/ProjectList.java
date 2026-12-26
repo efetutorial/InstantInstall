@@ -9,7 +9,7 @@ import hotload.install.Installer.State;
 import hotload.modrinth.Project;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ContainerObjectSelectionList;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -56,30 +56,28 @@ final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
 		}
 
 		@Override
-		public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float partialTick) {
-			int x = getContentX();
-			int y = getContentY();
+		public void render(GuiGraphics graphics, int index, int y, int x, int width, int height, int mouseX, int mouseY, boolean hovered, float partialTick) {
 			graphics.blit(RenderPipelines.GUI_TEXTURED, Icons.get(project).textureLocation(), x, y, 0, 0, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE);
 
-			int buttonX = getContentRight() - BUTTON_WIDTH;
+			int buttonX = x + width - BUTTON_WIDTH;
 			int textX = x + ICON_SIZE + GAP;
 			int textWidth = buttonX - GAP - textX;
-			extractLine(graphics, project.title(), textX, y + 1, textWidth, CommonColors.WHITE);
-			extractLine(graphics, details.getString(), textX, y + 1 + LINE_HEIGHT, textWidth, CommonColors.GRAY);
-			extractLine(graphics, project.description(), textX, y + 1 + 2 * LINE_HEIGHT, textWidth, CommonColors.GRAY);
+			drawLine(graphics, project.title(), textX, y + 1, textWidth, CommonColors.WHITE);
+			drawLine(graphics, details.getString(), textX, y + 1 + LINE_HEIGHT, textWidth, CommonColors.GRAY);
+			drawLine(graphics, project.description(), textX, y + 1 + 2 * LINE_HEIGHT, textWidth, CommonColors.GRAY);
 
 			State state = Installer.state(project);
 			button.setMessage(Component.translatable("hotload.state." + state.name().toLowerCase(Locale.ROOT)));
 			button.active = state == State.AVAILABLE || state == State.FAILED;
-			button.setPosition(buttonX, getContentYMiddle() - button.getHeight() / 2);
-			button.extractRenderState(graphics, mouseX, mouseY, partialTick);
+			button.setPosition(buttonX, y + (height - button.getHeight()) / 2);
+			button.render(graphics, mouseX, mouseY, partialTick);
 		}
 
-		private void extractLine(GuiGraphicsExtractor graphics, String text, int x, int y, int width, int color) {
+		private void drawLine(GuiGraphics graphics, String text, int x, int y, int width, int color) {
 			Font font = minecraft.font;
 			boolean fits = font.width(text) <= width;
 			String line = fits ? text : font.plainSubstrByWidth(text, width - font.width("...")).stripTrailing() + "...";
-			graphics.text(font, line, x, y, color);
+			graphics.drawString(font, line, x, y, color);
 		}
 
 		@Override

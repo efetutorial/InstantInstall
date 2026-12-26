@@ -5,7 +5,7 @@ import java.util.List;
 import hotload.modrinth.Modrinth;
 import hotload.modrinth.Project;
 import hotload.modrinth.Sorting;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
@@ -51,8 +51,9 @@ public final class InstallerScreen extends Screen {
 		search.setHint(Component.translatable("hotload.search").withColor(CommonColors.GRAY));
 		search.setValue(query);
 		search.setResponder(this::searchLater);
-		filters.addChild(CycleButton.builder(Sorting::label, sorting)
+		filters.addChild(CycleButton.builder(Sorting::label)
 				.withValues(Sorting.values())
+				.withInitialValue(sorting)
 				.create(0, 0, SORTING_WIDTH, Button.DEFAULT_HEIGHT, Component.translatable("hotload.sorting"), (button, value) -> {
 					sorting = value;
 					search();
@@ -94,14 +95,14 @@ public final class InstallerScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-		super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-		if (projects.isEmpty()) graphics.centeredText(font, status, width / 2, list.getY() + list.getHeight() / 2, CommonColors.LIGHT_GRAY);
+	public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+		super.render(graphics, mouseX, mouseY, partialTick);
+		if (projects.isEmpty()) graphics.drawCenteredString(font, status, width / 2, list.getY() + list.getHeight() / 2, CommonColors.LIGHT_GRAY);
 	}
 
 	@Override
 	public void onClose() {
 		Icons.clear();
-		minecraft.gui.setScreen(parent);
+		minecraft.setScreen(parent);
 	}
 }
