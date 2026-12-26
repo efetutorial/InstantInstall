@@ -52,18 +52,18 @@ public final class ResourceReload {
 	}
 
 	private static void reloadAssets(Object client) throws ReflectiveOperationException {
-		if (findClass("net/minecraft/client/gui/screens/LoadingOverlay").isInstance(invoke(get(client, "gui"), "overlay"))) {
+		if (findClass("net/minecraft/client/gui/screens/LoadingOverlay").isInstance(invoke(client, "getOverlay"))) {
 			invoke(client, "reloadResourcePacks"); // the game is already reloading, it will do this once more
 			return;
 		}
 		Object packs = get(client, "resourcePackRepository");
 		invoke(packs, "reload");
 		List<?> opened = (List<?>) invoke(packs, "openAllSelected");
-		Executor background = (Executor) invoke(invoke(findClass("net/minecraft/util/Util"), "backgroundExecutor"), "forName", "resourceLoad");
+		Executor background = (Executor) invoke(invoke(findClass("net/minecraft/Util"), "backgroundExecutor"), "forName", "resourceLoad");
 		Object reload = invoke(get(client, "resourceManager"), "createReload",
 				background, client, get(client.getClass(), "RESOURCE_RELOAD_INITIAL_TASK"), opened);
 		((CompletableFuture<?>) invoke(reload, "done")).whenCompleteAsync((result, e) -> {
-			if (e == null) attempt(() -> invoke(get(client, "levelExtractor"), "allChanged"));
+			if (e == null) attempt(() -> invoke(get(client, "levelRenderer"), "allChanged"));
 			report("Models, textures and sounds", e);
 		}, (Executor) client);
 	}
