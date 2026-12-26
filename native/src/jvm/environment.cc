@@ -12,10 +12,10 @@ import modinjector.errors;
 import modinjector.handles;
 import modinjector.platform;
 
-JavaVM *jvm = nullptr;
 jvmtiEnv *jvmti = nullptr;
 JNIEnv *env = nullptr;
-jobject knotClassLoader = nullptr;
+static JavaVM *jvm = nullptr;
+static jobject knotClassLoader = nullptr;
 
 static jobject CallGetter(jobject object, const char *type, const char *name, const char *desc) {
     LocalRef<jclass> clazz(env, env->FindClass(type));

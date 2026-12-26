@@ -17,14 +17,14 @@ import modinjector.opened_classes;
 import modinjector.redefinition;
 import modinjector.virtual_methods;
 
-void CheckException(const char *message) {
+static void CheckException(const char *message) {
     if (!env->ExceptionCheck()) return;
     env->ExceptionDescribe();
     env->ExceptionClear();
     throw std::runtime_error(message);
 }
 
-jclass LoadOwnClass(const char *name) {
+static jclass LoadOwnClass(const char *name) {
     jclass result = LoadClass(name);
     if (!result) throw std::runtime_error(std::string("There is no class ") + name);
     return result;
