@@ -28,7 +28,7 @@ public final class EventReplay {
 			COMMANDS + ".EVENT",
 			LIFECYCLE + "ServerLifecycleEvents.SERVER_STARTING",
 			LIFECYCLE + "ServerLifecycleEvents.SERVER_STARTED",
-			LIFECYCLE + "ServerLevelEvents.LOAD",
+			LIFECYCLE + "ServerWorldEvents.LOAD",
 			LIFECYCLE + "ServerEntityEvents.ENTITY_LOAD",
 			SERVER_PLAY + ".INIT",
 			SERVER_PLAY + ".JOIN"
@@ -36,7 +36,7 @@ public final class EventReplay {
 	private static final String[] CLIENT_EVENTS = {
 			CLIENT_COMMANDS + ".EVENT",
 			CLIENT_LIFECYCLE + "ClientLifecycleEvents.CLIENT_STARTED",
-			CLIENT_LIFECYCLE + "ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE",
+			CLIENT_LIFECYCLE + "ClientWorldEvents.AFTER_CLIENT_WORLD_CHANGE",
 			CLIENT_LIFECYCLE + "ClientEntityEvents.ENTITY_LOAD",
 			CLIENT_PLAY + ".INIT",
 			CLIENT_PLAY + ".JOIN"
@@ -86,7 +86,7 @@ public final class EventReplay {
 		fire(LIFECYCLE + "ServerLifecycleEvents.SERVER_STARTING", server);
 		List<Object> levels = new ArrayList<>();
 		((Iterable<?>) invoke(server, "getAllLevels")).forEach(levels::add);
-		for (Object level : levels) fire(LIFECYCLE + "ServerLevelEvents.LOAD", server, level);
+		for (Object level : levels) fire(LIFECYCLE + "ServerWorldEvents.LOAD", server, level);
 		fire(LIFECYCLE + "ServerLifecycleEvents.SERVER_STARTED", server);
 		if (added.containsKey(LIFECYCLE + "ServerEntityEvents.ENTITY_LOAD")) {
 			for (Object level : levels) {
@@ -115,7 +115,7 @@ public final class EventReplay {
 			invoke(internals, "addCommands", invoke(connection, "getCommands"), invoke(connection, "getSuggestionsProvider"));
 		}
 		fire(CLIENT_PLAY + ".INIT", connection, client);
-		fire(CLIENT_LIFECYCLE + "ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE", client, level);
+		fire(CLIENT_LIFECYCLE + "ClientWorldEvents.AFTER_CLIENT_WORLD_CHANGE", client, level);
 		if (added.containsKey(CLIENT_LIFECYCLE + "ClientEntityEvents.ENTITY_LOAD")) {
 			for (Object entity : copy(invoke(level, "entitiesForRendering"))) {
 				fire(CLIENT_LIFECYCLE + "ClientEntityEvents.ENTITY_LOAD", entity, level);
