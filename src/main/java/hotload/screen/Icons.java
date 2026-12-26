@@ -18,10 +18,13 @@ import hotload.modrinth.Modrinth;
 import hotload.modrinth.Project;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.FaviconTexture;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Icons of the shown mods. Used only by the render thread. */
 final class Icons {
 
+	private static final Logger logger = LoggerFactory.getLogger("Hotload");
 	private static final int SIZE = 64; // FaviconTexture accepts no other
 	private static final Map<String, FaviconTexture> textures = new HashMap<>();
 
@@ -40,7 +43,10 @@ final class Icons {
 		Modrinth.download(project.iconUrl()).thenApply(Icons::decode).thenAcceptAsync(image -> {
 			if (textures.get(project.id()) == texture) texture.upload(image);
 			else image.close(); // the screen is closed
-		}, Minecraft.getInstance());
+		}, Minecraft.getInstance()).exceptionally(error -> {
+			logger.warn("Can't load the icon of {}: {}", project.title(), error.toString());
+			return null;
+		});
 	}
 
 	static void clear() {
