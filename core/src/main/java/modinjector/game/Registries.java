@@ -7,7 +7,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -17,7 +16,6 @@ import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 
 import static modinjector.Natives.setField;
 import static modinjector.bytecode.ClassTools.findClass;
-import static modinjector.game.Game.create;
 import static modinjector.game.Game.field;
 import static modinjector.game.Game.get;
 import static modinjector.game.Game.invoke;
@@ -34,7 +32,6 @@ public final class Registries {
 	private final Map<Object, Map<String, Object>> originals = new IdentityHashMap<>();
 	private final Map<Object, Integer> sizes = new IdentityHashMap<>();
 	private final Object root;
-	private int knownComponents;
 
 	private Registries() throws ReflectiveOperationException {
 		root = get(findClass("net/minecraft/core/registries/BuiltInRegistries"), "REGISTRY");
@@ -47,7 +44,6 @@ public final class Registries {
 		for (Object registry : (Iterable<?>) result.root) if (mapped.isInstance(registry) && registry != result.root) result.registries.add(registry);
 		result.stateIds.add(get(findClass("net/minecraft/world/level/block/Block"), "BLOCK_STATE_REGISTRY"));
 		result.stateIds.add(get(findClass("net/minecraft/world/level/material/Fluid"), "FLUID_STATE_REGISTRY"));
-		result.knownComponents = ((List<?>) get(componentInitializers(), "initializers")).size();
 		try {
 			for (Object ids : result.stateIds) {
 				result.replace(ids, "tToId", new LayeredIds<>((Reference2IntMap<?>) get(ids, "tToId")));
@@ -73,7 +69,7 @@ public final class Registries {
 	private static boolean isIntrusive(Object registry) throws ReflectiveOperationException {
 		for (Object value : (Iterable<?>) registry) {
 			for (Class<?> c = value.getClass(); c != null; c = c.getSuperclass()) {
-				for (Method m : c.getDeclaredMethods()) if (m.getName().equals("builtInRegistryHolder")) return true;
+				for (Method m : c.getDeclaredMethods()) if (Names.toMojang(m.getName()).equals("builtInRegistryHolder")) return true;
 			}
 			return false;
 		}
@@ -111,11 +107,10 @@ public final class Registries {
 		}
 		if (changed.isEmpty()) return false;
 
-		bindComponents();
 		if (Game.client() != null) field(findClass("net/minecraft/world/item/CreativeModeTabs"), "CACHED_PARAMETERS").set(null, null);
 		for (Object registry : changed) {
 			int count = (int) invoke(registry, "size") - sizes.get(registry);
-			System.out.println("[Injector] Added " + count + " entries to " + invoke(invoke(registry, "key"), "identifier"));
+			System.out.println("[Injector] Added " + count + " entries to " + invoke(invoke(registry, "key"), "location"));
 		}
 		return true;
 	}
@@ -148,7 +143,6 @@ public final class Registries {
 			setField(field(registry.getClass(), name), registry, merged);
 		}
 		setField(field(registry.getClass(), "toId"), registry, merge((LayeredIds<?>) get(registry, "toId")));
-		field(registry.getClass(), "componentLookup").set(registry, create(findClass("net/minecraft/core/component/DataComponentLookup"), holders));
 	}
 
 	private static <T> Reference2IntMap<T> merge(LayeredIds<T> layers) {
@@ -156,30 +150,6 @@ public final class Registries {
 		layers.added.forEach(merged::put);
 		merged.defaultReturnValue(layers.defaultReturnValue());
 		return merged;
-	}
-
-	private static Object componentInitializers() throws ReflectiveOperationException {
-		return get(findClass("net/minecraft/core/registries/BuiltInRegistries"), "DATA_COMPONENT_INITIALIZERS");
-	}
-
-	/** The game does this for all items when a world is opened. */
-	private void bindComponents() throws ReflectiveOperationException {
-		Object client = Game.client(), server = Game.server(), connection = client == null ? null : invoke(client, "getConnection");
-		if (server == null && connection == null) return;
-		Object access = invoke(server != null ? server : connection, "registryAccess");
-		List<?> initializers = (List<?>) get(componentInitializers(), "initializers");
-		Map<Object, Object> builders = new LinkedHashMap<>();
-		for (Object initializer : new ArrayList<>(initializers.subList(knownComponents, initializers.size()))) {
-			Object key = invoke(initializer, "key");
-			if (!builders.containsKey(key)) builders.put(key, invoke(findClass("net/minecraft/core/component/DataComponentMap"), "builder"));
-			invoke(initializer, "run", builders.get(key), access);
-		}
-		for (Object registry : registries) {
-			for (Map.Entry<Object, Object> builder : builders.entrySet()) {
-				Object holder = ((Map<?, ?>) get(registry, "byKey")).get(builder.getKey());
-				if (holder != null) invoke(holder, "bindComponents", invoke(builder.getValue(), "build"));
-			}
-		}
 	}
 
 	/** Holders of created, but not registered values. A registry takes a value out of here before it changes anything. */
