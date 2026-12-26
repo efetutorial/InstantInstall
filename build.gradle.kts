@@ -84,13 +84,19 @@ tasks.processResources {
     inputs.properties(properties)
     filesMatching("fabric.mod.json") { expand(properties) }
 
-    // The same names as in NativeCore
-    val system = System.getProperty("os.name").substringBefore(' ').lowercase()
-    from(files(nativeBuild) { builtBy(buildNative) }.asFileTree.matching { include("*.so", "*.dylib", "*.dll") }) {
-        into("natives/$system-${System.getProperty("os.arch")}")
-        rename { System.mapLibraryName("modinjector_core") }
-    }
     from(collectNames) { into("modinjector/game") }
+
+    // The same names as in NativeCore
+    val ready = providers.gradleProperty("natives") // folder with libraries for all systems
+    if (ready.isPresent) {
+        from(ready) { into("natives") }
+    } else {
+        val system = System.getProperty("os.name").substringBefore(' ').lowercase()
+        from(files(nativeBuild) { builtBy(buildNative) }) {
+            include(System.mapLibraryName("modinjector_core"))
+            into("natives/$system-${System.getProperty("os.arch")}")
+        }
+    }
 }
 
 tasks.jar {

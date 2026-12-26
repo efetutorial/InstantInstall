@@ -205,13 +205,13 @@ public final class CodeRedirector {
 	}
 
 	/** The class stays whole, unlike a target, so it can use its own members directly. */
-	private boolean isOwnMember(String owner) {
-		return (target == null || isInner) && owner.equals(node.name);
+	private boolean isOwnMember(String owner, String name, String desc) {
+		return (target == null || isInner) && owner.equals(node.name) && !inheritsHidden(owner, name, desc);
 	}
 
 	/** Like the methods below, returns null when the instruction may stay. */
 	private AbstractInsnNode redirectField(FieldInsnNode field) {
-		if (isOwnMember(field.owner)) return null;
+		if (isOwnMember(field.owner, field.name, field.desc)) return null;
 		boolean isAdded = target != null && target.hasAdded(field.owner, field.name + field.desc);
 		if (!isAdded && !(isOwnCode && isRestricted(field.owner, field.name, field.desc))) return null;
 
@@ -225,7 +225,7 @@ public final class CodeRedirector {
 
 	private AbstractInsnNode redirectCall(MethodInsnNode call) {
 		int opcode = call.getOpcode();
-		if (opcode == Opcodes.INVOKESTATIC && isOwnMember(call.owner)) return null;
+		if (opcode == Opcodes.INVOKESTATIC && isOwnMember(call.owner, call.name, call.desc)) return null;
 		if (target != null && target.hasMoved(call.owner, call.name + call.desc)) {
 			String desc = remapper.mapMethodDesc(staticDesc(opcode, call));
 			return new MethodInsnNode(Opcodes.INVOKESTATIC, target.handlers, call.name, desc, false);
@@ -298,7 +298,7 @@ public final class CodeRedirector {
 	private Handle redirectHandle(Handle handle) {
 		int tag = handle.getTag();
 		boolean isField = tag < Opcodes.H_INVOKEVIRTUAL;
-		if (isField || tag == Opcodes.H_INVOKESTATIC && isOwnMember(handle.getOwner())) return handle;
+		if (isField || tag == Opcodes.H_INVOKESTATIC && isOwnMember(handle.getOwner(), handle.getName(), handle.getDesc())) return handle;
 
 		String self = tag == Opcodes.H_INVOKESTATIC || tag == Opcodes.H_NEWINVOKESPECIAL ? "" : "L" + handle.getOwner() + ";";
 		String desc = "(" + self + handle.getDesc().substring(1);
