@@ -16,8 +16,6 @@ import static modinjector.Natives.redefineClasses;
 
 public final class Redefinitions {
 
-	// HOOKS
-
 	/** Each rebuild stops the game, so they are collected here while a mod is loading and applied with one call. */
 	private static volatile Map<Class<?>, byte[]> pending;
 	/** Static fields that get null together with the new versions of classes -> their setters. */

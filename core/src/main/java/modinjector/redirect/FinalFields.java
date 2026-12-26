@@ -31,7 +31,6 @@ import static modinjector.Natives.setField;
 import static modinjector.Natives.watchField;
 import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.bytecode.ClassTools.readClass;
-import static modinjector.bytecode.ClassTools.sneaky;
 import static modinjector.bytecode.ClassTools.supertypes;
 import static modinjector.bytecode.Redefinitions.classBytes;
 import static modinjector.redirect.GameRewriter.watchChangedClasses;

@@ -24,7 +24,6 @@ import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodNode;
 
 import static modinjector.bytecode.ClassTools.loadClasses;
-import static modinjector.bytecode.ClassTools.sneaky;
 import static modinjector.bytecode.ClassTools.toByteArray;
 import static modinjector.mixin.FieldStorage.values;
 

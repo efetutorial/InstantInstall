@@ -30,13 +30,10 @@ import org.objectweb.asm.Type;
 import static modinjector.Environment.classLoader;
 import static modinjector.Environment.trusted;
 import static modinjector.bytecode.ClassTools.findClass;
-import static modinjector.bytecode.ClassTools.sneaky;
 import static modinjector.mixin.AddedFields.addedUpdater;
 import static modinjector.mixin.AddedFields.addedVarHandle;
 import static modinjector.mixin.AddedFields.linkAddedField;
-import static modinjector.mixin.FieldStorage.values;
 import static modinjector.mixin.MixinApplier.handlersOf;
-import static modinjector.redirect.FinalFields.setter;
 import static modinjector.redirect.Linker.findStatic;
 
 public final class ReflectionPatcher {
@@ -136,8 +133,6 @@ public final class ReflectionPatcher {
 		Class<?> handlers = handlersOf(Type.getInternalName(owner));
 		return findStatic(handlers, method.getName(), Type.getMethodDescriptor(method).substring(1), Modifier.isStatic(method.getModifiers()));
 	}
-
-	// REFLECTION
 
 	/** Repeats {@link #expose} for a class with other members than before. */
 	public static void exposeAgain(Class<?> target) throws Throwable {

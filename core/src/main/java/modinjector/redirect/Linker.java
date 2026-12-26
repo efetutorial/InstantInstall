@@ -35,7 +35,6 @@ import static modinjector.mixin.AddedFields.linkAddedField;
 import static modinjector.mixin.MethodOverrides.linkSuper;
 import static modinjector.mixin.MixinApplier.handlersOf;
 import static modinjector.mods.AccessWideners.hiddenOwner;
-import static modinjector.mods.ModReader.isMixin;
 import static modinjector.redirect.FinalFields.setter;
 
 public final class Linker {

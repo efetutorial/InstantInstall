@@ -1,12 +1,8 @@
 package modinjector.redirect;
 
-import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
-import java.lang.ref.Reference;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
-import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -45,10 +41,8 @@ import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.Redefinitions.classBytes;
 import static modinjector.bytecode.Redefinitions.redefineClass;
-import static modinjector.redirect.Linker.convert;
 import static modinjector.redirect.Linker.findConverted;
 import static modinjector.redirect.Linker.unwrap;
-import static modinjector.redirect.ReflectionPatcher.unreflectAdded;
 
 public final class BridgeInstaller {
 
@@ -67,7 +61,7 @@ public final class BridgeInstaller {
 		String injection = Type.getInternalName(Bridge.class);
 		ClassNode source = readClass(classBytes(Bridge.class)), node = new ClassNode();
 		node.visit(source.version, Opcodes.ACC_PUBLIC, injection, null, "java/lang/Object", null);
-		for (FieldNode f : source.fields) if (f.name.startsWith("bridge") && !f.name.equals("bridge")) node.fields.add(f);
+		for (FieldNode f : source.fields) if (f.name.startsWith("bridge")) node.fields.add(f);
 		for (MethodNode m : source.methods) if (m.name.startsWith("bridge")) node.methods.add(m);
 		ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
 		node.accept(new ClassRemapper(cw, new SimpleRemapper(injection, name)));

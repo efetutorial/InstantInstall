@@ -11,8 +11,6 @@ import java.util.function.BiFunction;
 
 public final class Bridge {
 
-	// BRIDGE
-
 	/**
 	 * The JDK does not see Knot classes, so everything below that starts with "bridge" is copied to a new class in java.lang.
 	 * Only classes of java.base can be used here.
