@@ -61,6 +61,11 @@ public final class Installer {
 		return id.replaceAll("[-_]", "");
 	}
 
+	/** Called when the player is about to install the mod. */
+	public static void prepare(Project project) {
+		Downloader.find(project);
+	}
+
 	public static void install(Project project) {
 		run(project, () -> Downloader.download(project), files -> {
 			switch (files.stream().map(ModFile::support).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME)) {
