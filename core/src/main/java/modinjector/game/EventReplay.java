@@ -112,7 +112,7 @@ public final class EventReplay {
 			Class<?> internals = findClass("net/fabricmc/fabric/impl/command/client/ClientCommandInternals");
 			fire(CLIENT_COMMANDS + ".EVENT", invoke(internals, "getActiveDispatcher"),
 					context(invoke(connection, "registryAccess"), invoke(connection, "enabledFeatures")));
-			invoke(internals, "addCommands", invoke(connection, "getCommands"), invoke(connection, "getSuggestionsProvider"));
+			invoke(internals, "addCommands", connection);
 		}
 		fire(CLIENT_PLAY + ".INIT", connection, client);
 		fire(CLIENT_LIFECYCLE + "ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE", client, level);

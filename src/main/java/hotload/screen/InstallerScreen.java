@@ -94,8 +94,8 @@ public final class InstallerScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-		super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+	public void extractRenderState(GuiGraphicsExtractor graphics) {
+		super.extractRenderState(graphics);
 		if (projects.isEmpty()) graphics.centeredText(font, status, width / 2, list.getY() + list.getHeight() / 2, CommonColors.LIGHT_GRAY);
 	}
 

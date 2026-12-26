@@ -10,11 +10,11 @@ import hotload.modrinth.Project;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ContainerObjectSelectionList;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.CommonColors;
 
@@ -56,10 +56,10 @@ final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
 		}
 
 		@Override
-		public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float partialTick) {
+		public void extractContent(GuiGraphicsExtractor graphics, boolean hovered) {
 			int x = getContentX();
 			int y = getContentY();
-			graphics.blit(RenderPipelines.GUI_TEXTURED, Icons.get(project).textureLocation(), x, y, 0, 0, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE);
+			graphics.blit(GuiPipeline.TEXTURED, Icons.get(project).textureLocation(), x, y, 0, 0, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE);
 
 			int buttonX = getContentRight() - BUTTON_WIDTH;
 			int textX = x + ICON_SIZE + GAP;
@@ -72,7 +72,7 @@ final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
 			button.setMessage(Component.translatable("hotload.state." + state.name().toLowerCase(Locale.ROOT)));
 			button.active = state == State.AVAILABLE || state == State.FAILED;
 			button.setPosition(buttonX, getContentYMiddle() - button.getHeight() / 2);
-			button.extractRenderState(graphics, mouseX, mouseY, partialTick);
+			button.extractRenderState(graphics);
 		}
 
 		private void extractLine(GuiGraphicsExtractor graphics, String text, int x, int y, int width, int color) {
