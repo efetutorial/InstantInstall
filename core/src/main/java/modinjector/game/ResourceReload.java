@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.regex.Pattern;
@@ -56,6 +57,7 @@ public final class ResourceReload {
 			invoke(client, "reloadResourcePacks"); // the game is already reloading, it will do this once more
 			return;
 		}
+		registerItemModels(client);
 		Object packs = get(client, "resourcePackRepository");
 		invoke(packs, "reload");
 		List<?> opened = (List<?>) invoke(packs, "openAllSelected");
@@ -66,6 +68,19 @@ public final class ResourceReload {
 			if (e == null) attempt(() -> invoke(get(client, "levelRenderer"), "allChanged"));
 			report("Models, textures and sounds", e);
 		}, (Executor) client);
+	}
+
+	/** The game does this for all items in the constructor of ItemRenderer. */
+	private static void registerItemModels(Object client) throws ReflectiveOperationException {
+		Object items = get(findClass("net/minecraft/core/registries/BuiltInRegistries"), "ITEM");
+		Object renderer = invoke(client, "getItemRenderer"), models = invoke(renderer, "getItemModelShaper");
+		Class<?> location = findClass("net/minecraft/client/resources/model/ModelResourceLocation");
+		Set<?> withoutModel = (Set<?>) get(renderer.getClass(), "IGNORED");
+		Map<?, ?> known = (Map<?, ?>) get(models, "shapes");
+		for (Object item : (Iterable<?>) items) {
+			if (withoutModel.contains(item) || known.containsKey(invoke(items, "getId", item))) continue;
+			invoke(models, "register", item, invoke(location, "inventory", invoke(items, "getKey", item)));
+		}
 	}
 
 	private static void report(String what, Throwable e) {
