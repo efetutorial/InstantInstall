@@ -4,6 +4,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -18,6 +19,7 @@ import modinjector.bytecode.Redefinitions;
 import modinjector.game.EventReplay;
 import modinjector.game.Game;
 import modinjector.game.LateRegistration;
+import modinjector.game.Listeners;
 import modinjector.game.ResourceReload;
 import modinjector.mixin.AddedInterfaces;
 import modinjector.mixin.FieldStorage;
@@ -26,6 +28,7 @@ import modinjector.mixin.MixinConfigs;
 import modinjector.mods.AccessWideners;
 import modinjector.mods.ModClasses;
 import modinjector.mods.ModReader.Code;
+import modinjector.mods.ModReader.ConfigFile;
 import modinjector.mods.ModResources;
 import modinjector.redirect.CodeRedirector;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
@@ -41,6 +44,7 @@ import static modinjector.bytecode.Redefinitions.applyToMods;
 import static modinjector.bytecode.Redefinitions.collect;
 import static modinjector.bytecode.Redefinitions.discard;
 import static modinjector.mixin.MethodOverrides.applyForcedOverrides;
+import static modinjector.mixin.MethodOverrides.hasJumps;
 import static modinjector.mixin.MethodOverrides.overriddenJdkNames;
 import static modinjector.mixin.MixinApplier.delegate;
 import static modinjector.mixin.MixinConfigs.collectMixins;
@@ -142,9 +146,6 @@ public final class Injector {
 
 	/** Prepares new versions of game classes, {@link Redefinitions#applyRedefinitions} enables them. */
 	public static Set<Class<?>> applyMods(Map<ModCandidateImpl, Map<String, byte[]>> mods) throws Throwable {
-		Field delegate = classLoader.getClass().getDeclaredField("delegate");
-		delegate.setAccessible(true);
-
 		Code code = new Code();
 		mods.forEach((mod, files) -> sortClasses(mod, files, code));
 
@@ -164,16 +165,70 @@ public final class Injector {
 		loadClasses(patched, null);
 		System.out.println("[Injector] Loaded " + patched.length + " classes and " + code.mixins().size() + " mixins");
 
-		changed.forEach(MethodOverrides::forgetOriginals);
-		forgetAddedMethods();
-		initMixins(delegate.get(classLoader), code.configs(), changed);
-		applyForcedOverrides(changed);
+		rebuild(changed, code.configs());
 		createBridge();
 		openWrittenFields();
 		if (AddedInterfaces.hasWrapped() || !overriddenJdkNames().isEmpty() || !constantOwners().isEmpty()) watchChangedClasses();
 		if (AccessWideners.hasOpened()) deoptimizeReaders(new String[0]);
 		for (Class<?> target : changed) exposeAgain(target);
 		return changed;
+	}
+
+	/** Applies all known mixins and the new ones to the classes from the beginning. */
+	private static void rebuild(Set<Class<?>> classes, Map<String, ConfigFile> newConfigs) throws Exception {
+		Field delegate = classLoader.getClass().getDeclaredField("delegate");
+		delegate.setAccessible(true);
+		classes.forEach(MethodOverrides::forgetOriginals);
+		forgetAddedMethods();
+		initMixins(delegate.get(classLoader), newConfigs, classes);
+		applyForcedOverrides(classes);
+	}
+
+	/**
+	 * The game stops calling the mods: their mixins and listeners of events disappear.
+	 * What they have registered, like blocks, stays until the game is restarted.
+	 */
+	public static void turnOff(Collection<String> mods) {
+		synchronized (Environment.class) {
+			try {
+				collect();
+				Set<Class<?>> changed = MixinConfigs.remove(mods);
+				for (Class<?> target : Set.copyOf(changed)) {
+					for (Class<?> parent : supertypes(target, new LinkedHashSet<>())) {
+						if (parent.getClassLoader() == classLoader && hasJumps(parent)) changed.add(parent);
+					}
+				}
+				addDependentTargets(changed);
+				rebuild(changed, Map.of());
+				applyRedefinitions();
+				for (Class<?> target : changed) expose(target);
+				Listeners.remove(listener -> isOwned(listener, mods));
+				System.out.println("[Injector] Turned off " + mods);
+			} catch (Throwable e) {
+				throw ClassTools.<RuntimeException>sneaky(e);
+			} finally {
+				discard();
+			}
+		}
+	}
+
+	public static boolean isOwned(Object object, Collection<String> mods) {
+		String mod = ModClasses.owner(object.getClass().getName());
+		return mod != null && mods.contains(mod);
+	}
+
+	/** The one of the mods whose code is the closest to the error, null if there is none. */
+	public static String culprit(Throwable error, Collection<String> mods) {
+		if (error.getCause() != null) {
+			String culprit = culprit(error.getCause(), mods); // the cause is closer to the bug
+			if (culprit != null) return culprit;
+		}
+		for (StackTraceElement call : error.getStackTrace()) {
+			String mod = ModClasses.owner(call.getClassName());
+			if (mod == null) mod = MixinConfigs.modOf(call.getMethodName());
+			if (mod != null && mods.contains(mod)) return mod;
+		}
+		return null;
 	}
 
 	/** Rebuilding a class removes jumps to the overrides in its subclasses, so the subclasses are applied again. */

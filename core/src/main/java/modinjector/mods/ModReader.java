@@ -120,6 +120,7 @@ public final class ModReader {
 			if (isService || !name.startsWith("META-INF/") && !name.equals("fabric.mod.json")) ModResources.add(name, file.getValue());
 			if (!name.endsWith(".class") || name.startsWith("META-INF/") || name.endsWith("module-info.class")) continue;
 			name = name.substring(0, name.length() - ".class".length());
+			ModClasses.setOwner(name, mod.getId());
 			if (!isMixin(file.getValue())) code.classes.add(file.getValue());
 			else if (listed.contains(name) || plugged.stream().anyMatch(name::startsWith)) code.mixins.add(file.getValue());
 		}
