@@ -1,0 +1,104 @@
+package hotload;
+
+import java.util.List;
+
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
+import net.minecraft.client.gui.layouts.LinearLayout;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.CommonColors;
+
+/** Search on Modrinth with a list of the found mods. */
+final class InstallerScreen extends Screen {
+
+	private static final int HEADER_HEIGHT = 48;
+	private static final int HEADER_SPACING = 4;
+	private static final int SEARCH_WIDTH = 200;
+	private static final int SORTING_WIDTH = 110;
+	private static final int SEARCH_DELAY_TICKS = 6; // 0.3 s, so that not every letter is a request
+
+	private final Screen parent;
+	private String query = "";
+	private Sorting sorting = Sorting.DOWNLOADS;
+	private List<Project> projects = List.of();
+	private Component status = Component.empty();
+	private int ticksToSearch = 1;
+	private int searches;
+	private ProjectList list;
+
+	InstallerScreen(Screen parent) {
+		super(Component.translatable("hotload.title"));
+		this.parent = parent;
+	}
+
+	@Override
+	protected void init() {
+		HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, HEADER_HEIGHT, HeaderAndFooterLayout.DEFAULT_HEADER_AND_FOOTER_HEIGHT);
+		LinearLayout header = layout.addToHeader(LinearLayout.vertical().spacing(HEADER_SPACING));
+		header.defaultCellSetting().alignHorizontallyCenter();
+		header.addChild(new StringWidget(title, font));
+		LinearLayout filters = header.addChild(LinearLayout.horizontal().spacing(HEADER_SPACING));
+		EditBox search = filters.addChild(new EditBox(font, SEARCH_WIDTH, Button.DEFAULT_HEIGHT, Component.translatable("hotload.search")));
+		search.setHint(Component.translatable("hotload.search").withColor(CommonColors.GRAY));
+		search.setValue(query);
+		search.setResponder(this::searchLater);
+		filters.addChild(CycleButton.builder(Sorting::label, sorting)
+				.withValues(Sorting.values())
+				.create(0, 0, SORTING_WIDTH, Button.DEFAULT_HEIGHT, Component.translatable("hotload.sorting"), (button, value) -> {
+					sorting = value;
+					search();
+				}));
+		list = layout.addToContents(new ProjectList(minecraft, width, layout.getContentHeight(), layout.getHeaderHeight()));
+		list.show(projects);
+		layout.addToFooter(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).build());
+
+		layout.arrangeElements();
+		layout.visitWidgets(this::addRenderableWidget);
+		setInitialFocus(search);
+	}
+
+	private void searchLater(String text) {
+		if (text.equals(query)) return;
+		query = text;
+		ticksToSearch = SEARCH_DELAY_TICKS;
+	}
+
+	@Override
+	public void tick() {
+		if (ticksToSearch > 0 && --ticksToSearch == 0) search();
+	}
+
+	private void search() {
+		int number = ++searches;
+		show(List.of(), "hotload.searching");
+		Modrinth.search(query, sorting).whenCompleteAsync((found, error) -> {
+			if (number != searches) return; // the text has changed since then
+			if (error != null) show(List.of(), "hotload.offline");
+			else show(found, "hotload.nothing_found");
+		}, minecraft);
+	}
+
+	private void show(List<Project> found, String statusWhenEmpty) {
+		projects = found;
+		status = Component.translatable(statusWhenEmpty);
+		list.show(found);
+	}
+
+	@Override
+	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+		super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+		if (projects.isEmpty()) graphics.centeredText(font, status, width / 2, list.getY() + list.getHeight() / 2, CommonColors.LIGHT_GRAY);
+	}
+
+	@Override
+	public void onClose() {
+		Icons.clear();
+		minecraft.gui.setScreen(parent);
+	}
+}

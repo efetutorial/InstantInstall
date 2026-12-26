@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "hotload",
+  "version": "${version}",
+  "name": "Hotload",
+  "description": "In-game mod installer: download mods from Modrinth and use them right away, without restarting the game.",
+  "license": "GPL-3.0-only",
+  "contact": {
+    "sources": "https://github.com/efetutorial/Hotload"
+  },
+  "environment": "client",
+  "entrypoints": {
+    "client": ["hotload.Hotload"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "fabric-api": "*",
+    "minecraft": "${minecraft}",
+    "modmenu": "*",
+    "java": ">=${java}"
+  }
+}

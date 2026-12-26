@@ -1,0 +1,83 @@
+# Hotload
+
+**Install Fabric mods without leaving the game.**
+
+You are in your world and want a zoom mod. Normally you would save, quit, open a browser, download a file, find the `mods` folder and start Minecraft again. With Hotload you press **Get Mods**, type "zoom", press **Install**, and keep playing. The mod already works.
+
+![Searching for mods inside Minecraft](docs/list.png)
+
+## How to use it
+
+1. Open [Mod Menu](https://modrinth.com/mod/modmenu) and press **Get Mods**.
+2. Search [Modrinth](https://modrinth.com), or just look through the most popular mods.
+3. Press **Install**.
+
+That's all. Other mods it needs are installed with it, and everything is saved to your `mods` folder, so it is still there tomorrow.
+
+## Will every mod work?
+
+Most will. Some need a bit more, and Hotload tells you before it does anything:
+
+| The mod... | What Hotload does |
+|---|---|
+| changes the interface, sounds, controls and so on | Loads it right away. |
+| adds blocks, items or mobs | Asks to close your world first, so that nothing in it breaks. Then loads the mod. |
+| changes something Minecraft sets up only at startup, like Lithium | Offers to download it. It will work the next time you start the game. |
+
+If a mod can't be loaded after all, Hotload undoes the changes and offers to download it instead.
+
+It can't recognize every problematic mod in advance, though, and a mod may still crash the game. **Back up worlds you care about**, especially before adding blocks and items to them.
+
+## What you need
+
+- Fabric Loader 0.20.1 or newer
+- [Fabric API](https://modrinth.com/mod/fabric-api)
+- [Mod Menu](https://modrinth.com/mod/modmenu)
+
+Each Minecraft version has its own branch in this repository.
+
+## Questions
+
+**Can I remove a mod without restarting?**
+No. Delete it from the `mods` folder and restart the game.
+
+**Does the server need Hotload?**
+No, it is only for your game. Mods that add content still have to be on the server too, as always.
+
+**I found a mod that breaks the game.**
+Please [open an issue](https://github.com/efetutorial/Hotload/issues) with the name and version of the mod and your `latest.log`. Usually it is enough to add one line to the list of mods that need a restart.
+
+## Building it yourself
+
+You need JDK 25, CMake 3.28, Ninja and GCC 16 (or another C++23 compiler that supports modules).
+
+```bash
+git clone https://github.com/efetutorial/Hotload.git
+cd Hotload
+./gradlew build
+```
+
+The mod appears in `build/libs`. It works only on the system you built it on, because it contains a small native library.
+
+## How does this even work?
+
+Java can replace the code of a class that is already running, but it can't add new fields or methods to it, and that is exactly what mods do. Hotload uses the core of [ModInjector](https://github.com/efetutorial/ModInjector), which moves everything new to separate classes and redirects the code there. The game never notices.
+
+- [`src`](src) is what you see: the screen, the search and the checks of mods.
+- [`core`](core) loads the mods.
+- [`native`](native) is a C++ library that gives the core access to the insides of the Java machine.
+
+<details>
+<summary>Running the native tests</summary>
+
+```bash
+cmake -G Ninja -S native -B build-tests -DMODINJECTOR_TESTS=ON
+cmake --build build-tests
+ctest --test-dir build-tests --output-on-failure
+```
+
+</details>
+
+## License
+
+[GPL-3.0](LICENSE)
