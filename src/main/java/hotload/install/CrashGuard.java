@@ -1,0 +1,55 @@
+package hotload.install;
+
+import java.util.List;
+import java.util.Optional;
+
+import hotload.settings.Setting;
+import modinjector.Injector;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.toasts.SystemToast;
+import net.minecraft.client.gui.components.toasts.SystemToast.SystemToastId;
+import net.minecraft.network.chat.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Turns off an installed mod that is about to crash the game. */
+public final class CrashGuard {
+
+	private static final Logger logger = LoggerFactory.getLogger("Hotload");
+
+	/** Time in milliseconds. */
+	private static long lastTurnedOff;
+
+	private CrashGuard() {}
+
+	/** @param work - a part of the main loop of the game that can be left unfinished */
+	public static void run(Runnable work) {
+		long start = System.currentTimeMillis();
+		try {
+			work.run();
+		} catch (RuntimeException | LinkageError | StackOverflowError | AssertionError e) {
+			if (!handle(e, start)) throw e;
+		}
+	}
+
+	private static synchronized boolean handle(Throwable error, long start) {
+		if (start <= lastTurnedOff) return true; // the mod was still on then
+		Optional<String> culprit = Setting.TURN_OFF_CRASHING_MODS.isOn() ? NativeCore.culprit(error) : Optional.empty();
+		if (culprit.isEmpty()) return false;
+		logger.error("{} is turned off because of a crash", culprit.get(), error);
+		turnOff(culprit.get());
+		lastTurnedOff = System.currentTimeMillis();
+		return true;
+	}
+
+	private static void turnOff(String mod) {
+		NativeCore.turnOff(List.of(mod));
+		String name = FabricLoader.getInstance().getModContainer(mod).orElseThrow().getMetadata().getName();
+		Minecraft minecraft = Minecraft.getInstance();
+		minecraft.execute(() -> {
+			if (minecraft.gui.screen() != null && Injector.isOwned(minecraft.gui.screen(), List.of(mod))) minecraft.gui.setScreen(null);
+			SystemToast.add(minecraft.gui.toastManager(), SystemToastId.PERIODIC_NOTIFICATION, Component.translatable("hotload.crash.title", name), Component.translatable("hotload.crash.message"));
+		});
+	}
+}

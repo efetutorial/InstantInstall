@@ -1,15 +1,27 @@
 package hotload.inspection;
 
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Stream;
 
+import modinjector.bytecode.ClassTools;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.packs.repository.PackRepository;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.MethodNode;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.gen.Invoker;
 
 /** Finds mixins that a running game can't take. */
 final class MixinInspector {
@@ -23,18 +35,66 @@ final class MixinInspector {
 			"net.minecraft.world.level.storage."
 	);
 
+	/** Their objects live in the open world. The next world gets new ones, made by constructors that mixins have changed already. */
+	private static final List<Class<?>> WORLD_OBJECTS = List.of(BlockEntity.class, Entity.class, Level.class, MinecraftServer.class);
+
 	private MixinInspector() {}
 
 	static Support inspect(byte[] bytecode) {
 		ClassNode node = new ClassNode();
 		new ClassReader(bytecode).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG);
-		List<String> targets = targets(node);
-		if (targets.isEmpty()) return Support.ANY_TIME;
+		return targets(node).stream().map(target -> inspect(node, target)).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME);
+	}
 
-		// All constants of an enum exist already, their constructor never runs again
-		if (node.methods.stream().anyMatch(MixinInspector::changesConstructor) && targets.stream().anyMatch(MixinInspector::isEnum)) return Support.RESTART;
-		boolean changesWorld = targets.stream().anyMatch(target -> WORLD_CLASSES.stream().anyMatch(target::startsWith));
-		return changesWorld ? Support.WORLD_CLOSED : Support.ANY_TIME;
+	private static Support inspect(ClassNode mixin, String target) {
+		Class<?> type = find(target);
+		if (type == null) return Support.ANY_TIME; // a class of another mod that is not here
+
+		boolean changesConstructor = changes(mixin, "<init>"), changesInitializer = changes(mixin, "<clinit>");
+		if (type.isEnum() && (changesConstructor || changesInitializer || createsObjects(mixin))) return Support.RESTART; // all constants exist already
+		if (changesInitializer && ClassTools.isInitialized(type)) return Support.RESTART; // it never runs again
+		if (changesConstructor && isCreatedOnce(type)) return Support.RESTART;
+		if (addsEntityData(mixin)) return Support.RESTART; // its number may belong to the data of a subclass already
+
+		boolean changesObjects = changesConstructor && WORLD_OBJECTS.stream().anyMatch(object -> object.isAssignableFrom(type));
+		return changesObjects || WORLD_CLASSES.stream().anyMatch(target::startsWith) ? Support.WORLD_CLOSED : Support.ANY_TIME;
+	}
+
+	/** The game itself and its parts that live as long as it does, like the settings or the renderer. */
+	private static boolean isCreatedOnce(Class<?> type) {
+		if (type == PackRepository.class) return false; // every world has its own one too
+		return type == Minecraft.class || Arrays.stream(Minecraft.class.getDeclaredFields())
+				.anyMatch(field -> Modifier.isFinal(field.getModifiers()) && field.getType() == type && !type.isInterface());
+	}
+
+	private static boolean addsEntityData(ClassNode mixin) {
+		String type = Type.getDescriptor(EntityDataAccessor.class);
+		return mixin.fields.stream().anyMatch(field -> field.desc.equals(type)
+				&& (field.visibleAnnotations == null || field.visibleAnnotations.stream().noneMatch(a -> a.desc.equals(Type.getDescriptor(Shadow.class)))));
+	}
+
+	/** Whether an injector of the mixin is inside the method. */
+	private static boolean changes(ClassNode mixin, String method) {
+		return annotations(mixin).flatMap(annotation -> values(annotation, "method").stream())
+				.anyMatch(target -> target.toString().startsWith(method));
+	}
+
+	/** Whether the mixin calls the constructor by itself, usually to make one more constant of an enum. */
+	private static boolean createsObjects(ClassNode mixin) {
+		return annotations(mixin).filter(annotation -> annotation.desc.equals(Type.getDescriptor(Invoker.class)))
+				.flatMap(annotation -> values(annotation, "value").stream()).anyMatch("<init>"::equals);
+	}
+
+	private static Stream<AnnotationNode> annotations(ClassNode mixin) {
+		return mixin.methods.stream().filter(method -> method.visibleAnnotations != null).flatMap(method -> method.visibleAnnotations.stream());
+	}
+
+	private static Class<?> find(String name) {
+		try {
+			return Class.forName(name, false, MixinInspector.class.getClassLoader());
+		} catch (ClassNotFoundException | LinkageError e) {
+			return null;
+		}
 	}
 
 	private static List<String> targets(ClassNode node) {
@@ -46,20 +106,6 @@ final class MixinInspector {
 			for (Object target : values(annotation, "targets")) targets.add(target.toString().replace('/', '.'));
 		}
 		return targets;
-	}
-
-	private static boolean changesConstructor(MethodNode method) {
-		return method.visibleAnnotations != null && method.visibleAnnotations.stream()
-				.flatMap(annotation -> values(annotation, "method").stream())
-				.anyMatch(target -> target.toString().startsWith("<init>"));
-	}
-
-	private static boolean isEnum(String name) {
-		try {
-			return Class.forName(name, false, MixinInspector.class.getClassLoader()).isEnum();
-		} catch (ClassNotFoundException | LinkageError e) {
-			return false; // a class of another mod that is not here
-		}
 	}
 
 	/** ASM keeps names and values of an annotation in one list, one after another. */
