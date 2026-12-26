@@ -18,6 +18,7 @@ import hotload.modrinth.Modrinth;
 import hotload.modrinth.Project;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.FaviconTexture;
+import net.minecraft.util.FastColor;
 
 /** Icons of the shown mods. Used only by the render thread. */
 final class Icons {
@@ -55,7 +56,7 @@ final class Icons {
 			BufferedImage scaled = scale(image);
 			NativeImage result = new NativeImage(SIZE, SIZE, false);
 			for (int y = 0; y < SIZE; y++) {
-				for (int x = 0; x < SIZE; x++) result.setPixel(x, y, scaled.getRGB(x, y));
+				for (int x = 0; x < SIZE; x++) result.setPixelRGBA(x, y, FastColor.ABGR32.fromArgb32(scaled.getRGB(x, y)));
 			}
 			return result;
 		} catch (IOException e) {
