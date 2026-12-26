@@ -30,7 +30,6 @@ import org.objectweb.asm.Type;
 import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.SimpleRemapper;
 import org.objectweb.asm.tree.AbstractInsnNode;
-import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.FieldNode;
@@ -62,6 +61,7 @@ import static modinjector.bytecode.CodeComparison.cloneMethod;
 import static modinjector.bytecode.CodeComparison.compareInsn;
 import static modinjector.bytecode.CodeComparison.compareMethods;
 import static modinjector.bytecode.CodeComparison.isSameKind;
+import static modinjector.bytecode.CodeComparison.mixinOf;
 import static modinjector.bytecode.CodeComparison.normalize;
 import static modinjector.mixin.MixinConfigs.mixinTargets;
 import static modinjector.redirect.CodeRedirector.redirect;
@@ -355,12 +355,8 @@ public final class MixinApplier {
 
 	/** The method came from one of our mixins. */
 	private static boolean isOurs(MethodNode method) {
-		if (method.visibleAnnotations == null) return false;
-		for (AnnotationNode annotation : method.visibleAnnotations) {
-			if (annotation.desc.equals("Lorg/spongepowered/asm/mixin/transformer/meta/MixinMerged;")
-					&& ModClasses.isMixin(((String) annotation.values.get(1)).replace('.', '/'))) return true;
-		}
-		return false;
+		String mixin = mixinOf(method);
+		return mixin != null && ModClasses.isMixin(mixin.replace('.', '/'));
 	}
 
 	/** A copy of the method as public static, where this is the first argument. */

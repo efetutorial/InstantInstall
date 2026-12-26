@@ -55,7 +55,7 @@ public final class CodeComparison {
 	}
 
 	/** The mixin that added the method, null if there is none. */
-	private static String mixinOf(MethodNode method) {
+	public static String mixinOf(MethodNode method) {
 		List<AnnotationNode> annotations = method.visibleAnnotations == null ? List.of() : method.visibleAnnotations;
 		for (AnnotationNode annotation : annotations) {
 			if (annotation.desc.equals(MIXIN_MERGED)) return (String) annotation.values.get(1); // {"mixin", its name, ...}
