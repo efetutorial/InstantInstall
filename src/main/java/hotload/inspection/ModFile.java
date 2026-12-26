@@ -1,20 +1,16 @@
 package hotload.inspection;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BinaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
@@ -37,7 +33,7 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 	);
 
 	public static ModFile read(String name, byte[] content) throws IOException {
-		Map<String, byte[]> files = unzip(content);
+		Map<String, byte[]> files = ModReader.readJar(content);
 		byte[] json = files.get("fabric.mod.json");
 		if (json == null) throw new IOException(name + " is not a Fabric mod");
 		LoaderModMetadata metadata;
@@ -87,14 +83,6 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 	/** Constants of a loaded enum can't be changed. */
 	private static boolean extendsEnums(byte[] accessWidener) {
 		return accessWidener != null && new String(accessWidener, StandardCharsets.UTF_8).contains("extend-enum");
-	}
-
-	private static Map<String, byte[]> unzip(byte[] jar) throws IOException {
-		Map<String, byte[]> files = new HashMap<>();
-		try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(jar))) {
-			for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) files.put(entry.getName(), zip.readAllBytes());
-		}
-		return files;
 	}
 
 	private static Map<String, Support> readKnownMods() {
