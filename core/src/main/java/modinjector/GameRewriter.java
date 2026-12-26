@@ -29,7 +29,6 @@ import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
-import static modinjector.Assets.call;
 import static modinjector.BridgeInstaller.bridge;
 import static modinjector.CodeRedirector.dynamicCall;
 import static modinjector.AddedInterfaces.isConvertible;

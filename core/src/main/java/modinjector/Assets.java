@@ -1,6 +1,5 @@
 package modinjector;
 
-import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -15,7 +14,10 @@ import net.fabricmc.loader.impl.FabricLoaderImpl;
 import net.fabricmc.loader.impl.discovery.ModCandidateImpl;
 
 import static modinjector.ClassTools.findClass;
-import static modinjector.MixinApplier.code;
+import static modinjector.Game.create;
+import static modinjector.Game.field;
+import static modinjector.Game.get;
+import static modinjector.Game.invoke;
 
 public final class Assets {
 
@@ -31,42 +33,27 @@ public final class Assets {
 		if (added.isEmpty()) return;
 
 		try {
-			String resources = "net/minecraft/server/packs/", language = "net/minecraft/client/resources/language/";
-			Object game = call(findClass("net/minecraft/client/Minecraft"), null, "getInstance");
-			Object manager = call(game.getClass(), game, "getResourceManager");
-			Class<?> locationClass = findClass(resources + "PackLocationInfo"), sourceClass = findClass(resources + "repository/PackSource");
-
-			List<Object> packs = new ArrayList<>(((Stream<?>) call(manager.getClass(), manager, "listPacks")).collect(Collectors.toList()));
+			String packs = "net/minecraft/server/packs/";
+			Object client = Game.client(), manager = invoke(client, "getResourceManager");
+			List<Object> opened = new ArrayList<>(((Stream<?>) invoke(manager, "listPacks")).collect(Collectors.toList()));
 			for (ModCandidateImpl mod : added) {
-				Object title = findClass("net/minecraft/network/chat/Component").getMethod("literal", String.class)
-						.invoke(null, mod.getMetadata().getName());
-				Object source = sourceClass.getField("BUILT_IN").get(null);
-				Object location = locationClass.getConstructors()[0].newInstance(mod.getId(), title, source, Optional.empty());
+				Object title = invoke(findClass("net/minecraft/network/chat/Component"), "literal", mod.getMetadata().getName());
+				Object source = get(findClass(packs + "repository/PackSource"), "BUILT_IN");
+				Object location = create(findClass(packs + "PackLocationInfo"), mod.getId(), title, source, Optional.empty());
 				Path root = FabricLoaderImpl.INSTANCE.getModContainer(mod.getId()).get().getRootPaths().get(0);
-				packs.add(findClass(resources + "PathPackResources").getConstructor(locationClass, Path.class).newInstance(location, root));
+				opened.add(create(findClass(packs + "PathPackResources"), location, root));
 			}
-			Class<?> typeClass = findClass(resources + "PackType"), managerClass = findClass(resources + "resources/MultiPackResourceManager");
-			Object type = typeClass.getField("CLIENT_RESOURCES").get(null);
-			Object merged = managerClass.getConstructor(typeClass, List.class).newInstance(type, packs);
-			Field current = manager.getClass().getDeclaredField("resources");
-			current.setAccessible(true);
-			current.set(manager, merged);
+			Object type = get(findClass(packs + "PackType"), "CLIENT_RESOURCES");
+			field(manager.getClass(), "resources").set(manager, create(findClass(packs + "resources/MultiPackResourceManager"), type, opened));
 
 			if (added.stream().noneMatch(mod -> mods.get(mod).keySet().stream().anyMatch(name -> name.matches("assets/[^/]+/lang/.*")))) return;
-			Object languages = call(game.getClass(), game, "getLanguageManager");
-			String code = (String) call(languages.getClass(), languages, "getSelected");
-			Object old = call(findClass("net/minecraft/locale/Language"), null, "getInstance");
+			String code = (String) invoke(invoke(client, "getLanguageManager"), "getSelected");
 			List<String> codes = code.equals("en_us") ? Collections.singletonList(code) : Arrays.asList("en_us", code);
-			Object loaded = findClass(language + "ClientLanguage")
-					.getMethod("loadFrom", findClass(resources + "resources/ResourceManager"), List.class, boolean.class)
-					.invoke(null, manager, codes, call(old.getClass(), old, "isDefaultRightToLeft"));
-			findClass("net/minecraft/locale/Language").getMethod("inject", findClass("net/minecraft/locale/Language")).invoke(null, loaded);
+			Class<?> language = findClass("net/minecraft/locale/Language");
+			Object isRightToLeft = invoke(invoke(language, "getInstance"), "isDefaultRightToLeft");
+			invoke(language, "inject", invoke(findClass("net/minecraft/client/resources/language/ClientLanguage"), "loadFrom", manager, codes, isRightToLeft));
 		} catch (Throwable e) {
 			System.out.println("[Injector] Assets will appear after F3 + T: " + e);
 		}
-	}
-
-	public static Object call(Class<?> owner, Object self, String name) throws ReflectiveOperationException {
-		return owner.getMethod(name).invoke(self);
 	}
 }

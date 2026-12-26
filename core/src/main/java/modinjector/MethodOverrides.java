@@ -25,7 +25,6 @@ import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
-import static modinjector.Assets.call;
 import static modinjector.ClassTools.declaredMethods;
 import static modinjector.ClassTools.findClass;
 import static modinjector.ClassTools.loadClasses;

@@ -43,7 +43,6 @@ import org.objectweb.asm.tree.analysis.Analyzer;
 import org.objectweb.asm.tree.analysis.AnalyzerException;
 import org.objectweb.asm.tree.analysis.BasicInterpreter;
 
-import static modinjector.Assets.call;
 import static modinjector.ClassTools.accessibleSuper;
 import static modinjector.ClassTools.findClass;
 import static modinjector.ClassTools.findTarget;

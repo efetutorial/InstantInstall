@@ -21,7 +21,6 @@ import net.fabricmc.loader.impl.entrypoint.EntrypointStorage;
 import net.fabricmc.loader.impl.metadata.EntrypointMetadata;
 
 import static modinjector.Assets.addAssets;
-import static modinjector.Assets.call;
 import static modinjector.Environment.classLoader;
 
 public final class ModRegistry {

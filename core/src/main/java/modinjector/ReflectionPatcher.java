@@ -25,7 +25,6 @@ import static modinjector.AddedFields.addedUpdater;
 import static modinjector.AddedFields.addedVarHandle;
 import static modinjector.AddedFields.linkAddedField;
 import static modinjector.FieldStorage.values;
-import static modinjector.Assets.call;
 import static modinjector.ClassTools.findClass;
 import static modinjector.ClassTools.sneaky;
 import static modinjector.FinalFields.setter;
