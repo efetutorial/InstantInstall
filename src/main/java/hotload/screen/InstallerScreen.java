@@ -102,6 +102,6 @@ public final class InstallerScreen extends Screen {
 	@Override
 	public void onClose() {
 		Icons.clear();
-		minecraft.gui.setScreen(parent);
+		minecraft.setScreen(parent);
 	}
 }

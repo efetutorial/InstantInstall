@@ -34,7 +34,7 @@ public final class Hotload implements ClientModInitializer {
 		if (footer.isEmpty()) return;
 		int y = footer.getFirst().getY();
 		Button button = Button.builder(
-				Component.translatable("hotload.title"), pressed -> Screens.getMinecraft(screen).gui.setScreen(new InstallerScreen(screen))
+				Component.translatable("hotload.title"), pressed -> Screens.getMinecraft(screen).setScreen(new InstallerScreen(screen))
 		).build();
 		widgets.add(button);
 		footer.add(1, button);
