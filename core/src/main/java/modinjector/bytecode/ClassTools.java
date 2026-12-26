@@ -7,6 +7,7 @@ import java.lang.reflect.Modifier;
 import java.security.CodeSource;
 import java.util.Set;
 
+import modinjector.game.Game;
 import modinjector.mods.ModClasses;
 import modinjector.redirect.ReflectionPatcher;
 import org.objectweb.asm.ClassReader;
@@ -66,6 +67,12 @@ public final class ClassTools {
 		getBytes.setAccessible(true);
 		// true is only used for a Log4j class, see MinecraftGameProvider.setupLogHandler
 		return (byte[]) getBytes.invoke(knotClassDelegate, className, false);
+	}
+
+	/** The class as it is in the game, without mixins. */
+	public static ClassNode classBeforeMixins(Class<?> clazz) throws ReflectiveOperationException {
+		Object delegate = Game.get(classLoader, "delegate");
+		return readClass((byte[]) Game.invoke(delegate, "getPreMixinClassByteArray", clazz.getName(), true));
 	}
 
 	public static Class<?> findTarget(String internalName) {

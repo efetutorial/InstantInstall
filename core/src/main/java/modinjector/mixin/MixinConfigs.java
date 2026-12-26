@@ -33,6 +33,7 @@ import org.spongepowered.asm.mixin.MixinEnvironment;
 import org.spongepowered.asm.mixin.Mixins;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfig;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigSource;
+import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import org.spongepowered.asm.mixin.transformer.Config;
 import org.spongepowered.asm.mixin.transformer.ext.Extensions;
 import org.spongepowered.asm.service.IMixinService;
@@ -46,6 +47,8 @@ import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.supertypes;
 import static modinjector.bytecode.Redefinitions.classBytes;
 import static modinjector.bytecode.Redefinitions.redefineClass;
+import static modinjector.game.Game.get;
+import static modinjector.game.Game.invoke;
 import static modinjector.mixin.MethodOverrides.overrideInherited;
 import static modinjector.mixin.MixinApplier.delegate;
 import static modinjector.mixin.MixinApplier.handlersOf;
@@ -90,16 +93,35 @@ public final class MixinConfigs {
 		return (List<?>) configs.get(processor);
 	}
 
-	/** Forgets mixins of the mods, returns their targetClasses: they keep the changes until they are rebuilt. */
-	public static Set<Class<?>> remove(Collection<String> mods) throws ReflectiveOperationException {
+	/**
+	 * Turns hooks of all mixins of the mods on or off, the classes keep them until they are rebuilt.
+	 *
+	 * @return the classes to rebuild
+	 */
+	public static Set<Class<?>> switchHooks(Collection<String> mods, boolean isOn) throws ReflectiveOperationException {
 		Set<Class<?>> changed = new HashSet<>();
-		for (Object config : List.copyOf(mixinConfigs())) {
-			IMixinConfig info = (IMixinConfig) config;
-			if (!info.hasDecoration(FabricUtil.KEY_MOD_ID) || !mods.contains((String) info.getDecoration(FabricUtil.KEY_MOD_ID))) continue;
-			mixinConfigs().remove(config);
-			for (Class<?> target : targets) if (info.getTargets().contains(target.getName())) changed.add(target);
+		for (Object config : mixinConfigs()) {
+			if (!mods.contains(String.valueOf((Object) ((IMixinConfig) config).getDecoration(FabricUtil.KEY_MOD_ID)))) continue;
+			for (Object mixin : (List<?>) get(config, "mixins")) {
+				Set<Class<?>> classes = targetsOf((IMixinInfo) mixin);
+				ClassNode node = (ClassNode) get(invoke(mixin, "getState"), "classNode");
+				if (isOn ? MixinHooks.restore(node) : MixinHooks.remove(node, classes)) changed.addAll(classes);
+			}
 		}
 		return changed;
+	}
+
+	/** Loads classes that the game has not used yet: they get the added members of mixins only while being loaded. */
+	private static Set<Class<?>> targetsOf(IMixinInfo mixin) {
+		Set<Class<?>> result = new HashSet<>();
+		for (String target : mixin.getTargetClasses()) {
+			try {
+				result.add(findClass(target));
+			} catch (ClassNotFoundException | NoClassDefFoundError e) {
+				System.out.println("[Injector] " + mixin.getClassName() + " skips " + target + ", there is no such class");
+			}
+		}
+		return result;
 	}
 
 	// MIXINS

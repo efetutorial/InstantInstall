@@ -45,7 +45,7 @@ final class NativeCore {
 
 	static void turnOff(Collection<String> mods) {
 		List<String> found = mods.stream().filter(running::remove).toList();
-		if (!found.isEmpty()) Injector.turnOff(found);
+		if (!found.isEmpty()) Injector.turnOff(found, true);
 	}
 
 	/** The mod to blame for the error. If no code of mods is near, it is the last installed one: the game worked before it. */
