@@ -68,6 +68,8 @@ cd Hotload
 
 The mod appears in `build/libs`. It works only on the system you built it on, because it contains a small native library.
 
+The file for Windows, Linux and macOS is made by [GitHub Actions](.github/workflows/build.yml): each system builds its own library, then all of them are put into one mod with `./gradlew build -Pnatives=<folder>`.
+
 ## How does this even work?
 
 Java can replace the code of a class that is already running, but it can't add new fields or methods to it, and that is exactly what mods do. Hotload uses the core of [ModInjector](https://github.com/efetutorial/ModInjector), which moves everything new to separate classes and redirects the code there. The game never notices.
