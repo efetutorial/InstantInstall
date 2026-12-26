@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 
 import modinjector.mods.ModClasses;
 import modinjector.redirect.ReflectionPatcher;
+import modinjector.game.Names;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
@@ -109,7 +110,7 @@ public final class ClassTools {
 	}
 
 	public static Class<?> findClass(String internalName) throws ClassNotFoundException {
-		return Class.forName(internalName.replace('/', '.'), false, classLoader);
+		return Class.forName(Names.toIntermediaryClass(internalName).replace('/', '.'), false, classLoader);
 	}
 
 	public static boolean isAccessible(Class<?> clazz) {

@@ -32,7 +32,7 @@ public final class Game {
 	public static Field field(Class<?> owner, String name) throws NoSuchFieldException {
 		for (Class<?> c = owner; c != null; c = c.getSuperclass()) {
 			for (Field field : c.getDeclaredFields()) {
-				if (!field.getName().equals(name)) continue;
+				if (!Names.toMojang(field.getName()).equals(name)) continue;
 				field.setAccessible(true);
 				return field;
 			}
@@ -50,7 +50,7 @@ public final class Game {
 		boolean isStatic = self instanceof Class;
 		for (Class<?> c : supertypes(isStatic ? (Class<?>) self : self.getClass(), new LinkedHashSet<>())) {
 			for (Method method : c.getDeclaredMethods()) {
-				if (!method.getName().equals(name) || method.isBridge()) continue;
+				if (!Names.toMojang(method.getName()).equals(name) || method.isBridge()) continue;
 				if (Modifier.isStatic(method.getModifiers()) != isStatic || !accepts(method.getParameterTypes(), arguments)) continue;
 				method.setAccessible(true);
 				try {
