@@ -2,12 +2,9 @@ package modinjector.game;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import net.fabricmc.loader.impl.FabricLoaderImpl;
@@ -22,8 +19,8 @@ import static modinjector.game.Game.invoke;
 public final class Assets {
 
 	/**
-	 * Reloading all resources would take seconds, so the mod is added to the packs that are already open. Textures and other files
-	 * that the game reads on demand, as well as translations, appear at once; atlases, models and sounds need F3 + T.
+	 * Reloading all resources takes seconds, so the mod is first added to the packs that are already open. Textures and other files
+	 * that the game reads on demand, as well as translations, appear at once. {@link ResourceReload} does the rest, like models and sounds.
 	 */
 	public static void addAssets(Map<ModCandidateImpl, Map<String, byte[]>> mods) {
 		List<ModCandidateImpl> added = new ArrayList<>();
@@ -35,7 +32,7 @@ public final class Assets {
 		try {
 			String packs = "net/minecraft/server/packs/";
 			Object client = Game.client(), manager = invoke(client, "getResourceManager");
-			List<Object> opened = new ArrayList<>(((Stream<?>) invoke(manager, "listPacks")).collect(Collectors.toList()));
+			List<Object> opened = new ArrayList<>(((Stream<?>) invoke(manager, "listPacks")).toList());
 			for (ModCandidateImpl mod : added) {
 				Object title = invoke(findClass("net/minecraft/network/chat/Component"), "literal", mod.getMetadata().getName());
 				Object source = get(findClass(packs + "repository/PackSource"), "BUILT_IN");
@@ -48,7 +45,7 @@ public final class Assets {
 
 			if (added.stream().noneMatch(mod -> mods.get(mod).keySet().stream().anyMatch(name -> name.matches("assets/[^/]+/lang/.*")))) return;
 			String code = (String) invoke(invoke(client, "getLanguageManager"), "getSelected");
-			List<String> codes = code.equals("en_us") ? Collections.singletonList(code) : Arrays.asList("en_us", code);
+			List<String> codes = code.equals("en_us") ? List.of(code) : List.of("en_us", code);
 			Class<?> language = findClass("net/minecraft/locale/Language");
 			Object isRightToLeft = invoke(invoke(language, "getInstance"), "isDefaultRightToLeft");
 			invoke(language, "inject", invoke(findClass("net/minecraft/client/resources/language/ClientLanguage"), "loadFrom", manager, codes, isRightToLeft));
