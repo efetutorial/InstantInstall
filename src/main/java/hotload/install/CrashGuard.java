@@ -44,7 +44,7 @@ public final class CrashGuard {
 	}
 
 	private static void turnOff(String mod) {
-		NativeCore.turnOff(List.of(mod));
+		NativeCore.turnOffBroken(mod);
 		String name = FabricLoader.getInstance().getModContainer(mod).orElseThrow().getMetadata().getName();
 		Minecraft minecraft = Minecraft.getInstance();
 		minecraft.execute(() -> {

@@ -1,0 +1,138 @@
+package hotload.install;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Collection;
+import java.util.Deque;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import hotload.inspection.Compatibility;
+import hotload.inspection.Compatibility.Conflict;
+import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.ModContainer;
+import net.fabricmc.loader.api.metadata.ModDependency.Kind;
+import net.fabricmc.loader.api.metadata.ModMetadata;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+
+/** Turns mods off and on together with the mods that need them or that they need. Works in a background thread. */
+final class ModSwitch {
+
+	/** What worlds and objects in them consist of. */
+	private static final List<Registry<?>> WORLD_CONTENT = List.of(
+			BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM, BuiltInRegistries.ENTITY_TYPE, BuiltInRegistries.BLOCK_ENTITY_TYPE,
+			BuiltInRegistries.MOB_EFFECT, BuiltInRegistries.ATTRIBUTE, BuiltInRegistries.DATA_COMPONENT_TYPE
+	);
+
+	/** Ids of the mods that are off or will be after a restart. */
+	private static final Set<String> leaving = ConcurrentHashMap.newKeySet();
+
+	/**
+	 * What has to be done to turn a mod off.
+	 *
+	 * @param needs  - who needs the mod
+	 * @param jars   - ids of the mod and of all that can't work without it
+	 * @param ids    - the same with the mods inside of their jars
+	 * @param isLive - whether the running game can go on without them
+	 */
+	record Plan(List<Conflict> needs, Set<String> jars, Set<String> ids, boolean isLive) {
+
+		/** Hotload can't work without itself and what it needs. */
+		boolean isPossible() {
+			return !jars.contains("hotload");
+		}
+
+		Stream<ModMetadata> dependents() {
+			return needs.stream().map(Conflict::mod);
+		}
+	}
+
+	private ModSwitch() {}
+
+	static Plan plan(String id) throws IOException {
+		if (!FabricLoader.getInstance().isModLoaded(id)) return new Plan(List.of(), Set.of(id), Set.of(id), false);
+		Set<String> jars = reach(List.of(id), jar -> Compatibility.without(jar, leaving).stream().map(conflict -> jarOf(conflict.mod().getId())));
+		Set<String> ids = jars.stream().flatMap(ModSwitch::contents).map(ModMetadata::getId).collect(Collectors.toSet());
+		while (ids.removeIf(nested -> !jars.contains(nested) && isShared(nested, ids))) {} // it may need another one
+		return new Plan(Compatibility.without(id, leaving), jars, ids, areSwitchable(jars, ids) && !haveWorldContent(ids));
+	}
+
+	/** Whether a mod inside of a jar serves the others too. Nobody mentions modules of Fabric API. */
+	private static boolean isShared(String id, Set<String> ids) {
+		return id.startsWith("fabric-") || Compatibility.without(id, leaving).stream().anyMatch(conflict -> !ids.contains(conflict.mod().getId()));
+	}
+
+	private static boolean areSwitchable(Set<String> jars, Set<String> ids) throws IOException {
+		Map<String, Path> files = ModsFolder.byId(ModsFolder.jars());
+		for (String jar : jars) if (files.containsKey(jar) && !ModsFolder.read(files.get(jar)).isSwitchable(ids)) return false;
+		return true;
+	}
+
+	private static boolean haveWorldContent(Set<String> ids) {
+		return WORLD_CONTENT.stream().flatMap(registry -> registry.keySet().stream()).anyMatch(entry -> ids.contains(entry.getNamespace()));
+	}
+
+	/** The files stay, but Fabric does not load them anymore. */
+	static void turnOff(Plan plan) throws IOException {
+		leave(plan);
+		ModsFolder.disable(plan.jars());
+	}
+
+	static void remove(Plan plan, Path jar) throws IOException {
+		leave(plan);
+		ModsFolder.delete(jar);
+	}
+
+	private static void leave(Plan plan) {
+		if (plan.isLive()) NativeCore.turnOff(plan.ids());
+		leaving.addAll(plan.ids());
+	}
+
+	/** Turns on loaded mods and everything they need, if it is off. */
+	static void turnOn(Collection<String> mods) throws IOException {
+		Set<String> all = reach(mods, mod -> contents(jarOf(mod)).flatMap(ModSwitch::needs));
+		Set<String> jars = all.stream().map(ModSwitch::jarOf).collect(Collectors.toSet());
+		Set<String> ids = jars.stream().flatMap(ModSwitch::contents).map(ModMetadata::getId).collect(Collectors.toSet());
+		NativeCore.turnOn(ids);
+		leaving.removeAll(ids);
+		ModsFolder.enable(jars);
+	}
+
+	/** Loaded mods that this one needs. */
+	static Stream<String> needs(ModMetadata mod) {
+		return mod.getDependencies().stream().filter(dependency -> dependency.getKind() == Kind.DEPENDS)
+				.flatMap(dependency -> FabricLoader.getInstance().getModContainer(dependency.getModId()).stream())
+				.map(container -> container.getMetadata().getId()); // the dependency may be another name of the mod
+	}
+
+	/** The mods and everything that next leads to, step by step. */
+	private static Set<String> reach(Collection<String> mods, Function<String, Stream<String>> next) {
+		Set<String> found = new LinkedHashSet<>(mods);
+		Deque<String> queue = new ArrayDeque<>(mods);
+		while (!queue.isEmpty()) next.apply(queue.poll()).filter(found::add).forEach(queue::add);
+		return found;
+	}
+
+	private static ModContainer container(String id) {
+		return FabricLoader.getInstance().getModContainer(id).orElseThrow();
+	}
+
+	/** Id of the mod whose jar contains this one. */
+	private static String jarOf(String id) {
+		return container(id).getContainingMod().map(parent -> jarOf(parent.getMetadata().getId())).orElse(id);
+	}
+
+	/** The mod and everything inside of its jar. */
+	private static Stream<ModMetadata> contents(String id) {
+		Stream<String> nested = container(id).getContainedMods().stream().map(mod -> mod.getMetadata().getId());
+		return Stream.concat(Stream.of(container(id).getMetadata()), nested.flatMap(ModSwitch::contents));
+	}
+}

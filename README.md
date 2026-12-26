@@ -14,7 +14,7 @@ You are in your world and want a zoom mod. Normally you would save, quit, open a
 
 That's all. If it needs other mods, Hotload offers to install them too. Everything is saved to your `mods` folder, so it is still there the next time you start the game. So are its settings and keys.
 
-Press **Show: All** to see only the mods you have. There you can remove them, or update the ones that have a newer version.
+Press **Show: All** to see only the mods you have. There you can turn them off and on, remove them, or update the ones that have a newer version.
 
 ## Will every mod work?
 
@@ -41,8 +41,8 @@ Each Minecraft version has its own file and its own branch in this repository.
 
 ## Questions
 
-**Can I remove a mod without restarting?**
-Yes, if you installed it in this session. The game stops using it right away, but blocks and items it has added stay until you restart. Other mods are only deleted from the `mods` folder.
+**Can I turn off or remove a mod without restarting?**
+Usually yes, even if it was there when the game started. The game stops using it right away, but its keys and commands stay until you restart. Mods that add blocks or items, keep data in your worlds or change how Minecraft starts are off after a restart, and Hotload tells you so.
 
 **Can I update a mod without restarting?**
 Hotload downloads the new version, and the game uses it after a restart.

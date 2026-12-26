@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -18,7 +20,12 @@ import hotload.modrinth.Version;
 final class Library {
 
 	/** @param update - a newer version, null if there is none */
-	record Entry(Path jar, String modId, Version update) {}
+	record Entry(Path jar, String modId, Version update) {
+
+		boolean isOn() {
+			return jar.toString().endsWith(".jar");
+		}
+	}
 
 	/** By the id of the project. */
 	private static volatile Map<String, Entry> entries = Map.of();
@@ -60,7 +67,9 @@ final class Library {
 	private static Map<String, Path> hashes() {
 		Map<String, Path> result = new HashMap<>();
 		try {
-			for (Path jar : ModsFolder.jars()) result.put(Downloader.sha512(Files.readAllBytes(jar)), jar);
+			List<Path> jars = new ArrayList<>(ModsFolder.disabledJars());
+			jars.addAll(ModsFolder.jars());
+			for (Path jar : jars) result.put(Downloader.sha512(Files.readAllBytes(jar)), jar);
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}

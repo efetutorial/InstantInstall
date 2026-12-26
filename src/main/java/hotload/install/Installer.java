@@ -2,10 +2,8 @@ package hotload.install;
 
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -38,11 +36,15 @@ public final class Installer {
 
 	public enum State {
 
-		AVAILABLE, WORKING, INSTALLED, OUTDATED, REMOVABLE, REMOVED, AFTER_RESTART, FAILED;
+		AVAILABLE, WORKING, INSTALLED, OUTDATED, UP_TO_DATE, TURNED_OFF, REMOVED, AFTER_RESTART, FAILED;
 
 		/** Whether the player can do something with the mod. */
 		public boolean isActive() {
-			return this == AVAILABLE || this == OUTDATED || this == REMOVABLE || this == FAILED;
+			return this == AVAILABLE || this == FAILED || isInFolder();
+		}
+
+		public boolean isInFolder() {
+			return this == OUTDATED || this == UP_TO_DATE || this == TURNED_OFF;
 		}
 	}
 
@@ -56,8 +58,6 @@ public final class Installer {
 
 	private static final Minecraft minecraft = Minecraft.getInstance();
 	private static final Map<String, State> states = new HashMap<>();
-	/** Ids of mods that are still loaded, but not in the folder anymore. */
-	private static final Set<String> removed = new HashSet<>();
 
 	private Installer() {}
 
@@ -65,7 +65,8 @@ public final class Installer {
 		State state = states.get(project.id());
 		if (state != null) return state;
 		Library.Entry entry = Library.get(project.id());
-		if (entry != null) return entry.update() == null ? State.REMOVABLE : State.OUTDATED;
+		if (entry != null && !entry.isOn()) return State.TURNED_OFF;
+		if (entry != null) return entry.update() == null ? State.UP_TO_DATE : State.OUTDATED;
 		return isLoaded(project) ? State.INSTALLED : State.AVAILABLE; // a part of another mod can't be removed
 	}
 
@@ -92,41 +93,60 @@ public final class Installer {
 
 	/** Called when the player is about to do something with the mod. */
 	public static void prepare(Project project) {
-		if (state(project) != State.REMOVABLE) Downloader.find(project);
+		if (state(project) != State.UP_TO_DATE) Downloader.find(project);
 	}
 
-	/** Does what the state of the mod allows. */
-	public static void act(Project project) {
-		if (state(project) == State.REMOVABLE) remove(project);
-		else install(project);
-	}
-
-	private static void remove(Project project) {
+	public static void remove(Project project) {
 		Library.Entry entry = Library.get(project.id());
-		List<Conflict> dependents = Compatibility.without(entry.modId(), removed);
-		if (!dependents.isEmpty()) {
-			refuse("needed", project, dependents);
+		run(project, () -> ModSwitch.plan(entry.modId()), plan -> {
+			if (!plan.isPossible() || !plan.needs().isEmpty()) keep(project, plan);
+			else ask("remove", project, "", () -> run(project, () -> {
+				ModSwitch.remove(plan, entry.jar());
+				return State.REMOVED;
+			}, state -> states.put(project.id(), state)));
+		});
+	}
+
+	public static void turnOff(Project project) {
+		run(project, () -> ModSwitch.plan(Library.get(project.id()).modId()), plan -> {
+			if (!plan.isPossible()) keep(project, plan);
+			else if (plan.needs().isEmpty()) turnOff(project, plan);
+			else ask("dependents", project, Dialogs.names(plan.dependents()), () -> turnOff(project, plan));
+		});
+	}
+
+	private static void turnOff(Project project, ModSwitch.Plan plan) {
+		Runnable action = () -> run(project, () -> {
+			ModSwitch.turnOff(plan);
+			return plan;
+		}, done -> showChanges(project));
+		if (plan.isLive()) action.run();
+		else ask("still_works", project, "", action);
+	}
+
+	public static void turnOn(Project project) {
+		Library.Entry entry = Library.get(project.id());
+		if (!FabricLoader.getInstance().isModLoaded(entry.modId())) { // it was off when the game started
+			run(project, () -> List.of(ModsFolder.read(entry.jar())), files -> check(project, files, false));
 			return;
 		}
-		ask("remove", project, "", () -> run(project, () -> {
-			NativeCore.turnOff(List.of(entry.modId()));
-			ModsFolder.delete(entry.jar());
-			return State.REMOVED;
-		}, state -> {
-			removed.add(entry.modId());
-			states.put(project.id(), state);
-		}));
+		run(project, () -> {
+			ModSwitch.turnOn(List.of(entry.modId()));
+			return entry;
+		}, done -> showChanges(project));
 	}
 
-	private static void install(Project project) {
+	public static void install(Project project) {
 		boolean isUpdate = Library.updateFor(project).isPresent();
-		run(project, () -> Downloader.download(project, isUpdate), files -> {
-			List<Conflict> conflicts = Compatibility.afterRestart(files);
-			List<ModFile> libraries = files.isEmpty() ? files : files.subList(0, files.size() - 1);
-			if (!conflicts.isEmpty()) refuse("conflict", project, conflicts); // Fabric would not start the game
-			else if (libraries.isEmpty() || !Setting.ASK_ABOUT_LIBRARIES.isOn()) install(project, files, isUpdate);
-			else ask("libraries", project, Dialogs.names(libraries), () -> install(project, files, isUpdate));
-		});
+		run(project, () -> Downloader.download(project, isUpdate), files -> check(project, files, isUpdate));
+	}
+
+	private static void check(Project project, List<ModFile> files, boolean isUpdate) {
+		List<Conflict> conflicts = Compatibility.afterRestart(files);
+		List<ModFile> libraries = files.isEmpty() ? files : files.subList(0, files.size() - 1);
+		if (!conflicts.isEmpty()) refuse("conflict", project, conflicts); // Fabric would not start the game
+		else if (libraries.isEmpty() || !Setting.ASK_ABOUT_LIBRARIES.isOn()) install(project, files, isUpdate);
+		else ask("libraries", project, Dialogs.names(libraries.stream().map(ModFile::metadata)), () -> install(project, files, isUpdate));
 	}
 
 	private static void install(Project project, List<ModFile> files, boolean isUpdate) {
@@ -147,9 +167,13 @@ public final class Installer {
 	private static void load(Project project, List<ModFile> files, Consumer<Boolean> finished) {
 		run(project, () -> loadAndSave(files), isLoaded -> {
 			finished.accept(isLoaded);
-			if (isLoaded) refresh().whenCompleteAsync((nothing, error) -> showInstalled(project), minecraft);
+			if (isLoaded) showChanges(project);
 			else ask("not_loaded", project, "", () -> save(project, files));
 		});
+	}
+
+	private static void showChanges(Project project) {
+		refresh().whenCompleteAsync((nothing, error) -> showInstalled(project), minecraft);
 	}
 
 	private static void showInstalled(Project project) {
@@ -184,8 +208,14 @@ public final class Installer {
 		});
 	}
 
+	/** Mods that are loaded, but may be off. */
+	private static List<String> neededBy(List<ModFile> files) {
+		return files.stream().map(ModFile::metadata).flatMap(ModSwitch::needs).toList();
+	}
+
 	private static boolean loadAndSave(List<ModFile> files) {
 		try {
+			ModSwitch.turnOn(neededBy(files));
 			if (!files.isEmpty() && !NativeCore.load(files)) return false; // empty - everything is loaded already
 			ModsFolder.save(files); // for the next start of the game
 			return true;
@@ -197,6 +227,7 @@ public final class Installer {
 
 	private static void save(Project project, List<ModFile> files) {
 		run(project, () -> {
+			ModSwitch.turnOn(neededBy(files));
 			ModsFolder.save(files);
 			return State.AFTER_RESTART;
 		}, state -> states.put(project.id(), state));
@@ -222,6 +253,10 @@ public final class Installer {
 
 	private static void ask(String question, Project project, String details, Runnable action) {
 		Dialogs.ask(question, project, details, action, () -> states.remove(project.id()));
+	}
+
+	private static void keep(Project project, ModSwitch.Plan plan) {
+		refuse(plan.needs().isEmpty() ? "itself" : "needed", project, plan.needs());
 	}
 
 	private static void refuse(String reason, Project project, List<Conflict> conflicts) {

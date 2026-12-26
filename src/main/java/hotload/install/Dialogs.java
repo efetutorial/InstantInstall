@@ -2,11 +2,12 @@ package hotload.install;
 
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import hotload.inspection.Compatibility.Conflict;
-import hotload.inspection.ModFile;
 import hotload.modrinth.Project;
 import net.fabricmc.loader.api.metadata.ModDependency;
+import net.fabricmc.loader.api.metadata.ModMetadata;
 import net.fabricmc.loader.api.metadata.version.VersionPredicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.AlertScreen;
@@ -49,7 +50,7 @@ final class Dialogs {
 		return result;
 	}
 
-	static String names(List<ModFile> mods) {
-		return mods.stream().map(mod -> mod.metadata().getName()).collect(Collectors.joining(", "));
+	static String names(Stream<? extends ModMetadata> mods) {
+		return mods.map(ModMetadata::getName).distinct().collect(Collectors.joining(", "));
 	}
 }

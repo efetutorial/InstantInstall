@@ -6,7 +6,6 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -14,6 +13,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import hotload.inspection.ModFile;
 import modinjector.Injector;
@@ -23,6 +23,8 @@ final class NativeCore {
 
 	/** Ids of the mods that were installed into this game and still work, the newest one is the last. */
 	private static final Set<String> running = Collections.synchronizedSet(new LinkedHashSet<>());
+	/** Ids of the mods that the player has turned off in this game. */
+	private static final Set<String> off = ConcurrentHashMap.newKeySet();
 	private static boolean isReady;
 
 	private NativeCore() {}
@@ -43,9 +45,24 @@ final class NativeCore {
 		return isLoaded;
 	}
 
-	static void turnOff(Collection<String> mods) {
-		List<String> found = mods.stream().filter(running::remove).toList();
-		if (!found.isEmpty()) Injector.turnOff(found, true);
+	static void turnOffBroken(String mod) {
+		if (running.remove(mod)) Injector.turnOff(List.of(mod), true);
+	}
+
+	/** Prepared by {@link ModSwitch}. */
+	static void turnOff(Set<String> mods) {
+		Injector.turnOff(mods, false);
+		running.removeAll(mods);
+		off.addAll(mods);
+	}
+
+	/** Mods that are not off stay as they are. */
+	static void turnOn(Set<String> mods) {
+		List<String> found = mods.stream().filter(off::contains).toList();
+		if (found.isEmpty()) return;
+		running.addAll(found); // they may crash the game now
+		Injector.turnOn(found);
+		found.forEach(off::remove);
 	}
 
 	/** The mod to blame for the error. If no code of mods is near, it is the last installed one: the game worked before it. */

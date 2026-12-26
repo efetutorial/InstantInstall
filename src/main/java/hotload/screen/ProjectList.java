@@ -53,7 +53,7 @@ final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
 			String downloads = NumberFormat.getCompactNumberInstance(Locale.ENGLISH, NumberFormat.Style.SHORT).format(project.downloads());
 			details = project.author() == null ? Component.translatable("hotload.downloads", downloads)
 					: Component.translatable("hotload.author", project.author(), downloads);
-			button = Button.builder(Component.empty(), pressed -> Installer.act(project)).width(BUTTON_WIDTH).build();
+			button = Button.builder(Component.empty(), pressed -> act()).width(BUTTON_WIDTH).build();
 		}
 
 		@Override
@@ -75,6 +75,11 @@ final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
 			button.setPosition(buttonX, getContentYMiddle() - button.getHeight() / 2);
 			button.extractRenderState(graphics, mouseX, mouseY, partialTick);
 			if (button.active && button.isHovered()) Installer.prepare(project);
+		}
+
+		private void act() {
+			if (Installer.state(project).isInFolder()) minecraft.gui.setScreen(new ManageScreen(minecraft.gui.screen(), project));
+			else Installer.install(project);
 		}
 
 		private void extractLine(GuiGraphicsExtractor graphics, String text, int x, int y, int width, int color) {
