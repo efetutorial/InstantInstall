@@ -1,11 +1,11 @@
 plugins {
-    id("net.fabricmc.fabric-loom") version "1.18.4"
+    id("net.fabricmc.fabric-loom") version "1.20.2"
 }
 
-val minecraft: String by project
-val java: String by project
-val fabricApi: String by project
-val modMenu: String by project
+val minecraft = providers.gradleProperty("minecraft").get()
+val java = providers.gradleProperty("java").get()
+val fabricApi = providers.gradleProperty("fabricApi").get()
+val modMenu = providers.gradleProperty("modMenu").get()
 
 version = "1.0.0+$minecraft"
 
