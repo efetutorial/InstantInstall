@@ -22,6 +22,7 @@ import modinjector.game.Game;
 import modinjector.game.LateRegistration;
 import modinjector.game.Listeners;
 import modinjector.game.ResourceReload;
+import modinjector.game.SoundRestart;
 import modinjector.mixin.AddedInterfaces;
 import modinjector.mixin.ConstructorHooks;
 import modinjector.mixin.FieldStorage;
@@ -104,7 +105,10 @@ public final class Injector {
 				patchesApplied();
 				for (Class<?> target : changed) expose(target);
 				Object client = Game.client();
-				if (client != null) ((Executor) client).execute(() -> attempt(() -> ConstructorHooks.run(client, ids)));
+				if (client != null) {
+					((Executor) client).execute(() -> attempt(() -> SoundRestart.run(client, ids)));
+					((Executor) client).execute(() -> attempt(() -> ConstructorHooks.run(client, ids)));
+				}
 				events.run();
 				ResourceReload.run(mods, hasNewEntries);
 				System.out.println("[Injector] Finished");

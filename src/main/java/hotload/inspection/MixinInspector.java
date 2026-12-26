@@ -5,10 +5,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
-import java.util.stream.Stream;
 
 import modinjector.bytecode.ClassTools;
 import modinjector.mixin.ConstructorHooks;
+import modinjector.mixin.Injectors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.server.MinecraftServer;
@@ -20,10 +20,11 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.MethodNode;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.gen.Invoker;
+
+import static modinjector.mixin.Injectors.values;
 
 /** Finds mixins that a running game can't take. */
 final class MixinInspector {
@@ -66,7 +67,7 @@ final class MixinInspector {
 
 	/** Whether the injector can call everything that the mixin adds to the constructor after loading. */
 	private static boolean runsLate(ClassNode mixin) {
-		return mixin.methods.stream().filter(method -> changes(method, "<init>")).allMatch(ConstructorHooks::canRunLate);
+		return mixin.methods.stream().filter(method -> Injectors.changes(method, "<init>")).allMatch(ConstructorHooks::canRunLate);
 	}
 
 	/** The game itself and its parts that live as long as it does, like the settings or the renderer. */
@@ -84,22 +85,13 @@ final class MixinInspector {
 
 	/** Whether an injector of the mixin is inside the method. */
 	private static boolean changes(ClassNode mixin, String method) {
-		return mixin.methods.stream().anyMatch(injector -> changes(injector, method));
-	}
-
-	private static boolean changes(MethodNode injector, String method) {
-		return annotations(injector).flatMap(annotation -> values(annotation, "method").stream())
-				.anyMatch(target -> target.toString().startsWith(method));
+		return mixin.methods.stream().anyMatch(injector -> Injectors.changes(injector, method));
 	}
 
 	/** Whether the mixin calls the constructor by itself, usually to make one more constant of an enum. */
 	private static boolean createsObjects(ClassNode mixin) {
-		return mixin.methods.stream().flatMap(MixinInspector::annotations).filter(annotation -> annotation.desc.equals(Type.getDescriptor(Invoker.class)))
+		return mixin.methods.stream().flatMap(Injectors::annotations).filter(annotation -> annotation.desc.equals(Type.getDescriptor(Invoker.class)))
 				.flatMap(annotation -> values(annotation, "value").stream()).anyMatch("<init>"::equals);
-	}
-
-	private static Stream<AnnotationNode> annotations(MethodNode method) {
-		return method.visibleAnnotations == null ? Stream.empty() : method.visibleAnnotations.stream();
 	}
 
 	private static Class<?> find(String name) {
@@ -119,12 +111,5 @@ final class MixinInspector {
 			for (Object target : values(annotation, "targets")) targets.add(target.toString().replace('/', '.'));
 		}
 		return targets;
-	}
-
-	/** ASM keeps names and values of an annotation in one list, one after another. */
-	private static List<?> values(AnnotationNode annotation, String name) {
-		int index = annotation.values == null ? -1 : annotation.values.indexOf(name);
-		if (index < 0) return List.of();
-		return annotation.values.get(index + 1) instanceof List<?> list ? list : Stream.of(annotation.values.get(index + 1)).toList();
 	}
 }

@@ -133,6 +133,12 @@ public final class MixinConfigs {
 		return found;
 	}
 
+	/** Mixins of the mods into the class. */
+	public static List<ClassNode> mixinsOf(Collection<String> mods, String target) {
+		return ModClasses.mixins().stream().filter(name -> mods.contains(ModClasses.owner(name)))
+				.map(ModClasses::get).filter(mixin -> mixinTargets(mixin).contains(target)).toList();
+	}
+
 	public static List<String> mixinTargets(ClassNode mixin) {
 		List<String> targets = new ArrayList<>();
 		if (mixin.invisibleAnnotations == null) return targets;
