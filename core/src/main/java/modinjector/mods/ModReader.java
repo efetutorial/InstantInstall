@@ -22,6 +22,7 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.metadata.ModDependency;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
 import net.fabricmc.loader.impl.discovery.ModCandidateImpl;
+import net.fabricmc.loader.impl.launch.FabricLauncherBase;
 import net.fabricmc.loader.impl.metadata.DependencyOverrides;
 import net.fabricmc.loader.impl.metadata.LoaderModMetadata;
 import net.fabricmc.loader.impl.metadata.ModMetadataParser;
@@ -31,6 +32,9 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
 
 public final class ModReader {
+
+	/** Loom adds it to the metadata that it makes for an ordinary Java library inside a mod. */
+	private static final String LIBRARY_MARK = "fabric-loom:generated";
 
 	/** A mixin config. */
 	public record ConfigFile(String content, String modId) {}
@@ -99,6 +103,10 @@ public final class ModReader {
 
 	/** A mixin is a class with @Mixin listed in a config for this environment. If the config has a plugin, the list may be incomplete. */
 	public static void sortClasses(ModCandidateImpl mod, Map<String, byte[]> files, Code code) {
+		if (mod.getMetadata().containsCustomValue(LIBRARY_MARK)) { // knows nothing about the game, so Fabric can load what is needed of it
+			mod.getPaths().forEach(FabricLauncherBase.getLauncher()::addToClassPath);
+			return;
+		}
 		EnvType environment = FabricLoaderImpl.INSTANCE.getEnvironmentType();
 		Set<String> listed = new HashSet<>(), plugged = new HashSet<>();
 		for (String name : mod.getMetadata().getMixinConfigs(environment)) {
