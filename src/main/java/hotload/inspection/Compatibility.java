@@ -1,6 +1,7 @@
 package hotload.inspection;
 
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import net.fabricmc.loader.api.FabricLoader;
@@ -36,6 +37,15 @@ public final class Compatibility {
 		return conflicts(added, Stream.concat(kept, added.stream()).toList());
 	}
 
+	/** Loaded mods that need this one. */
+	public static List<Conflict> without(String id, Set<String> alreadyRemoved) {
+		ModMetadata removed = FabricLoader.getInstance().getModContainer(id).orElseThrow().getMetadata();
+		return loaded().filter(mod -> !alreadyRemoved.contains(mod.getId())).flatMap(mod -> mod.getDependencies().stream()
+				.filter(dependency -> dependency.getKind() == Kind.DEPENDS && hasId(removed, dependency.getModId()))
+				.map(dependency -> new Conflict(mod, dependency))
+		).toList();
+	}
+
 	private static Stream<ModMetadata> loaded() {
 		return FabricLoader.getInstance().getAllMods().stream().map(ModContainer::getMetadata);
 	}
@@ -44,7 +54,7 @@ public final class Compatibility {
 	private static List<Conflict> conflicts(List<ModMetadata> added, List<ModMetadata> all) {
 		return all.stream().flatMap(mod -> mod.getDependencies().stream()
 				.filter(dependency -> switch (dependency.getKind()) {
-					case DEPENDS -> added.contains(mod) && !isMet(dependency, all);
+					case DEPENDS -> !isMet(dependency, all) && (added.contains(mod) || added.stream().anyMatch(other -> hasId(other, dependency.getModId())));
 					case BREAKS -> added.contains(mod) ? isMet(dependency, all) : isMet(dependency, added);
 					default -> false; // only advice
 				})

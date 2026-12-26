@@ -51,8 +51,9 @@ final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
 		Row(Project project) {
 			this.project = project;
 			String downloads = NumberFormat.getCompactNumberInstance(Locale.ENGLISH, NumberFormat.Style.SHORT).format(project.downloads());
-			details = Component.translatable("hotload.author", project.author(), downloads);
-			button = Button.builder(Component.empty(), pressed -> Installer.install(project)).width(BUTTON_WIDTH).build();
+			details = project.author() == null ? Component.translatable("hotload.downloads", downloads)
+					: Component.translatable("hotload.author", project.author(), downloads);
+			button = Button.builder(Component.empty(), pressed -> Installer.act(project)).width(BUTTON_WIDTH).build();
 		}
 
 		@Override
@@ -70,7 +71,7 @@ final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
 
 			State state = Installer.state(project);
 			button.setMessage(Component.translatable("hotload.state." + state.name().toLowerCase(Locale.ROOT)));
-			button.active = state == State.AVAILABLE || state == State.FAILED;
+			button.active = state.isActive();
 			button.setPosition(buttonX, getContentYMiddle() - button.getHeight() / 2);
 			button.extractRenderState(graphics, mouseX, mouseY, partialTick);
 			if (button.active && button.isHovered()) Installer.prepare(project);

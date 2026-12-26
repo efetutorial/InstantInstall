@@ -2,39 +2,33 @@ package hotload.install;
 
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import hotload.inspection.Compatibility;
 import hotload.inspection.Compatibility.Conflict;
 import hotload.inspection.ModFile;
 import hotload.inspection.Support;
+import hotload.modrinth.Modrinth;
 import hotload.modrinth.Project;
 import hotload.screen.InstallerScreen;
 import hotload.settings.Setting;
 import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.loader.api.metadata.ModDependency;
-import net.fabricmc.loader.api.metadata.ModMetadata;
-import net.fabricmc.loader.api.metadata.version.VersionPredicate;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.AlertScreen;
-import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.server.IntegratedServer;
-import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,7 +36,15 @@ import org.slf4j.LoggerFactory;
 /** Installs mods one by one. Everything except the work in the background is called by the render thread. */
 public final class Installer {
 
-	public enum State { AVAILABLE, WORKING, READY, AFTER_RESTART, FAILED }
+	public enum State {
+
+		AVAILABLE, WORKING, INSTALLED, OUTDATED, REMOVABLE, REMOVED, AFTER_RESTART, FAILED;
+
+		/** Whether the player can do something with the mod. */
+		public boolean isActive() {
+			return this == AVAILABLE || this == OUTDATED || this == REMOVABLE || this == FAILED;
+		}
+	}
 
 	private static final Logger logger = LoggerFactory.getLogger("Hotload");
 	private static final long STACK_SIZE = 8 * 1024 * 1024; // Mixin needs a deep stack, some systems give threads only 512 KB
@@ -54,13 +56,17 @@ public final class Installer {
 
 	private static final Minecraft minecraft = Minecraft.getInstance();
 	private static final Map<String, State> states = new HashMap<>();
+	/** Ids of mods that are still loaded, but not in the folder anymore. */
+	private static final Set<String> removed = new HashSet<>();
 
 	private Installer() {}
 
 	public static State state(Project project) {
 		State state = states.get(project.id());
 		if (state != null) return state;
-		return isLoaded(project) ? State.READY : State.AVAILABLE;
+		Library.Entry entry = Library.get(project.id());
+		if (entry != null) return entry.update() == null ? State.REMOVABLE : State.OUTDATED;
+		return isLoaded(project) ? State.INSTALLED : State.AVAILABLE; // a part of another mod can't be removed
 	}
 
 	/** Modrinth does not know ids of mods, but they usually differ from its names only by the separator. */
@@ -73,22 +79,61 @@ public final class Installer {
 		return id.replaceAll("[-_]", "");
 	}
 
-	/** Called when the player is about to install the mod. */
-	public static void prepare(Project project) {
-		Downloader.find(project);
-	}
-
-	public static void install(Project project) {
-		run(project, () -> Downloader.download(project), files -> {
-			List<Conflict> conflicts = Compatibility.afterRestart(files);
-			List<ModFile> libraries = files.isEmpty() ? files : files.subList(0, files.size() - 1);
-			if (!conflicts.isEmpty()) refuse(project, conflicts);
-			else if (libraries.isEmpty() || !Setting.ASK_ABOUT_LIBRARIES.isOn()) install(project, files);
-			else ask("libraries", project, names(libraries.stream().map(ModFile::metadata)), () -> install(project, files));
+	/** Looks what is in the mods folder. */
+	public static CompletableFuture<Void> refresh() {
+		return Library.refresh().whenComplete((nothing, error) -> {
+			if (error != null) logger.warn("Can't find out which mods are installed: {}", error.toString());
 		});
 	}
 
-	private static void install(Project project, List<ModFile> files) {
+	public static CompletableFuture<List<Project>> installed() {
+		return Library.refresh().thenCompose(nothing -> Modrinth.projects(Library.projects()));
+	}
+
+	/** Called when the player is about to do something with the mod. */
+	public static void prepare(Project project) {
+		if (state(project) != State.REMOVABLE) Downloader.find(project);
+	}
+
+	/** Does what the state of the mod allows. */
+	public static void act(Project project) {
+		if (state(project) == State.REMOVABLE) remove(project);
+		else install(project);
+	}
+
+	private static void remove(Project project) {
+		Library.Entry entry = Library.get(project.id());
+		List<Conflict> dependents = Compatibility.without(entry.modId(), removed);
+		if (!dependents.isEmpty()) {
+			refuse("needed", project, dependents);
+			return;
+		}
+		ask("remove", project, "", () -> run(project, () -> {
+			NativeCore.turnOff(List.of(entry.modId()));
+			ModsFolder.delete(entry.jar());
+			return State.REMOVED;
+		}, state -> {
+			removed.add(entry.modId());
+			states.put(project.id(), state);
+		}));
+	}
+
+	private static void install(Project project) {
+		boolean isUpdate = Library.updateFor(project).isPresent();
+		run(project, () -> Downloader.download(project, isUpdate), files -> {
+			List<Conflict> conflicts = Compatibility.afterRestart(files);
+			List<ModFile> libraries = files.isEmpty() ? files : files.subList(0, files.size() - 1);
+			if (!conflicts.isEmpty()) refuse("conflict", project, conflicts); // Fabric would not start the game
+			else if (libraries.isEmpty() || !Setting.ASK_ABOUT_LIBRARIES.isOn()) install(project, files, isUpdate);
+			else ask("libraries", project, Dialogs.names(libraries), () -> install(project, files, isUpdate));
+		});
+	}
+
+	private static void install(Project project, List<ModFile> files, boolean isUpdate) {
+		if (isUpdate) { // the old version is loaded
+			save(project, files);
+			return;
+		}
 		Support needed = files.stream().map(ModFile::support).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME);
 		if (!Compatibility.now(files).isEmpty()) needed = Support.RESTART; // an older version of a library is loaded
 		switch (needed) {
@@ -102,9 +147,14 @@ public final class Installer {
 	private static void load(Project project, List<ModFile> files, Consumer<Boolean> finished) {
 		run(project, () -> loadAndSave(files), isLoaded -> {
 			finished.accept(isLoaded);
-			if (isLoaded) states.put(project.id(), State.READY);
+			if (isLoaded) refresh().whenCompleteAsync((nothing, error) -> showInstalled(project), minecraft);
 			else ask("not_loaded", project, "", () -> save(project, files));
 		});
+	}
+
+	private static void showInstalled(Project project) {
+		if (Library.get(project.id()) == null) states.put(project.id(), State.INSTALLED);
+		else states.remove(project.id()); // the library knows more
 	}
 
 	private static void loadWithoutWorld(Project project, List<ModFile> files) {
@@ -171,36 +221,11 @@ public final class Installer {
 	}
 
 	private static void ask(String question, Project project, String details, Runnable action) {
-		String key = "hotload." + question;
-		Screen previous = minecraft.gui.screen();
-		minecraft.gui.setScreen(new ConfirmScreen(agreed -> {
-			minecraft.gui.setScreen(previous);
-			if (agreed) action.run();
-			else states.remove(project.id());
-		}, Component.translatable(key + ".title", project.title()), Component.translatable(key + ".message", details), Component.translatable(key + ".yes"), CommonComponents.GUI_CANCEL));
+		Dialogs.ask(question, project, details, action, () -> states.remove(project.id()));
 	}
 
-	/** Fabric would not start the game with these mods. */
-	private static void refuse(Project project, List<Conflict> conflicts) {
+	private static void refuse(String reason, Project project, List<Conflict> conflicts) {
 		states.remove(project.id());
-		Screen previous = minecraft.gui.screen();
-		minecraft.gui.setScreen(new AlertScreen(
-				() -> minecraft.gui.setScreen(previous), Component.translatable("hotload.conflict.title", project.title()), describe(conflicts)
-		));
-	}
-
-	private static Component describe(List<Conflict> conflicts) {
-		MutableComponent result = Component.empty();
-		for (Conflict conflict : conflicts) {
-			ModDependency dependency = conflict.dependency();
-			String versions = dependency.getVersionRequirements().stream().map(VersionPredicate::toString).collect(Collectors.joining(" / "));
-			String key = conflict.isMissing() ? "hotload.conflict.missing" : "hotload.conflict.breaks";
-			result.append(Component.translatable(key, conflict.mod().getName(), dependency.getModId(), versions)).append("\n");
-		}
-		return result;
-	}
-
-	private static String names(Stream<? extends ModMetadata> mods) {
-		return mods.map(ModMetadata::getName).collect(Collectors.joining(", "));
+		Dialogs.show(reason, project, conflicts);
 	}
 }

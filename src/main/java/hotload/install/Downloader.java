@@ -34,7 +34,7 @@ final class Downloader {
 	/** Starts to look for the mod and everything it requires, so that {@link #download} has less to wait for. */
 	static CompletableFuture<List<Version>> find(Project project) {
 		return found.computeIfAbsent(project.id(), id -> CompletableFuture.supplyAsync(() -> {
-			Version version = newestOf(Modrinth.versions(project).join())
+			Version version = Library.updateFor(project).or(() -> newestOf(Modrinth.versions(project).join()))
 					.orElseThrow(() -> new IllegalStateException(project.title() + " has no version for this game"));
 			List<Version> versions = new ArrayList<>();
 			collect(version, versions, new HashSet<>(Set.of(id)));
@@ -42,8 +42,12 @@ final class Downloader {
 		}));
 	}
 
-	/** Files of the mod and of what it needs, without what is loaded already. The mod itself is the last one. */
-	static List<ModFile> download(Project project) throws IOException {
+	/**
+	 * Files of the mod and of what it needs, without what is loaded already. The mod itself is the last one.
+	 *
+	 * @param isUpdate - an older version of the mod is loaded
+	 */
+	static List<ModFile> download(Project project, boolean isUpdate) throws IOException {
 		NativeCore.prepare(); // for the inspection of mods
 		List<Version> versions;
 		try {
@@ -52,7 +56,8 @@ final class Downloader {
 			found.remove(project.id()); // the next attempt asks again
 		}
 		List<ModFile> files = new ArrayList<>(download(versions));
-		files.removeIf(ModFile::isLoaded);
+		ModFile updated = isUpdate ? files.getLast() : null;
+		files.removeIf(file -> file != updated && file.isLoaded());
 		Set<String> requested = new HashSet<>();
 		while (requested.addAll(missing(files))) files.addAll(0, downloadMissing(files));
 		return files;
@@ -107,7 +112,7 @@ final class Downloader {
 		return versions.stream().filter(Version::isRelease).findFirst().or(() -> versions.stream().findFirst());
 	}
 
-	private static String sha512(byte[] content) {
+	static String sha512(byte[] content) {
 		try {
 			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-512").digest(content));
 		} catch (NoSuchAlgorithmException e) {
