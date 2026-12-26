@@ -22,6 +22,7 @@ public final class InstallerScreen extends Screen {
 
 	private static final int HEADER_HEIGHT = 48;
 	private static final int HEADER_SPACING = 4;
+	private static final int FOOTER_SPACING = 8;
 	private static final int SEARCH_WIDTH = 200;
 	private static final int SORTING_WIDTH = 110;
 	private static final int SEARCH_DELAY_TICKS = 6; // 0.3 s, so that not every letter is a request
@@ -59,7 +60,9 @@ public final class InstallerScreen extends Screen {
 				}));
 		list = layout.addToContents(new ProjectList(minecraft, width, layout.getContentHeight(), layout.getHeaderHeight()));
 		list.show(projects);
-		layout.addToFooter(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).build());
+		LinearLayout footer = layout.addToFooter(LinearLayout.horizontal().spacing(FOOTER_SPACING));
+		footer.addChild(Button.builder(Component.translatable("hotload.settings"), button -> minecraft.gui.setScreen(new SettingsScreen(this))).build());
+		footer.addChild(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).build());
 
 		layout.arrangeElements();
 		layout.visitWidgets(this::addRenderableWidget);

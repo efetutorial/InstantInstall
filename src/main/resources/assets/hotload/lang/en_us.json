@@ -21,9 +21,21 @@
   "hotload.restart.message": "It changes parts of the game that are ready only at startup. Download it to the mods folder anyway? It will work after you restart the game.",
   "hotload.restart.yes": "Download",
   "hotload.world_open.title": "%s may damage the open world",
-  "hotload.world_open.message": "It changes how the world works or adds something to it. The world has to be saved and closed first. If the world matters to you, make a backup before you open it again.",
+  "hotload.world_open.message": "It changes how the world works or adds something to it. The world has to be saved and closed first. If the world matters to you, make a backup before you go on.",
   "hotload.world_open.yes": "Close the world and install",
   "hotload.not_loaded.title": "%s was not loaded",
   "hotload.not_loaded.message": "The reason is in the game log. Download it to the mods folder anyway? It may work after you restart the game.",
-  "hotload.not_loaded.yes": "Download"
+  "hotload.not_loaded.yes": "Download",
+  "hotload.libraries.title": "%s needs other mods",
+  "hotload.libraries.message": "It does not work without: %s. Install them too?",
+  "hotload.libraries.yes": "Install all",
+  "hotload.conflict.title": "%s does not fit your other mods",
+  "hotload.conflict.missing": "%s needs %s %s",
+  "hotload.conflict.breaks": "%s does not work with %s %s",
+  "hotload.settings": "Settings...",
+  "hotload.settings.title": "Hotload Settings",
+  "hotload.settings.ask_about_libraries": "Ask before installing required mods",
+  "hotload.settings.ask_about_libraries.description": "Off: other mods that a mod needs are installed together with it without a question.",
+  "hotload.settings.reopen_world": "Open the world again",
+  "hotload.settings.reopen_world.description": "If a mod can be installed only without a world, return to the world afterwards."
 }

@@ -2,9 +2,6 @@ package hotload.install;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -17,18 +14,17 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
+import hotload.inspection.Compatibility;
+import hotload.inspection.Compatibility.Conflict;
 import hotload.inspection.ModFile;
 import hotload.modrinth.Modrinth;
 import hotload.modrinth.Project;
 import hotload.modrinth.Version;
 import hotload.modrinth.Version.Dependency;
 import hotload.modrinth.Version.File;
-import net.fabricmc.loader.api.FabricLoader;
 
 /** Works in a background thread. */
 final class Downloader {
-
-	private static final Path MODS_FOLDER = FabricLoader.getInstance().getGameDir().resolve("mods");
 
 	/** Results of {@link #find} that are not downloaded yet, by the id of the project. */
 	private static final Map<String, CompletableFuture<List<Version>>> found = new ConcurrentHashMap<>();
@@ -46,7 +42,7 @@ final class Downloader {
 		}));
 	}
 
-	/** The mod and everything it requires, without what is loaded already. */
+	/** Files of the mod and of what it needs, without what is loaded already. The mod itself is the last one. */
 	static List<ModFile> download(Project project) throws IOException {
 		NativeCore.prepare(); // for the inspection of mods
 		List<Version> versions;
@@ -55,8 +51,32 @@ final class Downloader {
 		} finally {
 			found.remove(project.id()); // the next attempt asks again
 		}
-		List<CompletableFuture<ModFile>> mods = versions.stream().map(Version::file).map(Downloader::download).toList(); // all at once
-		return mods.stream().map(CompletableFuture::join).filter(mod -> !mod.isLoaded()).toList();
+		List<ModFile> files = new ArrayList<>(download(versions));
+		files.removeIf(ModFile::isLoaded);
+		Set<String> requested = new HashSet<>();
+		while (requested.addAll(missing(files))) files.addAll(0, downloadMissing(files));
+		return files;
+	}
+
+	/** Ids of mods that the files need, but Modrinth does not mention. */
+	private static List<String> missing(List<ModFile> files) {
+		return Compatibility.afterRestart(files).stream().filter(Conflict::isMissing).map(conflict -> conflict.dependency().getModId()).distinct().toList();
+	}
+
+	/** The id of a mod is usually its address on Modrinth too. */
+	private static List<ModFile> downloadMissing(List<ModFile> files) {
+		List<String> ids = missing(files);
+		List<Version> versions = new ArrayList<>();
+		Set<String> visited = new HashSet<>();
+		for (Project project : Modrinth.projects(ids).join()) {
+			if (visited.add(project.id())) newestOf(Modrinth.versions(project).join()).ifPresent(newest -> collect(newest, versions, visited));
+		}
+		return download(versions).stream().filter(file -> !file.isLoaded() || ids.stream().anyMatch(file::hasId)).toList();
+	}
+
+	private static List<ModFile> download(List<Version> versions) {
+		List<CompletableFuture<ModFile>> files = versions.stream().map(Version::file).map(Downloader::download).toList(); // all at once
+		return files.stream().map(CompletableFuture::join).toList();
 	}
 
 	/** Adds the version after everything it requires. */
@@ -85,16 +105,6 @@ final class Downloader {
 
 	private static Optional<Version> newestOf(List<Version> versions) {
 		return versions.stream().filter(Version::isRelease).findFirst().or(() -> versions.stream().findFirst());
-	}
-
-	static void save(List<ModFile> files) throws IOException {
-		Files.createDirectories(MODS_FOLDER);
-		for (ModFile file : files) {
-			Path target = MODS_FOLDER.resolve(Path.of(file.name()).getFileName()); // the name comes from the network, it must not leave the folder
-			Path unfinished = Files.createTempFile(MODS_FOLDER, file.id(), ".part"); // Fabric must not find half of a jar
-			Files.write(unfinished, file.content());
-			Files.move(unfinished, target, StandardCopyOption.REPLACE_EXISTING);
-		}
 	}
 
 	private static String sha512(byte[] content) {
