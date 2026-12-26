@@ -21,7 +21,6 @@ import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
@@ -83,15 +82,16 @@ public final class Installer {
 	private static void loadWithoutWorld(Project project, List<ModFile> files) {
 		if (minecraft.level != null || minecraft.getSingleplayerServer() != null) {
 			ask("world_open", project, () -> {
-				minecraft.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE);
-				minecraft.gui.setScreen(new InstallerScreen(new TitleScreen()));
+				minecraft.level.disconnect();
+				minecraft.disconnect();
+				minecraft.setScreen(new InstallerScreen(new TitleScreen()));
 				loadWithoutWorld(project, files);
 			});
 			return;
 		}
-		Screen previous = minecraft.gui.screen();
-		minecraft.gui.setScreen(new GenericMessageScreen(Component.translatable("hotload.loading", project.title()))); // no world can be opened from it
-		load(project, files, () -> minecraft.gui.setScreen(previous));
+		Screen previous = minecraft.screen;
+		minecraft.setScreen(new GenericMessageScreen(Component.translatable("hotload.loading", project.title()))); // no world can be opened from it
+		load(project, files, () -> minecraft.setScreen(previous));
 	}
 
 	private static boolean loadAndSave(List<ModFile> files) {
@@ -132,9 +132,9 @@ public final class Installer {
 
 	private static void ask(String question, Project project, Runnable action) {
 		String key = "hotload." + question;
-		Screen previous = minecraft.gui.screen();
-		minecraft.gui.setScreen(new ConfirmScreen(agreed -> {
-			minecraft.gui.setScreen(previous);
+		Screen previous = minecraft.screen;
+		minecraft.setScreen(new ConfirmScreen(agreed -> {
+			minecraft.setScreen(previous);
 			if (agreed) action.run();
 			else states.remove(project.id());
 		}, Component.translatable(key + ".title", project.title()), Component.translatable(key + ".message"), Component.translatable(key + ".yes"), CommonComponents.GUI_CANCEL));
