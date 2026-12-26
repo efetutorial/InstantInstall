@@ -25,7 +25,6 @@ import modinjector.opened_classes;
 import modinjector.redefinition;
 import modinjector.virtual_methods;
 
-thread_local std::vector<jbyte> *capturedClass = nullptr;
 static thread_local bool rewriting = false;
 static std::vector<std::string> watchedNames, watchedMentions; // guarded by watchLock; mentions are whole constants or types in descriptors
 static std::vector<std::pair<std::string, std::string>> watchedFields;

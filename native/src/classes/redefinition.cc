@@ -19,12 +19,13 @@ module;
 module modinjector.redefinition;
 
 import modinjector.class_file;
-import modinjector.class_hooks;
 import modinjector.environment;
 import modinjector.errors;
 import modinjector.handles;
 import modinjector.opened_classes;
 import modinjector.virtual_methods;
+
+thread_local std::vector<jbyte> *capturedClass = nullptr;
 
 namespace {
     // HotSpot compares a class with its new version, so opened classes have to look like in their class files for a moment
