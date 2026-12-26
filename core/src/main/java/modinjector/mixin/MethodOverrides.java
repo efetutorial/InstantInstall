@@ -90,6 +90,12 @@ public final class MethodOverrides {
 		originals.keySet().removeIf(method -> method.startsWith(prefix));
 	}
 
+	/** Whether methods of the class jump to overrides that mixins added to its subclasses. */
+	public static boolean hasJumps(Class<?> parent) {
+		String prefix = Type.getInternalName(parent) + ".";
+		return originals.keySet().stream().anyMatch(method -> method.startsWith(prefix));
+	}
+
 	/** A new method of a loaded class does not get into the vtable, so the jump to it is placed in the method of the parent. */
 	public static void overrideInherited(Class<?> target) throws Exception {
 		Class<?> handler = handlersOf(Type.getInternalName(target));
