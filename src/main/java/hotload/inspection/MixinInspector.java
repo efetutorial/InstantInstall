@@ -27,7 +27,7 @@ final class MixinInspector {
 
 	static Support inspect(byte[] bytecode) {
 		ClassNode node = new ClassNode();
-		new ClassReader(bytecode).accept(node, ClassReader.SKIP_CODE);
+		new ClassReader(bytecode).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG);
 		List<String> targets = targets(node);
 		if (targets.isEmpty()) return Support.ANY_TIME;
 
