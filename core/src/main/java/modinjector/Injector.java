@@ -14,7 +14,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 import modinjector.bytecode.ClassTools;
 import modinjector.bytecode.Redefinitions;
@@ -80,6 +79,7 @@ public final class Injector {
 	public static boolean load(List<byte[]> jars) {
 		synchronized (Environment.class) {
 			Runnable rollback = () -> {};
+			Set<String> ids = new HashSet<>();
 			Thread.currentThread().setContextClassLoader(Injector.class.getClassLoader()); // for ServiceLoader
 			try {
 				if (!isStarted) start();
@@ -92,7 +92,7 @@ public final class Injector {
 					System.out.println("[Injector] Nothing to load");
 					return false;
 				}
-				Set<String> ids = mods.keySet().stream().map(ModCandidateImpl::getId).collect(Collectors.toSet());
+				for (ModCandidateImpl mod : mods.keySet()) ids.add(mod.getId());
 				Method addMod = FabricLoaderImpl.class.getDeclaredMethod("addMod", ModCandidateImpl.class);
 				addMod.setAccessible(true);
 				for (ModCandidateImpl mod : mods.keySet()) addMod.invoke(FabricLoaderImpl.INSTANCE, mod); // mixin plugins already look for their mod
@@ -112,6 +112,7 @@ public final class Injector {
 			} catch (Throwable throwable) {
 				System.out.println("[Injector] The mod is not loaded, the game is not changed");
 				throwable.printStackTrace();
+				attempt(() -> Listeners.remove(listener -> isOwned(listener, ids))); // entrypoints may have added some
 				rollback.run();
 				return false;
 			} finally {
