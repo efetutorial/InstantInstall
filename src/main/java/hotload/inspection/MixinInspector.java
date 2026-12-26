@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+import modinjector.game.Names;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AnnotationNode;
@@ -16,11 +17,11 @@ final class MixinInspector {
 
 	/** Beginnings of names of the classes that keep chunks of the open world and save it. */
 	private static final List<String> WORLD_CLASSES = List.of(
-			"net.minecraft.server.level.Chunk",
-			"net.minecraft.server.level.DistanceManager",
-			"net.minecraft.server.level.ServerChunkCache",
-			"net.minecraft.world.level.chunk.",
-			"net.minecraft.world.level.storage."
+			"net/minecraft/server/level/Chunk",
+			"net/minecraft/server/level/DistanceManager",
+			"net/minecraft/server/level/ServerChunkCache",
+			"net/minecraft/world/level/chunk/",
+			"net/minecraft/world/level/storage/"
 	);
 
 	private MixinInspector() {}
@@ -33,7 +34,7 @@ final class MixinInspector {
 
 		// All constants of an enum exist already, their constructor never runs again
 		if (node.methods.stream().anyMatch(MixinInspector::changesConstructor) && targets.stream().anyMatch(MixinInspector::isEnum)) return Support.RESTART;
-		boolean changesWorld = targets.stream().anyMatch(target -> WORLD_CLASSES.stream().anyMatch(target::startsWith));
+		boolean changesWorld = targets.stream().anyMatch(target -> WORLD_CLASSES.stream().anyMatch(Names.toMojang(target)::startsWith));
 		return changesWorld ? Support.WORLD_CLOSED : Support.ANY_TIME;
 	}
 
@@ -42,8 +43,8 @@ final class MixinInspector {
 		if (node.invisibleAnnotations == null) return targets;
 		for (AnnotationNode annotation : node.invisibleAnnotations) {
 			if (!annotation.desc.equals(Type.getDescriptor(Mixin.class))) continue;
-			for (Object target : values(annotation, "value")) targets.add(((Type) target).getClassName());
-			for (Object target : values(annotation, "targets")) targets.add(target.toString().replace('/', '.'));
+			for (Object target : values(annotation, "value")) targets.add(((Type) target).getInternalName());
+			for (Object target : values(annotation, "targets")) targets.add(target.toString().replace('.', '/'));
 		}
 		return targets;
 	}
@@ -56,7 +57,7 @@ final class MixinInspector {
 
 	private static boolean isEnum(String name) {
 		try {
-			return Class.forName(name, false, MixinInspector.class.getClassLoader()).isEnum();
+			return Class.forName(name.replace('/', '.'), false, MixinInspector.class.getClassLoader()).isEnum();
 		} catch (ClassNotFoundException | LinkageError e) {
 			return false; // a class of another mod that is not here
 		}

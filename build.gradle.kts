@@ -1,5 +1,7 @@
+import net.fabricmc.loom.LoomGradleExtension
+
 plugins {
-    id("net.fabricmc.fabric-loom") version "1.20.2"
+    id("net.fabricmc.fabric-loom-remap") version "1.20.2"
 }
 
 val minecraft = providers.gradleProperty("minecraft").get()
@@ -17,10 +19,11 @@ val core = configurations.create("core") { isTransitive = false }
 
 dependencies {
     minecraft("com.mojang:minecraft:$minecraft")
-    implementation("net.fabricmc:fabric-loader:0.20.1")
-    implementation("net.fabricmc.fabric-api:fabric-api:$fabricApi")
+    mappings(loom.officialMojangMappings())
+    modImplementation("net.fabricmc:fabric-loader:0.20.1")
+    modImplementation("net.fabricmc.fabric-api:fabric-api:$fabricApi")
 
-    compileOnly("com.terraformersmc:modmenu:$modMenu") { isTransitive = false }
+    modCompileOnly("com.terraformersmc:modmenu:$modMenu") { isTransitive = false }
 
     core(project(":core"))
     compileOnly(project(":core")) { isTransitive = false }
@@ -32,6 +35,33 @@ dependencies {
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
     options.release = java.toInt()
+}
+
+/** Names of Mojang that the code uses as strings, for modinjector.game.Names. */
+val collectNames = tasks.register("collectNames") {
+    val sources = files("core/src/main/java", "src/main/java/hotload/inspection/MixinInspector.java").asFileTree
+    val mappings = LoomGradleExtension.get(project).mappingConfiguration.tinyMappings
+    val result = layout.buildDirectory.file("names/names.properties")
+    inputs.files(sources)
+    inputs.property("minecraft", minecraft)
+    outputs.file(result)
+
+    doLast {
+        val strings = sources.flatMap { source -> Regex("\"([^\"\\n]+)\"").findAll(source.readText()).map { it.groupValues[1] } }.toSet()
+        val packages = strings.filter { it.startsWith("net/minecraft/") }
+        fun isUsed(clazz: String) = packages.any(clazz::startsWith) || clazz.indices.any { clazz[it] == '/' && clazz.substring(it + 1) in strings }
+
+        val names = sortedSetOf<String>()
+        mappings.toFile().forEachLine { line ->
+            val columns = line.split('\t')
+            val isClass = columns[0] == "c"
+            val isMember = columns[0].isEmpty() && columns[1] in listOf("f", "m")
+            if (!isClass && !isMember) return@forEachLine
+            val (intermediary, mojang) = columns.takeLast(2)
+            if (if (isClass) isUsed(mojang) else mojang in strings) names += "$intermediary=$mojang"
+        }
+        result.get().asFile.writeText(names.joinToString("\n"))
+    }
 }
 
 val nativeSources = file("native")
@@ -60,6 +90,7 @@ tasks.processResources {
         into("natives/$system-${System.getProperty("os.arch")}")
         rename { System.mapLibraryName("modinjector_core") }
     }
+    from(collectNames) { into("modinjector/game") }
 }
 
 tasks.jar {
