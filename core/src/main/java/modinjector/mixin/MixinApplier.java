@@ -223,7 +223,7 @@ public final class MixinApplier {
 	}
 
 	/** Mixin puts inner classes of mixins in the package of targetClass, but the mixin code has moved to another one. They become public here. */
-	public static void defineInnerClasses(ClassNode external, Target target, Map<String, String> types) throws Exception {
+	private static void defineInnerClasses(ClassNode external, Target target, Map<String, String> types) throws Exception {
 		Field delegate = classLoader.getClass().getDeclaredField("delegate");
 		delegate.setAccessible(true);
 		Pattern generated = Pattern.compile(Pattern.quote(target.name()) + "\\$.+\\$[0-9a-f]{32}"); // Mixin ends the names with a UUID, 32 hex digits
@@ -283,7 +283,7 @@ public final class MixinApplier {
 	 * Mixin adds initializers of new fields to constructors. For the objects that already exist the same part
 	 * is moved to a separate method, see {@link AddedFields#initialize}.
 	 */
-	public static void extractInitializers(String owner, MethodNode constructor, ClassNode external) {
+	private static void extractInitializers(String owner, MethodNode constructor, ClassNode external) {
 		for (String mixinName : ModClasses.mixins()) {
 			ClassNode mixin = ModClasses.get(mixinName);
 			if ((mixin.access & Opcodes.ACC_INTERFACE) != 0 || !mixinTargets(mixin).contains(owner)) continue;
@@ -319,7 +319,7 @@ public final class MixinApplier {
 		}
 	}
 
-	public static int indexOf(List<AbstractInsnNode> code, List<AbstractInsnNode> part) {
+	private static int indexOf(List<AbstractInsnNode> code, List<AbstractInsnNode> part) {
 		for (int i = 0; i + part.size() <= code.size(); i++) {
 			int n = 0;
 			while (n < part.size() && isSameKind(code.get(i + n), part.get(n))) n++;
@@ -329,7 +329,7 @@ public final class MixinApplier {
 	}
 
 	/** default methods of added interfaces that targetClass itself does not implement. */
-	public static void copyDefaults(ClassNode target, ClassNode external, Set<String> existing) {
+	private static void copyDefaults(ClassNode target, ClassNode external, Set<String> existing) {
 		Set<String> present = new HashSet<>(existing);
 		for (MethodNode m : external.methods) present.add(m.name + m.desc.replace("(L" + target.name + ";", "("));
 
@@ -342,7 +342,7 @@ public final class MixinApplier {
 		}
 	}
 
-	public static MethodNode findSame(MethodNode method, Collection<MethodNode> candidates) {
+	private static MethodNode findSame(MethodNode method, Collection<MethodNode> candidates) {
 		MethodNode normalized = cloneMethod(method);
 		normalize(normalized);
 		for (MethodNode candidate : candidates) {
@@ -354,7 +354,7 @@ public final class MixinApplier {
 	}
 
 	/** The method came from one of our mixins. */
-	public static boolean isOurs(MethodNode method) {
+	private static boolean isOurs(MethodNode method) {
 		if (method.visibleAnnotations == null) return false;
 		for (AnnotationNode annotation : method.visibleAnnotations) {
 			if (annotation.desc.equals("Lorg/spongepowered/asm/mixin/transformer/meta/MixinMerged;")
@@ -375,7 +375,7 @@ public final class MixinApplier {
 	}
 
 	/** The same method without a body. */
-	public static MethodNode declaration(MethodNode method) {
+	private static MethodNode declaration(MethodNode method) {
 		MethodNode copy = cloneMethod(method);
 		copy.instructions.clear();
 		copy.tryCatchBlocks.clear();
@@ -409,7 +409,7 @@ public final class MixinApplier {
 	 * The static block of a loaded class will not run again, so the part added by mixins
 	 * becomes a separate method. null - nothing was added.
 	 */
-	public static MethodNode initializerTail(MethodNode before, MethodNode after) {
+	private static MethodNode initializerTail(MethodNode before, MethodNode after) {
 		List<AbstractInsnNode> a = before == null ? Collections.emptyList() : code(before);
 		MethodNode copy = toStatic(null, after);
 		List<AbstractInsnNode> b = code(copy);
@@ -440,13 +440,13 @@ public final class MixinApplier {
 	}
 
 	/** Names of methods that came from mixins are different each time they are applied. */
-	public static boolean isSameInitializer(AbstractInsnNode a, AbstractInsnNode b) {
+	private static boolean isSameInitializer(AbstractInsnNode a, AbstractInsnNode b) {
 		if (compareInsn(a, b)) return true;
 		if (!isSameKind(a, b) || !(a instanceof MethodInsnNode first) || !(b instanceof MethodInsnNode second)) return false;
 		return first.name.contains("$") && second.name.contains("$") && first.desc.equals(second.desc);
 	}
 
-	public static List<AbstractInsnNode> code(MethodNode method) {
+	private static List<AbstractInsnNode> code(MethodNode method) {
 		List<AbstractInsnNode> result = new ArrayList<>();
 		for (AbstractInsnNode insn : method.instructions) if (insn.getOpcode() >= 0) result.add(insn);
 		return result;

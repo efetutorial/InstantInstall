@@ -148,7 +148,7 @@ public final class GameRewriter {
 	}
 
 	/** A wrapper and its object are equal, but a wrapper must not be stored or passed as Object. */
-	public static void unwrapObjects(MethodNode method, String owner) {
+	private static void unwrapObjects(MethodNode method, String owner) {
 		int firstLocal = method.maxLocals;
 		for (AbstractInsnNode insn : method.instructions.toArray()) {
 			int opcode = insn.getOpcode();
@@ -166,7 +166,7 @@ public final class GameRewriter {
 		}
 	}
 
-	public static int unwrapArguments(MethodNode method, AbstractInsnNode call, Type[] args, int firstLocal, String owner) {
+	private static int unwrapArguments(MethodNode method, AbstractInsnNode call, Type[] args, int firstLocal, String owner) {
 		int first = 0;
 		while (first < args.length && !isObject(args[first])) first++;
 		if (first == args.length) return 0;
@@ -197,12 +197,12 @@ public final class GameRewriter {
 		return bridgeCall(owner, "bridgeUnwrap", "(Ljava/lang/Object;)Ljava/lang/Object;");
 	}
 
-	public static boolean isObject(Type type) {
+	private static boolean isObject(Type type) {
 		return type.getDescriptor().equals("Ljava/lang/Object;");
 	}
 
 	/** Class.isInstance and similar methods, references to them and switches over types: the JVM itself checks all of these. */
-	public static boolean redirectTypeChecks(MethodNode method, String owner, boolean seesInjection) {
+	private static boolean redirectTypeChecks(MethodNode method, String owner, boolean seesInjection) {
 		boolean isChanged = false;
 		for (AbstractInsnNode insn : method.instructions.toArray()) {
 			if (insn instanceof MethodInsnNode call) isChanged |= redirectTypeCheck(method, call, owner);
@@ -245,12 +245,12 @@ public final class GameRewriter {
 		return owner.equals("java/lang/Class") ? CLASS_CHECKS.get(name + desc) : null;
 	}
 
-	public static boolean isReflectiveCall(String owner, String name) {
+	private static boolean isReflectiveCall(String owner, String name) {
 		return owner.equals("java/lang/reflect/Method") && name.equals("invoke");
 	}
 
 	/** The call itself stays in place, because Method.invoke checks access of the calling class. */
-	public static void convertReflectiveCall(MethodNode method, AbstractInsnNode call, String owner) {
+	private static void convertReflectiveCall(MethodNode method, AbstractInsnNode call, String owner) {
 		int args = method.maxLocals, self = args + 1;
 		method.maxLocals += 2;
 		InsnList list = new InsnList();
@@ -268,7 +268,7 @@ public final class GameRewriter {
 		method.maxStack++;
 	}
 
-	public static boolean mentionsProxied(byte[] bytes) {
+	private static boolean mentionsProxied(byte[] bytes) {
 		if (!AddedInterfaces.hasWrapped()) return false;
 		String content = new String(bytes, StandardCharsets.ISO_8859_1);
 		for (String itf : AddedInterfaces.wrapped().keySet()) if (content.contains("L" + itf + ";")) return true;
@@ -276,7 +276,7 @@ public final class GameRewriter {
 	}
 
 	/** A quick check of the constant pool that avoids parsing every loaded class. */
-	public static boolean needsRewrite(ClassReader reader) {
+	private static boolean needsRewrite(ClassReader reader) {
 		if (!openedFields(reader.getClassName()).isEmpty() || !constantsFor(reader.getClassName()).isEmpty()) return true;
 		char[] buffer = new char[reader.getMaxStringLength()];
 		for (int i = 1; i < reader.getItemCount(); i++) {
@@ -297,7 +297,7 @@ public final class GameRewriter {
 		return false;
 	}
 
-	public static Object constant(AbstractInsnNode insn) {
+	private static Object constant(AbstractInsnNode insn) {
 		if (insn instanceof LdcInsnNode ldc) return ldc.cst;
 		boolean isNumber = insn.getOpcode() == Opcodes.BIPUSH || insn.getOpcode() == Opcodes.SIPUSH;
 		return isNumber && insn instanceof IntInsnNode number ? number.operand : null;

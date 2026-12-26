@@ -72,7 +72,7 @@ public final class FinalFields {
 		return className.split("\\$")[0];
 	}
 
-	public static Field findField(Class<?> owner, String name) {
+	private static Field findField(Class<?> owner, String name) {
 		for (Class<?> c : supertypes(owner, new LinkedHashSet<>())) for (Field f : c.getDeclaredFields()) if (f.getName().equals(name)) return f;
 		return null;
 	}
@@ -116,7 +116,7 @@ public final class FinalFields {
 	}
 
 	/** The JIT treats these fields as constants, and neither reflection nor MethodHandle can write to them. */
-	public static boolean isConstant(Field field) {
+	private static boolean isConstant(Field field) {
 		return Modifier.isFinal(field.getModifiers()) && (Modifier.isStatic(field.getModifiers()) || field.getDeclaringClass().isRecord());
 	}
 
@@ -130,7 +130,7 @@ public final class FinalFields {
 		openFields(fields);
 	}
 
-	public static boolean openFields(List<Field> fields) {
+	private static boolean openFields(List<Field> fields) {
 		synchronized (Environment.class) {
 			List<String> added = new ArrayList<>();
 			boolean done = true;
@@ -157,7 +157,7 @@ public final class FinalFields {
 	}
 
 	/** Reflection remembers how the field looked before, but the JVM already returns it without final. */
-	public static Field freshField(Field field) {
+	private static Field freshField(Field field) {
 		try {
 			MethodHandle getFields = trusted.findVirtual(Class.class, "getDeclaredFields0", MethodType.methodType(Field[].class, boolean.class));
 			Field[] fields = (Field[]) getFields.invoke(field.getDeclaringClass(), false);
@@ -168,7 +168,7 @@ public final class FinalFields {
 		}
 	}
 
-	public static void setFinal(Field field, Object self, Object value) throws Exception {
+	private static void setFinal(Field field, Object self, Object value) throws Exception {
 		if (Objects.equals(field.get(self), value) && (field.getType().isPrimitive() || field.get(self) == value)) return;
 		setField(field, self, value);
 		deoptimizeReaders(new String[] {Type.getInternalName(field.getDeclaringClass()), field.getName()});
@@ -182,7 +182,7 @@ public final class FinalFields {
 	 * javac puts the values of such constants right into the code. There is no way to know where a number in another class came from,
 	 * so only equal values inside the same outer class are replaced with reading the field.
 	 */
-	public static void replaceInlined(Field field) {
+	private static void replaceInlined(Field field) {
 		String owner = Type.getInternalName(field.getDeclaringClass()), outer = outerClass(owner);
 		Object value = null;
 		boolean ambiguous = false;

@@ -105,7 +105,7 @@ public final class CodeRedirector {
 	}
 
 	/** A copy where the name of the interface is replaced with a temporary one wherever it means the class and not the type of an object. */
-	public static ClassNode hideSelf(ClassNode source) {
+	private static ClassNode hideSelf(ClassNode source) {
 		ClassNode node = new ClassNode();
 		source.accept(node);
 		String self = source.name;
@@ -285,12 +285,12 @@ public final class CodeRedirector {
 				|| !desc.equals(desc.startsWith("(") ? remapper.mapMethodDesc(desc) : remapper.mapDesc(desc));
 	}
 
-	public static String staticDesc(int opcode, MethodInsnNode call) {
+	private static String staticDesc(int opcode, MethodInsnNode call) {
 		return opcode == Opcodes.INVOKESTATIC ? call.desc : "(L" + call.owner + ";" + call.desc.substring(1);
 	}
 
 	/** Descriptor of a constructor as of a method that returns the object. */
-	public static String factoryDesc(String owner, String desc) {
+	private static String factoryDesc(String owner, String desc) {
 		return Type.getMethodDescriptor(Type.getObjectType(owner), Type.getArgumentTypes(desc));
 	}
 

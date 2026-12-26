@@ -79,7 +79,7 @@ public final class Redefinitions {
 		pending = null;
 	}
 
-	public static void redefine(Map<Class<?>, byte[]> changes) {
+	private static void redefine(Map<Class<?>, byte[]> changes) {
 		Class<?>[] classes = changes.keySet().toArray(new Class<?>[0]);
 		String[] errors = redefineClasses(classes, changes.values().toArray(new byte[0][]));
 		for (int i = 0; i < classes.length; i++) {

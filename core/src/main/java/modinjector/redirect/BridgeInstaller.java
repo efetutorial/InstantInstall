@@ -62,7 +62,7 @@ public final class BridgeInstaller {
 		return bridge;
 	}
 
-	public static void defineBridge() throws Throwable {
+	private static void defineBridge() throws Throwable {
 		String name = "java/lang/RuntimeFabricMod_" + System.currentTimeMillis();
 		String injection = Type.getInternalName(Bridge.class);
 		ClassNode source = readClass(classBytes(Bridge.class)), node = new ClassNode();
@@ -184,7 +184,7 @@ public final class BridgeInstaller {
 	}
 
 	/** result = bridge.method(this, first argument, last); if (result != null) return result; */
-	public static void returnAdded(InsnList list, String method, AbstractInsnNode last, String args, String result) {
+	private static void returnAdded(InsnList list, String method, AbstractInsnNode last, String args, String result) {
 		LabelNode skip = new LabelNode();
 		list.add(new VarInsnNode(Opcodes.ALOAD, 0));
 		list.add(new VarInsnNode(Opcodes.ALOAD, 1));
@@ -198,12 +198,12 @@ public final class BridgeInstaller {
 		list.add(new InsnNode(Opcodes.POP));
 	}
 
-	public static void rejectAdded(InsnList list) {
+	private static void rejectAdded(InsnList list) {
 		list.add(new VarInsnNode(Opcodes.ALOAD, 1));
 		list.add(bridgeCall("bridgeRejectAdded", "(Ljava/lang/reflect/Member;)V"));
 	}
 
-	public static void patchJdk(Class<?> clazz, Consumer<MethodNode> patch) {
+	private static void patchJdk(Class<?> clazz, Consumer<MethodNode> patch) {
 		ClassNode node = new ClassNode();
 		new ClassReader(classBytes(clazz)).accept(node, 0);
 		for (MethodNode m : node.methods) {

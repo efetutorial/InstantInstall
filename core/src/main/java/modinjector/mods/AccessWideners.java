@@ -157,7 +157,7 @@ public final class AccessWideners {
 		}
 	}
 
-	public static void openLoadedClass(String name, String line) throws Exception {
+	private static void openLoadedClass(String name, String line) throws Exception {
 		Class<?> clazz = findClass(name);
 		if (!Modifier.isFinal(clazz.getModifiers()) && !clazz.isSealed()) return;
 

@@ -182,7 +182,7 @@ public final class FieldStorage {
 		if (record != null) record.probeCleared(reference);
 	}
 
-	static void checkRecords() throws Throwable {
+	private static void checkRecords() throws Throwable {
 		clock++;
 		int budget = CHECK_BUDGET;
 		for (Record[] bucket : records.values()) {

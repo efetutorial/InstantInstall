@@ -90,7 +90,7 @@ public final class ModReader {
 		);
 	}
 
-	public static boolean hasId(ModCandidateImpl mod, String id) {
+	private static boolean hasId(ModCandidateImpl mod, String id) {
 		return mod.getId().equals(id) || mod.getMetadata().getProvides().contains(id);
 	}
 

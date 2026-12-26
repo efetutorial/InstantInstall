@@ -195,7 +195,7 @@ public final class ReflectionPatcher {
 		trusted.findSetter(data.getClass(), name, all.getClass()).invoke(data, (Object) all);
 	}
 
-	public static Class<?>[] newInterfaces(Class<?> target) throws ClassNotFoundException {
+	private static Class<?>[] newInterfaces(Class<?> target) throws ClassNotFoundException {
 		List<Class<?>> result = new ArrayList<>();
 		for (String itf : AddedInterfaces.of(Type.getInternalName(target))) result.add(findClass(itf));
 		return result.toArray(new Class<?>[0]);

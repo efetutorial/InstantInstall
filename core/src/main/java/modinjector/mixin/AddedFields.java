@@ -142,12 +142,12 @@ public final class AddedFields {
 		node.methods.add(body);
 	}
 
-	public static VarHandle adapt(String name, Object... args) throws ReflectiveOperationException {
+	private static VarHandle adapt(String name, Object... args) throws ReflectiveOperationException {
 		for (Method m : MethodHandles.class.getMethods()) if (m.getName().equals(name)) return (VarHandle) m.invoke(null, args);
 		throw new UnsupportedOperationException("VarHandle of a field added by a mixin needs Java 22");
 	}
 
-	public static Object template(String key, Class<?> type) {
+	private static Object template(String key, Class<?> type) {
 		return templates.computeIfAbsent(key, k -> {
 			Object cell = Array.newInstance(type.isPrimitive() ? type : Object.class, 1), value = addedDefaults.get(k);
 			if (value == null) return cell;
@@ -163,7 +163,7 @@ public final class AddedFields {
 	}
 
 	/** (Object self) -> cell of the field. */
-	public static MethodHandle cellOf(Class<?> owner, String key, Object template) throws ReflectiveOperationException {
+	private static MethodHandle cellOf(Class<?> owner, String key, Object template) throws ReflectiveOperationException {
 		MethodHandle handle = MethodHandles.lookup().findStatic(AddedFields.class, "getCell",
 				MethodType.methodType(Object.class, String.class, Object.class, Object.class));
 		handle = MethodHandles.insertArguments(handle, 0, key, template);
@@ -177,7 +177,7 @@ public final class AddedFields {
 	}
 
 	/** Runs initializers of new fields on the first access to an object that was created before the injection. */
-	static void initialize(List<Initializer> initializers, Object self) {
+	private static void initialize(List<Initializer> initializers, Object self) {
 		Map<String, Object> values = values(self);
 		for (Initializer initializer : initializers) {
 			if (values.get(initializer.name) == Boolean.TRUE) continue;
@@ -199,7 +199,7 @@ public final class AddedFields {
 	}
 
 	/** A cell is an array of one element: primitives are not boxed, and a VarHandle has something to work with. */
-	public static Object getCell(String key, Object template, Object self) {
+	private static Object getCell(String key, Object template, Object self) {
 		Map<String, Object> values = values(self);
 		Object cell = values.get(key);
 		if (cell != null) return cell;

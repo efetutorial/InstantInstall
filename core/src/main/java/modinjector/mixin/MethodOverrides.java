@@ -120,7 +120,7 @@ public final class MethodOverrides {
 		}
 	}
 
-	public static Method findDeclared(Class<?> parent, Method handler) {
+	private static Method findDeclared(Class<?> parent, Method handler) {
 		Class<?>[] args = Arrays.copyOfRange(handler.getParameterTypes(), 1, handler.getParameterCount());
 		for (Method m : declaredMethods(parent)) {
 			if (m.getName().equals(handler.getName()) && Arrays.equals(m.getParameterTypes(), args) && m.getReturnType() == handler.getReturnType()
@@ -130,7 +130,7 @@ public final class MethodOverrides {
 	}
 
 	/** Adds to the beginning of parent.name: if (this instanceof child) return call(this, args). */
-	public static void override(Class<?> parent, String name, String desc, String child, InvokeDynamicInsnNode call) throws Exception {
+	private static void override(Class<?> parent, String name, String desc, String child, InvokeDynamicInsnNode call) throws Exception {
 		String owner = Type.getInternalName(parent);
 		if (parent.getClassLoader() != classLoader) {
 			overrideVirtual(parent, name, desc, child, call);
@@ -174,7 +174,7 @@ public final class MethodOverrides {
 	 * JDK methods must not be changed: the whole JVM calls them, and hashCode is also native. Instead, a default method of a
 	 * generated interface is placed in the method tables of targetClass and its subclasses, as the JVM does with default methods.
 	 */
-	public static void overrideVirtual(Class<?> parent, String name, String desc, String child, InvokeDynamicInsnNode call) throws Exception {
+	private static void overrideVirtual(Class<?> parent, String name, String desc, String child, InvokeDynamicInsnNode call) throws Exception {
 		ClassNode node = new ClassNode();
 		String holderName = "modinjector/generated/Virtual_" + System.currentTimeMillis() + "_" + overrides.size();
 		node.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT, holderName, null, "java/lang/Object", null);
@@ -212,7 +212,7 @@ public final class MethodOverrides {
 		return null;
 	}
 
-	public static boolean declares(Class<?> clazz, String name, MethodType type) {
+	private static boolean declares(Class<?> clazz, String name, MethodType type) {
 		for (Method m : declaredMethods(clazz)) {
 			if (m.getName().equals(name) && m.getReturnType() == type.returnType()
 					&& Arrays.equals(m.getParameterTypes(), type.parameterArray())) return true;
