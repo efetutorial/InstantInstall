@@ -47,7 +47,8 @@ final class Downloader {
 	}
 
 	/** The mod and everything it requires, without what is loaded already. */
-	static List<ModFile> download(Project project) {
+	static List<ModFile> download(Project project) throws IOException {
+		NativeCore.prepare(); // for the inspection of mods
 		List<Version> versions;
 		try {
 			versions = find(project).join();

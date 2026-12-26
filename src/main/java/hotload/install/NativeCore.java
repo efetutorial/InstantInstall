@@ -12,19 +12,22 @@ import java.util.Locale;
 import hotload.inspection.ModFile;
 import modinjector.Injector;
 
-/** The injector with its native library, which is loaded for the first mod. Used only by the thread of {@link Installer}. */
+/** The injector with its native library, which is loaded for the first mod. */
 final class NativeCore {
 
 	private static boolean isReady;
 
 	private NativeCore() {}
 
+	/** Has to be called before anything else of the injector is used. */
+	static synchronized void prepare() throws IOException {
+		if (isReady) return;
+		loadLibrary();
+		isReady = true;
+	}
+
 	/** @return false if the mods can't be loaded, the game is not changed then */
-	static boolean load(List<ModFile> mods) throws IOException {
-		if (!isReady) {
-			loadLibrary();
-			isReady = true;
-		}
+	static boolean load(List<ModFile> mods) {
 		return Injector.load(mods.stream().map(ModFile::content).toList());
 	}
 
