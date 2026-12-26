@@ -4,20 +4,29 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BinaryOperator;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonObject;
 import com.google.gson.reflect.TypeToken;
+import modinjector.mods.ModReader;
 import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.metadata.ModMetadata;
+import net.fabricmc.loader.impl.metadata.LoaderModMetadata;
+import net.fabricmc.loader.impl.metadata.NestedJarEntry;
+import net.fabricmc.loader.impl.metadata.ParseMetadataException;
 
 /** A downloaded jar. */
-public record ModFile(String name, byte[] content, String id, Support support) {
+public record ModFile(String name, byte[] content, LoaderModMetadata metadata, List<ModFile> nested, Support support) {
 
 	private static final Gson gson = new Gson();
 	private static final Map<String, Support> knownMods = readKnownMods();
@@ -29,37 +38,55 @@ public record ModFile(String name, byte[] content, String id, Support support) {
 
 	public static ModFile read(String name, byte[] content) throws IOException {
 		Map<String, byte[]> files = unzip(content);
-		byte[] metadata = files.get("fabric.mod.json");
-		if (metadata == null) throw new IOException(name + " is not a Fabric mod");
-		JsonObject json = gson.fromJson(new String(metadata, StandardCharsets.UTF_8), JsonObject.class);
-		String id = json.get("id").getAsString();
-		boolean extendsEnums = json.has("accessWidener") && extendsEnums(files.get(json.get("accessWidener").getAsString()));
-		return new ModFile(name, content, id, extendsEnums ? Support.RESTART : inspect(id, files));
+		byte[] json = files.get("fabric.mod.json");
+		if (json == null) throw new IOException(name + " is not a Fabric mod");
+		LoaderModMetadata metadata;
+		try {
+			metadata = ModReader.readMetadata(json, name);
+		} catch (ParseMetadataException e) {
+			throw new IOException(name + " has broken metadata", e);
+		}
+		List<ModFile> nested = new ArrayList<>();
+		for (NestedJarEntry jar : metadata.getJars()) {
+			byte[] file = files.get(jar.getFile());
+			if (file != null) nested.add(read(jar.getFile(), file));
+		}
+		return new ModFile(name, content, metadata, nested, inspect(metadata, nested, files));
+	}
+
+	public String id() {
+		return metadata.getId();
 	}
 
 	public boolean isLoaded() {
-		return FabricLoader.getInstance().isModLoaded(id);
+		return FabricLoader.getInstance().isModLoaded(id());
+	}
+
+	public boolean hasId(String id) {
+		return Compatibility.hasId(metadata, id);
+	}
+
+	/** This mod and the ones inside its jar. */
+	Stream<ModMetadata> mods() {
+		return Stream.concat(Stream.of(metadata), nested.stream().flatMap(ModFile::mods));
+	}
+
+	private static Support inspect(LoaderModMetadata metadata, List<ModFile> nested, Map<String, byte[]> files) {
+		if (extendsEnums(files.get(metadata.getClassTweaker()))) return Support.RESTART;
+		Stream<Support> ofNested = nested.stream().filter(mod -> !mod.isLoaded()).map(ModFile::support);
+		Stream<Support> ofFiles = files.entrySet().stream().map(file -> inspect(file.getKey(), file.getValue()));
+		Support known = knownMods.getOrDefault(metadata.getId(), Support.ANY_TIME);
+		return Stream.concat(ofNested, ofFiles).reduce(known, BinaryOperator.maxBy(Comparator.naturalOrder()));
+	}
+
+	private static Support inspect(String path, byte[] content) {
+		if (WORLD_CONTENT.matcher(path).matches()) return Support.WORLD_CLOSED;
+		return path.endsWith(".class") ? MixinInspector.inspect(content) : Support.ANY_TIME;
 	}
 
 	/** Constants of a loaded enum can't be changed. */
 	private static boolean extendsEnums(byte[] accessWidener) {
 		return accessWidener != null && new String(accessWidener, StandardCharsets.UTF_8).contains("extend-enum");
-	}
-
-	private static Support inspect(String id, Map<String, byte[]> files) throws IOException {
-		Support result = knownMods.getOrDefault(id, Support.ANY_TIME);
-		for (Map.Entry<String, byte[]> file : files.entrySet()) {
-			String path = file.getKey();
-			Support needed = Support.ANY_TIME;
-			if (WORLD_CONTENT.matcher(path).matches()) needed = Support.WORLD_CLOSED;
-			else if (path.endsWith(".class")) needed = MixinInspector.inspect(file.getValue());
-			else if (path.startsWith("META-INF/jars/") && path.endsWith(".jar")) {
-				ModFile nested = read(path, file.getValue());
-				if (!nested.isLoaded()) needed = nested.support();
-			}
-			if (needed.compareTo(result) > 0) result = needed;
-		}
-		return result;
 	}
 
 	private static Map<String, byte[]> unzip(byte[] jar) throws IOException {
