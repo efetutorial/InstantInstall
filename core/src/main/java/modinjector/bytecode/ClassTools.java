@@ -79,7 +79,7 @@ public final class ClassTools {
 		}
 	}
 
-	/** Unlike getDeclaredMethods, does not show the methods added by mods, the redirecting code hides them. */
+	/** Methods that the class really has, getDeclaredMethods also shows the ones added by mods. */
 	public static Method[] declaredMethods(Class<?> clazz) {
 		try {
 			MethodType type = MethodType.methodType(Method[].class, boolean.class);
