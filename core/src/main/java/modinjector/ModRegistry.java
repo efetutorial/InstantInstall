@@ -1,4 +1,4 @@
-package modinjector.mods;
+package modinjector;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 import modinjector.game.Registries;
+import modinjector.mods.TypeNames;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.api.EnvType;
@@ -22,14 +23,14 @@ import net.fabricmc.loader.impl.metadata.EntrypointMetadata;
 import static modinjector.Environment.classLoader;
 import static modinjector.game.Assets.addAssets;
 
-public final class ModRegistry {
+final class ModRegistry {
 
 	/**
 	 * Registers mods in Fabric, adds their resources and calls entrypoints.
 	 *
 	 * @return whether there are new blocks, items and so on
 	 */
-	public static boolean register(Map<ModCandidateImpl, Map<String, byte[]>> mods) throws Throwable {
+	static boolean register(Map<ModCandidateImpl, Map<String, byte[]>> mods) throws Throwable {
 		FabricLoaderImpl loader = FabricLoaderImpl.INSTANCE;
 		Field storageField = FabricLoaderImpl.class.getDeclaredField("entrypointStorage");
 		Field adaptersField = FabricLoaderImpl.class.getDeclaredField("adapterMap");

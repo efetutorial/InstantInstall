@@ -37,9 +37,9 @@ import static modinjector.bytecode.ClassTools.toByteArray;
 import static modinjector.bytecode.ClassTools.withSelf;
 import static modinjector.mixin.AddedInterfaces.isConvertible;
 import static modinjector.mixin.MixinApplier.loadArguments;
-import static modinjector.mods.AccessWideners.inheritsHidden;
-import static modinjector.mods.AccessWideners.isWidened;
 import static modinjector.mods.TypeNames.isHidden;
+import static modinjector.redirect.AccessWideners.inheritsHidden;
+import static modinjector.redirect.AccessWideners.isWidened;
 import static modinjector.redirect.FinalFields.addWritten;
 import static modinjector.redirect.GameRewriter.guardWrappers;
 

@@ -1,4 +1,4 @@
-package modinjector.mods;
+package modinjector.redirect;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Member;
@@ -11,7 +11,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
-import modinjector.redirect.CodeRedirector;
+import modinjector.mods.ModClasses;
+import modinjector.mods.TypeNames;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
 import net.fabricmc.loader.impl.launch.FabricLauncherBase;
 import net.fabricmc.loader.impl.lib.classtweaker.api.ClassTweakerReader;

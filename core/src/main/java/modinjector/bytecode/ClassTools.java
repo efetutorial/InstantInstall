@@ -83,7 +83,7 @@ public final class ClassTools {
 		}
 	}
 
-	/** Unlike getDeclaredMethods, does not show the methods added by mods, see {@link ReflectionPatcher#expose}. */
+	/** Unlike getDeclaredMethods, does not show the methods added by mods, see ReflectionPatcher.expose. */
 	public static Method[] declaredMethods(Class<?> clazz) {
 		try {
 			MethodType type = MethodType.methodType(Method[].class, boolean.class);

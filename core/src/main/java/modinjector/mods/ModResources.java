@@ -8,10 +8,9 @@ import java.net.URLStreamHandler;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
-import modinjector.Injector;
 import modinjector.Rollback;
 
-/** Serves files of mods from memory, {@link Injector#start} adds it to the class path of the game. */
+/** Serves files of mods from memory, the injector adds it to the class path of the game. */
 public final class ModResources extends URLStreamHandler {
 
 	/** All files of mods: Mixin reads classes and the refmap from here, and mods read their own resources. */

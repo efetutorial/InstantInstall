@@ -34,7 +34,7 @@ import static modinjector.bytecode.ClassTools.supertypes;
 import static modinjector.mixin.AddedFields.linkAddedField;
 import static modinjector.mixin.MethodOverrides.linkSuper;
 import static modinjector.mixin.MixinApplier.handlersOf;
-import static modinjector.mods.AccessWideners.hiddenOwner;
+import static modinjector.redirect.AccessWideners.hiddenOwner;
 import static modinjector.redirect.FinalFields.setter;
 
 public final class Linker {
