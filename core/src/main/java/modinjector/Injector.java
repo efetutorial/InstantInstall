@@ -12,7 +12,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import modinjector.bytecode.ClassTools;
 import modinjector.bytecode.Redefinitions;
@@ -22,6 +24,7 @@ import modinjector.game.LateRegistration;
 import modinjector.game.Listeners;
 import modinjector.game.ResourceReload;
 import modinjector.mixin.AddedInterfaces;
+import modinjector.mixin.ConstructorHooks;
 import modinjector.mixin.FieldStorage;
 import modinjector.mixin.MethodOverrides;
 import modinjector.mixin.MixinConfigs;
@@ -43,6 +46,7 @@ import static modinjector.bytecode.Redefinitions.applyRedefinitions;
 import static modinjector.bytecode.Redefinitions.applyToMods;
 import static modinjector.bytecode.Redefinitions.collect;
 import static modinjector.bytecode.Redefinitions.discard;
+import static modinjector.game.EventReplay.attempt;
 import static modinjector.mixin.MethodOverrides.applyForcedOverrides;
 import static modinjector.mixin.MethodOverrides.hasJumps;
 import static modinjector.mixin.MethodOverrides.overriddenJdkNames;
@@ -88,6 +92,7 @@ public final class Injector {
 					System.out.println("[Injector] Nothing to load");
 					return false;
 				}
+				Set<String> ids = mods.keySet().stream().map(ModCandidateImpl::getId).collect(Collectors.toSet());
 				Method addMod = FabricLoaderImpl.class.getDeclaredMethod("addMod", ModCandidateImpl.class);
 				addMod.setAccessible(true);
 				for (ModCandidateImpl mod : mods.keySet()) addMod.invoke(FabricLoaderImpl.INSTANCE, mod); // mixin plugins already look for their mod
@@ -98,6 +103,8 @@ public final class Injector {
 				applyRedefinitions();
 				patchesApplied();
 				for (Class<?> target : changed) expose(target);
+				Object client = Game.client();
+				if (client != null) ((Executor) client).execute(() -> attempt(() -> ConstructorHooks.run(client, ids)));
 				events.run();
 				ResourceReload.run(mods, hasNewEntries);
 				System.out.println("[Injector] Finished");

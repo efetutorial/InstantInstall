@@ -155,7 +155,7 @@ public final class EventReplay {
 		}
 	}
 
-	interface Action {
+	public interface Action {
 		void run() throws ReflectiveOperationException;
 	}
 
