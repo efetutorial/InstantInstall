@@ -74,7 +74,7 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 	}
 
 	/** This mod and the ones inside its jar. */
-	Stream<ModMetadata> mods() {
+	public Stream<ModMetadata> mods() {
 		return Stream.concat(Stream.of(metadata), nested.stream().flatMap(ModFile::mods));
 	}
 

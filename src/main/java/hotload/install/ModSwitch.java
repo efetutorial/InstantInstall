@@ -60,7 +60,7 @@ final class ModSwitch {
 	static Plan plan(String id) throws IOException {
 		if (!FabricLoader.getInstance().isModLoaded(id)) return new Plan(List.of(), Set.of(id), Set.of(id), false);
 		Set<String> jars = reach(List.of(id), jar -> Compatibility.without(jar, leaving).stream().map(conflict -> jarOf(conflict.mod().getId())));
-		Set<String> ids = jars.stream().flatMap(ModSwitch::contents).map(ModMetadata::getId).collect(Collectors.toSet());
+		Set<String> ids = idsIn(jars);
 		while (ids.removeIf(nested -> !jars.contains(nested) && isShared(nested, ids))) {} // it may need another one
 		return new Plan(Compatibility.without(id, leaving), jars, ids, areSwitchable(jars, ids) && !haveWorldContent(ids));
 	}
@@ -100,7 +100,7 @@ final class ModSwitch {
 	static void turnOn(Collection<String> mods) throws IOException {
 		Set<String> all = reach(mods, mod -> contents(jarOf(mod)).flatMap(ModSwitch::needs));
 		Set<String> jars = all.stream().map(ModSwitch::jarOf).collect(Collectors.toSet());
-		Set<String> ids = jars.stream().flatMap(ModSwitch::contents).map(ModMetadata::getId).collect(Collectors.toSet());
+		Set<String> ids = idsIn(jars);
 		NativeCore.turnOn(ids);
 		leaving.removeAll(ids);
 		ModsFolder.enable(jars);
@@ -126,8 +126,12 @@ final class ModSwitch {
 	}
 
 	/** Id of the mod whose jar contains this one. */
-	private static String jarOf(String id) {
-		return container(id).getContainingMod().map(parent -> jarOf(parent.getMetadata().getId())).orElse(id);
+	static String jarOf(String id) {
+		return FabricLoader.getInstance().getModContainer(id).flatMap(ModContainer::getContainingMod).map(parent -> jarOf(parent.getMetadata().getId())).orElse(id);
+	}
+
+	static Set<String> idsIn(Set<String> jars) {
+		return jars.stream().flatMap(ModSwitch::contents).map(ModMetadata::getId).collect(Collectors.toSet());
 	}
 
 	/** The mod and everything inside of its jar. */

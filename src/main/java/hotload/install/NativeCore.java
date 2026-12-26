@@ -17,11 +17,13 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import hotload.inspection.ModFile;
 import modinjector.Injector;
+import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.metadata.ModMetadata;
 
 /** The injector with its native library, which is loaded for the first mod. */
 final class NativeCore {
 
-	/** Ids of the mods that were installed into this game and still work, the newest one is the last. */
+	/** Ids of the mods that were installed into this game and still work, also of nested ones. The newest one is the last. */
 	private static final Set<String> running = Collections.synchronizedSet(new LinkedHashSet<>());
 	/** Ids of the mods that the player has turned off in this game. */
 	private static final Set<String> off = ConcurrentHashMap.newKeySet();
@@ -38,15 +40,15 @@ final class NativeCore {
 
 	/** @return false if the mods can't be loaded, the game is not changed then */
 	static boolean load(List<ModFile> mods) {
-		List<String> ids = mods.stream().map(ModFile::id).toList();
+		List<String> ids = mods.stream().flatMap(ModFile::mods).map(ModMetadata::getId).filter(id -> !FabricLoader.getInstance().isModLoaded(id)).toList();
 		running.addAll(ids); // they may crash before the loading ends
 		boolean isLoaded = Injector.load(mods.stream().map(ModFile::content).toList());
 		if (!isLoaded) ids.forEach(running::remove);
 		return isLoaded;
 	}
 
-	static void turnOffBroken(String mod) {
-		if (running.remove(mod)) Injector.turnOff(List.of(mod), true);
+	static void turnOffBroken(Set<String> mods) {
+		if (running.removeAll(mods)) Injector.turnOff(mods, true);
 	}
 
 	/** Prepared by {@link ModSwitch}. */
@@ -65,11 +67,11 @@ final class NativeCore {
 		found.forEach(off::remove);
 	}
 
-	/** The mod to blame for the error. If no code of mods is near, it is the last installed one: the game worked before it. */
+	/** The installed mod to blame for the error, maybe because of a mod inside of it. If no code of mods is near, it is the last installed one: the game worked before it. */
 	static Optional<String> culprit(Throwable error) {
 		List<String> mods = List.copyOf(running);
 		if (mods.isEmpty()) return Optional.empty();
-		return Optional.of(Objects.requireNonNullElse(Injector.culprit(error, mods), mods.getLast()));
+		return Optional.of(ModSwitch.jarOf(Objects.requireNonNullElse(Injector.culprit(error, mods), mods.getLast())));
 	}
 
 	private static void loadLibrary() throws IOException {

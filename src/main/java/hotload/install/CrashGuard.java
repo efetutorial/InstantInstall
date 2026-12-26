@@ -1,7 +1,7 @@
 package hotload.install;
 
-import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import hotload.settings.Setting;
 import modinjector.Injector;
@@ -44,11 +44,12 @@ public final class CrashGuard {
 	}
 
 	private static void turnOff(String mod) {
-		NativeCore.turnOffBroken(mod);
+		Set<String> mods = ModSwitch.idsIn(Set.of(mod));
+		NativeCore.turnOffBroken(mods);
 		String name = FabricLoader.getInstance().getModContainer(mod).orElseThrow().getMetadata().getName();
 		Minecraft minecraft = Minecraft.getInstance();
 		minecraft.execute(() -> {
-			if (minecraft.gui.screen() != null && Injector.isOwned(minecraft.gui.screen(), List.of(mod))) minecraft.gui.setScreen(null);
+			if (minecraft.gui.screen() != null && Injector.isOwned(minecraft.gui.screen(), mods)) minecraft.gui.setScreen(null);
 			SystemToast.add(minecraft.gui.toastManager(), SystemToastId.PERIODIC_NOTIFICATION, Component.translatable("hotload.crash.title", name), Component.translatable("hotload.crash.message"));
 		});
 	}
