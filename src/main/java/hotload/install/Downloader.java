@@ -59,7 +59,7 @@ final class Downloader {
 		ModFile updated = isUpdate ? files.getLast() : null;
 		files.removeIf(file -> file != updated && file.isLoaded());
 		Set<String> requested = new HashSet<>();
-		while (requested.addAll(missing(files))) files.addAll(0, downloadMissing(files));
+		for (List<String> ids = missing(files); requested.addAll(ids); ids = missing(files)) files.addAll(0, downloadMissing(ids));
 		return files;
 	}
 
@@ -69,8 +69,7 @@ final class Downloader {
 	}
 
 	/** The id of a mod is usually its address on Modrinth too. */
-	private static List<ModFile> downloadMissing(List<ModFile> files) {
-		List<String> ids = missing(files);
+	private static List<ModFile> downloadMissing(List<String> ids) {
 		List<Version> versions = new ArrayList<>();
 		Set<String> visited = new HashSet<>();
 		for (Project project : Modrinth.projects(ids).join()) {
