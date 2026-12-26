@@ -1,0 +1,90 @@
+name: Build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['*']
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux-amd64, runner: ubuntu-24.04 }
+          - { system: windows-amd64, runner: windows-2025, shell: 'msys2 {0}' }
+          - { system: mac-aarch64, runner: macos-15, architecture: arm64, java: aarch64 }
+          - { system: mac-x86_64, runner: macos-15, architecture: x86_64, java: x64 } # tested with Rosetta
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: ${{ matrix.shell || 'bash' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          architecture: ${{ matrix.java }}
+
+      - name: Install the compiler (Linux)
+        if: runner.os == 'Linux'
+        run: | # its C library is old, so the result works on old systems too
+          "$CONDA/bin/conda" create --quiet --yes --prefix "$RUNNER_TEMP/compiler" --channel conda-forge --override-channels gxx=16 sysroot_linux-64=2.28 cmake ninja
+          echo "$RUNNER_TEMP/compiler/bin" >> "$GITHUB_PATH"
+          echo "CXX=$RUNNER_TEMP/compiler/bin/g++" >> "$GITHUB_ENV"
+      - name: Install the compiler (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          path-type: inherit
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+      - name: Install the compiler (macOS)
+        if: runner.os == 'macOS'
+        run: | # unlike GCC, Clang can build for both architectures. The headers of Apple know what old systems lack
+          brew install --quiet llvm ninja
+          echo "CXX=$(brew --prefix llvm)/bin/clang++" >> "$GITHUB_ENV"
+          echo "CXXFLAGS=-nostdinc++ -isystem $(xcrun --show-sdk-path)/usr/include/c++/v1" >> "$GITHUB_ENV"
+          echo "MACOSX_DEPLOYMENT_TARGET=11.0" >> "$GITHUB_ENV" # the oldest one that Java 21 supports
+
+      - name: Build
+        run: |
+          cmake -G Ninja -S native -B build -DMODINJECTOR_TESTS=ON -DCMAKE_OSX_ARCHITECTURES=${{ matrix.architecture }}
+          cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.system }}
+          path: |
+            build/*.so
+            build/*.dll
+            build/*.dylib
+          if-no-files-found: error
+
+  mod:
+    needs: native
+    name: Mod for all systems
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: actions/download-artifact@v8
+        with:
+          path: natives
+      - run: ./gradlew build -Pnatives=natives
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hotload
+          path: build/libs/*.jar
+          if-no-files-found: error

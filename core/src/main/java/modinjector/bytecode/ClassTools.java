@@ -16,6 +16,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.RecordComponentNode;
 
 import static modinjector.Environment.classLoader;
 import static modinjector.Environment.trusted;
@@ -44,7 +45,7 @@ public final class ClassTools {
 					System.out.println("[Injector] Skipped " + name + ", it needs " + cause.getMessage());
 					continue;
 				}
-				boolean isDuplicate = cause instanceof LinkageError && String.valueOf(cause.getMessage()).contains("duplicate class definition");
+				boolean isDuplicate = cause instanceof LinkageError && String.valueOf(cause.getMessage()).contains("attempted duplicate");
 				if (!isDuplicate) throw new Exception("Can't load " + name, cause);
 				clazz = findClass(name);
 			}
@@ -98,6 +99,9 @@ public final class ClassTools {
 	}
 
 	public static byte[] toByteArray(ClassNode node, boolean computeFrames) {
+		if (node.recordComponents != null) { // Java 21 loses fields of a redefined record that has such annotations
+			for (RecordComponentNode component : node.recordComponents) component.visibleTypeAnnotations = null;
+		}
 		ClassWriter writer = new KnotClassWriter(computeFrames ? ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES : 0);
 		node.accept(writer);
 		return writer.toByteArray();
@@ -111,6 +115,18 @@ public final class ClassTools {
 
 	public static Class<?> findClass(String internalName) throws ClassNotFoundException {
 		return Class.forName(Names.toIntermediaryClass(internalName).replace('/', '.'), false, classLoader);
+	}
+
+	/** Whether the static initializer has run already. */
+	public static boolean isInitialized(Class<?> clazz) {
+		try {
+			Class<?> unsafeClass = Class.forName("jdk.internal.misc.Unsafe");
+			Object unsafe = trusted.findStatic(unsafeClass, "getUnsafe", MethodType.methodType(unsafeClass)).invoke();
+			MethodType type = MethodType.methodType(boolean.class, Class.class);
+			return !(boolean) trusted.findVirtual(unsafeClass, "shouldBeInitialized", type).invoke(unsafe, clazz);
+		} catch (Throwable e) {
+			throw ClassTools.<RuntimeException>sneaky(e);
+		}
 	}
 
 	public static boolean isAccessible(Class<?> clazz) {
