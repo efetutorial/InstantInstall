@@ -23,6 +23,7 @@ import modinjector.errors;
 import modinjector.handles;
 import modinjector.opened_classes;
 import modinjector.redefinition;
+import modinjector.strings;
 import modinjector.virtual_methods;
 
 static thread_local bool rewriting = false;

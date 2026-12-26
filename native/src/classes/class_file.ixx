@@ -33,7 +33,4 @@ export {
     std::vector<LocalRef<jclass>> LoadedClasses(JNIEnv *env);
     bool ChecksType(jclass clazz, jint constants, std::string_view pool, const std::vector<std::string> &names);
     bool AnyMethod(jclass clazz, bool ifNotLinked, const std::function<bool(jmethodID)> &test);
-
-    std::string ToString(JNIEnv *env, jstring string);
-    std::vector<std::string> ToStrings(JNIEnv *env, jobjectArray array);
 }

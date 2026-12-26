@@ -7,10 +7,10 @@ module;
 
 module modinjector.environment;
 
-import modinjector.class_file;
 import modinjector.errors;
 import modinjector.handles;
 import modinjector.platform;
+import modinjector.strings;
 
 jvmtiEnv *jvmti = nullptr;
 JNIEnv *env = nullptr;

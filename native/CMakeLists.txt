@@ -36,7 +36,7 @@ set(MODULES
         core
         classes/class_file classes/class_hooks classes/fields classes/redefinition
         hotspot/field_stream hotspot/hotspot hotspot/opened_classes hotspot/virtual_methods
-        jvm/environment jvm/errors
+        jvm/environment jvm/errors jvm/strings
 )
 list(TRANSFORM MODULES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/src/")
 list(TRANSFORM MODULES APPEND .cc OUTPUT_VARIABLE SOURCES)
