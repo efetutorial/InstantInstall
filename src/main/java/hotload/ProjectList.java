@@ -14,7 +14,6 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.CommonColors;
 
 final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
@@ -58,8 +57,7 @@ final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
 		public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float partialTick) {
 			int x = getContentX();
 			int y = getContentY();
-			Identifier icon = Icons.get(project);
-			if (icon != null) graphics.blit(RenderPipelines.GUI_TEXTURED, icon, x, y, 0, 0, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE);
+			graphics.blit(RenderPipelines.GUI_TEXTURED, Icons.get(project).textureLocation(), x, y, 0, 0, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE);
 
 			int buttonX = getContentRight() - BUTTON_WIDTH;
 			int textX = x + ICON_SIZE + GAP;
