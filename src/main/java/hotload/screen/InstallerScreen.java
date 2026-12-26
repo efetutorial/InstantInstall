@@ -1,7 +1,11 @@
 package hotload.screen;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 
+import hotload.install.Installer;
 import hotload.modrinth.Modrinth;
 import hotload.modrinth.Project;
 import hotload.modrinth.Sorting;
@@ -22,6 +26,8 @@ public final class InstallerScreen extends Screen {
 
 	private static final int HEADER_HEIGHT = 48;
 	private static final int HEADER_SPACING = 4;
+	private static final int FOOTER_SPACING = 8;
+	private static final int FOOTER_BUTTON_WIDTH = 100; // three of them fit into the narrowest window, 320
 	private static final int SEARCH_WIDTH = 200;
 	private static final int SORTING_WIDTH = 110;
 	private static final int SEARCH_DELAY_TICKS = 6; // 0.3 s, so that not every letter is a request
@@ -29,6 +35,7 @@ public final class InstallerScreen extends Screen {
 	private final Screen parent;
 	private String query = "";
 	private Sorting sorting = Sorting.DOWNLOADS;
+	private boolean showsInstalled;
 	private List<Project> projects = List.of();
 	private Component status = Component.empty();
 	private int ticksToSearch = 1;
@@ -38,6 +45,7 @@ public final class InstallerScreen extends Screen {
 	public InstallerScreen(Screen parent) {
 		super(Component.translatable("hotload.title"));
 		this.parent = parent;
+		Installer.refresh();
 	}
 
 	@Override
@@ -59,7 +67,14 @@ public final class InstallerScreen extends Screen {
 				}));
 		list = layout.addToContents(new ProjectList(minecraft, width, layout.getContentHeight(), layout.getHeaderHeight()));
 		list.show(projects);
-		layout.addToFooter(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).build());
+		LinearLayout footer = layout.addToFooter(LinearLayout.horizontal().spacing(FOOTER_SPACING));
+		footer.addChild(CycleButton.booleanBuilder(Component.translatable("hotload.show.installed"), Component.translatable("hotload.show.all"), showsInstalled)
+				.create(0, 0, FOOTER_BUTTON_WIDTH, Button.DEFAULT_HEIGHT, Component.translatable("hotload.show"), (button, value) -> {
+					showsInstalled = value;
+					search();
+				}));
+		footer.addChild(Button.builder(Component.translatable("hotload.settings"), button -> minecraft.gui.setScreen(new SettingsScreen(this))).width(FOOTER_BUTTON_WIDTH).build());
+		footer.addChild(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).width(FOOTER_BUTTON_WIDTH).build());
 
 		layout.arrangeElements();
 		layout.visitWidgets(this::addRenderableWidget);
@@ -80,11 +95,18 @@ public final class InstallerScreen extends Screen {
 	private void search() {
 		int number = ++searches;
 		show(List.of(), "hotload.searching");
-		Modrinth.search(query, sorting).whenCompleteAsync((found, error) -> {
+		(showsInstalled ? findInstalled() : Modrinth.search(query, sorting)).whenCompleteAsync((found, error) -> {
 			if (number != searches) return; // the text has changed since then
 			if (error != null) show(List.of(), "hotload.offline");
 			else show(found, "hotload.nothing_found");
 		}, minecraft);
+	}
+
+	private CompletableFuture<List<Project>> findInstalled() {
+		String text = query.toLowerCase(Locale.ROOT);
+		return Installer.installed().thenApply(mods -> mods.stream()
+				.filter(mod -> mod.title().toLowerCase(Locale.ROOT).contains(text))
+				.sorted(Comparator.comparing(Project::title, String.CASE_INSENSITIVE_ORDER)).toList());
 	}
 
 	private void show(List<Project> found, String statusWhenEmpty) {

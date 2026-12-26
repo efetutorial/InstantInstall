@@ -1,0 +1,55 @@
+package hotload.install;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+import hotload.inspection.Compatibility.Conflict;
+import hotload.inspection.ModFile;
+import hotload.modrinth.Project;
+import net.fabricmc.loader.api.metadata.ModDependency;
+import net.fabricmc.loader.api.metadata.version.VersionPredicate;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.AlertScreen;
+import net.minecraft.client.gui.screens.ConfirmScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+
+/** What the player is asked and told. The texts are in the translations, by the name of the question. */
+final class Dialogs {
+
+	private static final Minecraft minecraft = Minecraft.getInstance();
+
+	private Dialogs() {}
+
+	static void ask(String question, Project project, String details, Runnable agreed, Runnable refused) {
+		String key = "hotload." + question;
+		Screen previous = minecraft.gui.screen();
+		minecraft.gui.setScreen(new ConfirmScreen(isAgreed -> {
+			minecraft.gui.setScreen(previous);
+			(isAgreed ? agreed : refused).run();
+		}, Component.translatable(key + ".title", project.title()), Component.translatable(key + ".message", details), Component.translatable(key + ".yes"), CommonComponents.GUI_CANCEL));
+	}
+
+	static void show(String problem, Project project, List<Conflict> conflicts) {
+		Screen previous = minecraft.gui.screen();
+		Component title = Component.translatable("hotload." + problem + ".title", project.title());
+		minecraft.gui.setScreen(new AlertScreen(() -> minecraft.gui.setScreen(previous), title, describe(conflicts)));
+	}
+
+	private static Component describe(List<Conflict> conflicts) {
+		MutableComponent result = Component.empty();
+		for (Conflict conflict : conflicts) {
+			ModDependency dependency = conflict.dependency();
+			String versions = dependency.getVersionRequirements().stream().map(VersionPredicate::toString).collect(Collectors.joining(" / "));
+			String key = conflict.isMissing() ? "hotload.conflict.missing" : "hotload.conflict.breaks";
+			result.append(Component.translatable(key, conflict.mod().getName(), dependency.getModId(), versions)).append("\n");
+		}
+		return result;
+	}
+
+	static String names(List<ModFile> mods) {
+		return mods.stream().map(mod -> mod.metadata().getName()).collect(Collectors.joining(", "));
+	}
+}
