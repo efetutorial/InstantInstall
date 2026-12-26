@@ -33,7 +33,7 @@ import org.objectweb.asm.tree.VarInsnNode;
 
 import static modinjector.Natives.watchClasses;
 import static modinjector.bytecode.ClassTools.supportsDynamicCalls;
-import static modinjector.bytecode.ClassTools.withSelf;
+import static modinjector.bytecode.Methods.withSelf;
 import static modinjector.mixin.AddedInterfaces.isConvertible;
 import static modinjector.mixin.MethodOverrides.overriddenJdkNames;
 import static modinjector.mixin.MethodOverrides.overridesJdk;

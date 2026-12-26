@@ -36,13 +36,13 @@ import static modinjector.bytecode.ClassTools.loadClass;
 import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.supertypes;
 import static modinjector.bytecode.ClassTools.toByteArray;
-import static modinjector.bytecode.ClassTools.withSelf;
+import static modinjector.bytecode.Methods.loadArguments;
+import static modinjector.bytecode.Methods.toStatic;
+import static modinjector.bytecode.Methods.withSelf;
 import static modinjector.bytecode.Redefinitions.classBytes;
 import static modinjector.bytecode.Redefinitions.redefineClass;
 import static modinjector.mixin.MixinApplier.defineStatics;
 import static modinjector.mixin.MixinApplier.handlersOf;
-import static modinjector.mixin.MixinApplier.loadArguments;
-import static modinjector.mixin.MixinApplier.toStatic;
 import static modinjector.redirect.CodeRedirector.dynamicCall;
 import static modinjector.redirect.Linker.findStatic;
 

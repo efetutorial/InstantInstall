@@ -1,7 +1,6 @@
 package modinjector.mixin;
 
 import java.io.File;
-import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -32,19 +31,10 @@ import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.FieldNode;
-import org.objectweb.asm.tree.InsnList;
-import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
-import org.objectweb.asm.tree.JumpInsnNode;
-import org.objectweb.asm.tree.LabelNode;
-import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeInsnNode;
-import org.objectweb.asm.tree.VarInsnNode;
-import org.objectweb.asm.tree.analysis.Analyzer;
-import org.objectweb.asm.tree.analysis.AnalyzerException;
-import org.objectweb.asm.tree.analysis.BasicInterpreter;
 
 import static modinjector.Environment.classLoader;
 import static modinjector.bytecode.ClassTools.accessibleSuper;
@@ -56,26 +46,20 @@ import static modinjector.bytecode.ClassTools.loadClass;
 import static modinjector.bytecode.ClassTools.printDebugClasses;
 import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.toByteArray;
-import static modinjector.bytecode.ClassTools.withSelf;
-import static modinjector.bytecode.CodeComparison.cloneMethod;
-import static modinjector.bytecode.CodeComparison.compareInsn;
 import static modinjector.bytecode.CodeComparison.compareMethods;
-import static modinjector.bytecode.CodeComparison.isSameKind;
 import static modinjector.bytecode.CodeComparison.mixinOf;
 import static modinjector.bytecode.CodeComparison.normalize;
-import static modinjector.mixin.MixinConfigs.mixinTargets;
+import static modinjector.bytecode.Methods.cloneMethod;
+import static modinjector.bytecode.Methods.declaration;
+import static modinjector.bytecode.Methods.delegate;
+import static modinjector.bytecode.Methods.toStatic;
 import static modinjector.redirect.CodeRedirector.redirect;
 import static modinjector.redirect.GameRewriter.guardWrappers;
 
 public final class MixinApplier {
 
-	/** targetClass -> static block after mixins were applied last time: its tail has already been executed. */
-	private static final Map<String, MethodNode> appliedInitializers = Rollback.map();
 	/** targetClass -> the generated class with moved methods. */
 	private static final Map<String, Class<?>> handlers = Rollback.map();
-
-	private static final String INITIALIZER = "initializer$tail";
-	private static final String FIELDS_INITIALIZER = "initializer$fields$";
 
 	/** The class with methods that mixins added to targetClass, null if there are none. */
 	public static Class<?> handlersOf(String target) {
@@ -117,7 +101,7 @@ public final class MixinApplier {
 			defineInnerClasses(external, target, types);
 			handlers.put(after.name, defineStatics(external, target, types));
 			redirect(after, target, Collections.emptySet(), types);
-			runInitializers(after.name);
+			Initializers.run(after.name, handlers.get(after.name));
 		}
 
 		if (ModClasses.contains(after.name)) redirect(after, null, Collections.emptySet(), Collections.emptyMap()); // a mixin into a mod
@@ -138,15 +122,15 @@ public final class MixinApplier {
 		Map<String, String> renamed = new HashMap<>();
 		for (MethodNode mn : new ArrayList<>(after.methods)) {
 			MethodNode old = original.get(mn.name + mn.desc);
-			MethodNode applied = mn.name.equals("<clinit>") ? appliedInitializers.put(after.name, cloneMethod(mn)) : null;
-			if (mn.name.equals("<init>")) extractInitializers(after.name, mn, external);
+			MethodNode applied = mn.name.equals("<clinit>") ? Initializers.remember(after.name, mn) : null;
+			if (mn.name.equals("<init>")) Initializers.extract(after.name, mn, external);
 
 			if (old == null && (old = findSame(mn, missing.values())) != null) {
 				missing.remove(old.name + old.desc);
 				renamed.put(mn.name, old.name);
 				mn.name = old.name;
 			} else if (mn.name.equals("<clinit>")) {
-				MethodNode tail = initializerTail(applied == null ? old : applied, mn);
+				MethodNode tail = Initializers.tail(applied == null ? old : applied, mn);
 				if (tail != null) external.methods.add(tail);
 				if (old == null) after.methods.remove(mn);
 				else if (tail != null || applied != null) after.methods.set(after.methods.indexOf(mn), old);
@@ -188,14 +172,6 @@ public final class MixinApplier {
 		after.permittedSubclasses = before.permittedSubclasses;
 		after.recordComponents = before.recordComponents;
 		after.access = before.access;
-	}
-
-	/** Runs the new part of the static block and remembers initializers of new fields for the objects that already exist. */
-	private static void runInitializers(String owner) throws ReflectiveOperationException {
-		for (Method m : handlers.get(owner).getMethods()) {
-			if (m.getName().equals(INITIALIZER)) m.invoke(null);
-			if (m.getName().startsWith(FIELDS_INITIALIZER)) AddedFields.addInitializer(owner, m);
-		}
 	}
 
 	/** Changes names of methods of owner in calls and method references. */
@@ -276,55 +252,6 @@ public final class MixinApplier {
 		return result;
 	}
 
-	/**
-	 * Mixin adds initializers of new fields to constructors. For the objects that already exist the same part
-	 * is moved to a separate method, see {@link AddedFields#initialize}.
-	 */
-	private static void extractInitializers(String owner, MethodNode constructor, ClassNode external) {
-		for (String mixinName : ModClasses.mixins()) {
-			ClassNode mixin = ModClasses.get(mixinName);
-			if ((mixin.access & Opcodes.ACC_INTERFACE) != 0 || !mixinTargets(mixin).contains(owner)) continue;
-
-			List<AbstractInsnNode> init = new ArrayList<>();
-			for (MethodNode m : mixin.methods) if (m.name.equals("<init>")) init = code(m);
-			int parentCall = 0;
-			while (!(init.get(parentCall) instanceof MethodInsnNode call && call.name.equals("<init>"))) parentCall++;
-			init = init.subList(parentCall + 1, init.size() - 1); // without super() and return
-			int from = init.isEmpty() ? -1 : indexOf(code(constructor), init);
-			if (from < 0) continue;
-
-			String name = FIELDS_INITIALIZER + mixinName.replace('/', '_');
-			if (external.methods.stream().noneMatch(m -> m.name.equals(name))) {
-				MethodNode copy = toStatic(owner, constructor);
-				List<AbstractInsnNode> code = code(copy);
-				LabelNode start = new LabelNode();
-				copy.instructions.insertBefore(code.get(from), start);
-				copy.instructions.insert(code.get(from + init.size() - 1), new InsnNode(Opcodes.RETURN));
-				copy.instructions.insert(new JumpInsnNode(Opcodes.GOTO, start));
-				copy.name = name;
-				copy.desc = "(L" + owner + ";)V";
-				copy.localVariables = null;
-				external.methods.add(copy);
-			}
-
-			InsnList mark = new InsnList();
-			mark.add(new VarInsnNode(Opcodes.ALOAD, 0));
-			mark.add(new LdcInsnNode(name));
-			mark.add(new MethodInsnNode(Opcodes.INVOKESTATIC, Type.getInternalName(AddedFields.class),
-					"constructed", "(Ljava/lang/Object;Ljava/lang/String;)V", false));
-			constructor.instructions.insertBefore(code(constructor).get(from), mark);
-		}
-	}
-
-	private static int indexOf(List<AbstractInsnNode> code, List<AbstractInsnNode> part) {
-		for (int i = 0; i + part.size() <= code.size(); i++) {
-			int n = 0;
-			while (n < part.size() && isSameKind(code.get(i + n), part.get(n))) n++;
-			if (n == part.size()) return i;
-		}
-		return -1;
-	}
-
 	/** default methods of added interfaces that targetClass itself does not implement. */
 	private static void copyDefaults(ClassNode target, ClassNode external, Set<String> existing) {
 		Set<String> present = new HashSet<>(existing);
@@ -354,98 +281,5 @@ public final class MixinApplier {
 	private static boolean isOurs(MethodNode method) {
 		String mixin = mixinOf(method);
 		return mixin != null && ModClasses.isMixin(mixin.replace('.', '/'));
-	}
-
-	/** A copy of the method as public static, where this is the first argument. */
-	public static MethodNode toStatic(String owner, MethodNode method) {
-		MethodNode copy = cloneMethod(method);
-		if ((method.access & Opcodes.ACC_STATIC) == 0) copy.desc = withSelf(owner, method.desc);
-		copy.access = Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC;
-		copy.signature = null;
-		copy.visibleAnnotations = copy.invisibleAnnotations = null;
-		copy.visibleParameterAnnotations = copy.invisibleParameterAnnotations = null;
-		return copy;
-	}
-
-	/** The same method without a body. */
-	private static MethodNode declaration(MethodNode method) {
-		MethodNode copy = cloneMethod(method);
-		copy.instructions.clear();
-		copy.tryCatchBlocks.clear();
-		copy.localVariables = null;
-		copy.visibleLocalVariableAnnotations = copy.invisibleLocalVariableAnnotations = null;
-		copy.instructions.add(new InsnNode(Opcodes.ACONST_NULL));
-		copy.instructions.add(new InsnNode(Opcodes.ATHROW));
-		return copy;
-	}
-
-	/** A method with the signature of original that only calls the static owner.name + desc. */
-	public static MethodNode delegate(MethodNode original, String owner, String desc) {
-		MethodNode stub = new MethodNode(original.access, original.name,
-				original.desc, original.signature, original.exceptions.toArray(new String[0]));
-		stub.visibleAnnotations = original.visibleAnnotations;
-		loadArguments(stub, desc);
-		stub.visitMethodInsn(Opcodes.INVOKESTATIC, owner, original.name, desc, false);
-		stub.visitInsn(Type.getReturnType(desc).getOpcode(Opcodes.IRETURN));
-		return stub;
-	}
-
-	public static void loadArguments(MethodNode method, String desc) {
-		loadArguments(method, desc, 0);
-	}
-
-	/** @param local - number of the first argument among local variables */
-	static void loadArguments(MethodNode method, String desc, int local) {
-		for (Type argument : Type.getArgumentTypes(desc)) {
-			method.visitVarInsn(argument.getOpcode(Opcodes.ILOAD), local);
-			local += argument.getSize();
-		}
-	}
-
-	/**
-	 * The static block of a loaded class will not run again, so the part added by mixins
-	 * becomes a separate method. null - nothing was added.
-	 */
-	private static MethodNode initializerTail(MethodNode before, MethodNode after) {
-		List<AbstractInsnNode> a = before == null ? Collections.emptyList() : code(before);
-		MethodNode copy = toStatic(null, after);
-		List<AbstractInsnNode> b = code(copy);
-
-		int from = 0;
-		while (from < a.size() && from < b.size() && isSameInitializer(a.get(from), b.get(from))) from++;
-		int to = 0;
-		while (to < a.size() - from && to < b.size() - from && isSameInitializer(a.get(a.size() - 1 - to), b.get(b.size() - 1 - to))) to++;
-		if (from == b.size() || before != null && a.size() == b.size()) return null;
-		// the boundary has to be between assignments
-		while (from > 0 && b.get(from - 1).getOpcode() != Opcodes.PUTSTATIC && isSameInitializer(b.get(from - 1), b.get(b.size() - 1 - to))) {
-			from--;
-			to++;
-		}
-
-		LabelNode start = new LabelNode();
-		copy.instructions.insertBefore(b.get(from), start);
-		if (to > 0) copy.instructions.insertBefore(b.get(b.size() - to), new InsnNode(Opcodes.RETURN));
-		copy.instructions.insert(new JumpInsnNode(Opcodes.GOTO, start));
-		copy.name = INITIALIZER;
-		try {
-			new Analyzer<>(new BasicInterpreter()).analyzeAndComputeMaxs("java/lang/Object", copy);
-			return copy;
-		} catch (AnalyzerException e) { // only a part of an expression has changed
-			System.out.println("[Injector] The mod changes a static value that already exists, this part of the mod will not work");
-			return null;
-		}
-	}
-
-	/** Names of methods that came from mixins are different each time they are applied. */
-	private static boolean isSameInitializer(AbstractInsnNode a, AbstractInsnNode b) {
-		if (compareInsn(a, b)) return true;
-		if (!isSameKind(a, b) || !(a instanceof MethodInsnNode first) || !(b instanceof MethodInsnNode second)) return false;
-		return first.name.contains("$") && second.name.contains("$") && first.desc.equals(second.desc);
-	}
-
-	private static List<AbstractInsnNode> code(MethodNode method) {
-		List<AbstractInsnNode> result = new ArrayList<>();
-		for (AbstractInsnNode insn : method.instructions) if (insn.getOpcode() >= 0) result.add(insn);
-		return result;
 	}
 }

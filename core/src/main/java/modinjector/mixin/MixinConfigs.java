@@ -44,7 +44,6 @@ import static modinjector.bytecode.Redefinitions.redefineClass;
 import static modinjector.bytecode.Reflection.get;
 import static modinjector.bytecode.Reflection.invoke;
 import static modinjector.mixin.MethodOverrides.overrideInherited;
-import static modinjector.mixin.MixinApplier.delegate;
 import static modinjector.mixin.MixinApplier.handlersOf;
 import static modinjector.mixin.MixinApplier.postApply;
 

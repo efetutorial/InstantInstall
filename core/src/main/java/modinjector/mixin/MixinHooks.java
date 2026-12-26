@@ -22,9 +22,9 @@ import org.spongepowered.asm.mixin.injection.struct.InjectionInfo;
 import static modinjector.bytecode.ClassTools.classBeforeMixins;
 import static modinjector.bytecode.ClassTools.declaredMethods;
 import static modinjector.bytecode.ClassTools.supertypes;
+import static modinjector.bytecode.Methods.loadArguments;
 import static modinjector.mixin.Injectors.annotations;
 import static modinjector.mixin.Injectors.changes;
-import static modinjector.mixin.MixinApplier.loadArguments;
 
 /**
  * Methods of mixins that the game calls. A mod is turned off by taking them out of its mixins. The mixins themselves

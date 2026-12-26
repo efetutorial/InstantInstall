@@ -26,12 +26,6 @@ public final class CodeComparison {
 		return !(a instanceof FieldInsnNode first && b instanceof FieldInsnNode second) || first.name.equals(second.name);
 	}
 
-	public static MethodNode cloneMethod(MethodNode node) {
-		MethodNode copy = new MethodNode(node.access, node.name, node.desc, node.signature, node.exceptions.toArray(new String[0]));
-		node.accept(copy);
-		return copy;
-	}
-
 	/** Removes everything that does not affect what the method does: debug information and frames. */
 	public static void normalize(MethodNode method) {
 		for (AbstractInsnNode insn : method.instructions.toArray()) {
