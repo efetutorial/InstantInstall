@@ -1,10 +1,12 @@
-package hotload;
+package hotload.screen;
 
 import java.text.NumberFormat;
 import java.util.List;
 import java.util.Locale;
 
-import hotload.Installer.State;
+import hotload.install.Installer;
+import hotload.install.Installer.State;
+import hotload.modrinth.Project;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;

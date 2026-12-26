@@ -1,4 +1,4 @@
-package hotload;
+package hotload.inspection;
 
 import java.util.ArrayList;
 import java.util.List;

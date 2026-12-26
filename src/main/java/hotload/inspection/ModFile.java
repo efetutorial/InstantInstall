@@ -1,4 +1,4 @@
-package hotload;
+package hotload.inspection;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -17,7 +17,7 @@ import com.google.gson.reflect.TypeToken;
 import net.fabricmc.loader.api.FabricLoader;
 
 /** A downloaded jar. */
-record ModFile(String name, byte[] content, String id, Support support) {
+public record ModFile(String name, byte[] content, String id, Support support) {
 
 	private static final Gson gson = new Gson();
 	private static final Map<String, Support> knownMods = readKnownMods();
@@ -27,7 +27,7 @@ record ModFile(String name, byte[] content, String id, Support support) {
 			"(assets/[^/]+/(blockstates|items)|data/[^/]+/(dimension|dimension_type|enchantment|loot_table|worldgen))/.+\\.json"
 	);
 
-	static ModFile read(String name, byte[] content) throws IOException {
+	public static ModFile read(String name, byte[] content) throws IOException {
 		Map<String, byte[]> files = unzip(content);
 		byte[] metadata = files.get("fabric.mod.json");
 		if (metadata == null) throw new IOException(name + " is not a Fabric mod");
@@ -37,7 +37,7 @@ record ModFile(String name, byte[] content, String id, Support support) {
 		return new ModFile(name, content, id, extendsEnums ? Support.RESTART : inspect(id, files));
 	}
 
-	boolean isLoaded() {
+	public boolean isLoaded() {
 		return FabricLoader.getInstance().isModLoaded(id);
 	}
 

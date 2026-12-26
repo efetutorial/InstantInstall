@@ -1,4 +1,4 @@
-package hotload;
+package hotload.modrinth;
 
 import java.net.HttpURLConnection;
 import java.net.URI;
@@ -12,36 +12,14 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import com.google.gson.Gson;
-import com.google.gson.annotations.SerializedName;
 import com.google.gson.reflect.TypeToken;
 import net.fabricmc.loader.api.FabricLoader;
 
 /** The API of Modrinth, see https://docs.modrinth.com/api. */
-final class Modrinth {
-
-	record Version(@SerializedName("version_type") String type, List<File> files, List<Dependency> dependencies) {
-
-		boolean isRelease() {
-			return type.equals("release");
-		}
-
-		File file() {
-			return files.stream().filter(File::primary).findFirst().orElse(files.getFirst());
-		}
-	}
-
-	record File(String url, String filename, boolean primary, Map<String, String> hashes) {}
-
-	record Dependency(@SerializedName("project_id") String projectId, @SerializedName("dependency_type") String type) {
-
-		boolean isRequired() {
-			return projectId != null && type.equals("required");
-		}
-	}
+public final class Modrinth {
 
 	private record SearchResult(List<Project> hits) {}
 
@@ -57,7 +35,7 @@ final class Modrinth {
 	private Modrinth() {}
 
 	/** Mods for this version of the game. */
-	static CompletableFuture<List<Project>> search(String query, Sorting sorting) {
+	public static CompletableFuture<List<Project>> search(String query, Sorting sorting) {
 		String facets = gson.toJson(List.of(
 				List.of("project_type:mod"),
 				List.of("categories:fabric"),
@@ -68,18 +46,18 @@ final class Modrinth {
 		return get(path, new TypeToken<SearchResult>() {}).thenApply(SearchResult::hits);
 	}
 
-	static CompletableFuture<List<Project>> projects(Collection<String> ids) {
+	public static CompletableFuture<List<Project>> projects(Collection<String> ids) {
 		if (ids.isEmpty()) return CompletableFuture.completedFuture(List.of());
 		return get("projects?ids=" + encode(gson.toJson(ids)), new TypeToken<>() {});
 	}
 
 	/** Versions for this version of the game, the newest one is first. */
-	static CompletableFuture<List<Version>> versions(Project project) {
+	public static CompletableFuture<List<Version>> versions(Project project) {
 		String filter = "?loaders=" + encode("[\"fabric\"]") + "&game_versions=" + encode(gson.toJson(List.of(GAME_VERSION)));
 		return get("project/" + project.id() + "/version" + filter, new TypeToken<>() {});
 	}
 
-	static CompletableFuture<byte[]> download(String url) {
+	public static CompletableFuture<byte[]> download(String url) {
 		return send(url, BodyHandlers.ofByteArray());
 	}
 

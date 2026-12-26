@@ -1,11 +1,11 @@
-package hotload;
+package hotload.modrinth;
 
 import java.util.Locale;
 
 import net.minecraft.network.chat.Component;
 
 /** Orders of search results that Modrinth knows, with its names for them. */
-enum Sorting {
+public enum Sorting {
 
 	RELEVANCE, DOWNLOADS, FOLLOWS, NEWEST, UPDATED;
 
@@ -13,7 +13,7 @@ enum Sorting {
 		return name().toLowerCase(Locale.ROOT);
 	}
 
-	Component label() {
+	public Component label() {
 		return Component.translatable("hotload.sorting." + id());
 	}
 }

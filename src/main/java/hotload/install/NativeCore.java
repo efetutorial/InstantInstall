@@ -1,4 +1,4 @@
-package hotload;
+package hotload.install;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -9,6 +9,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Locale;
 
+import hotload.inspection.ModFile;
 import modinjector.Injector;
 
 /** The injector with its native library, which is loaded for the first mod. Used only by the thread of {@link Installer}. */

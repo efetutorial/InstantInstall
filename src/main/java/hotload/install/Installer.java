@@ -1,4 +1,4 @@
-package hotload;
+package hotload.install;
 
 import java.util.Comparator;
 import java.util.HashMap;
@@ -11,6 +11,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
+import hotload.inspection.ModFile;
+import hotload.inspection.Support;
+import hotload.modrinth.Project;
+import hotload.screen.InstallerScreen;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -24,9 +28,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /** Installs mods one by one. Everything except the work in the background is called by the render thread. */
-final class Installer {
+public final class Installer {
 
-	enum State { AVAILABLE, WORKING, READY, AFTER_RESTART, FAILED }
+	public enum State { AVAILABLE, WORKING, READY, AFTER_RESTART, FAILED }
 
 	private static final Logger logger = LoggerFactory.getLogger("Hotload");
 	private static final long STACK_SIZE = 8 * 1024 * 1024; // Mixin needs a deep stack, some systems give threads only 512 KB
@@ -41,7 +45,7 @@ final class Installer {
 
 	private Installer() {}
 
-	static State state(Project project) {
+	public static State state(Project project) {
 		State state = states.get(project.id());
 		if (state != null) return state;
 		return isLoaded(project) ? State.READY : State.AVAILABLE;
@@ -57,7 +61,7 @@ final class Installer {
 		return id.replaceAll("[-_]", "");
 	}
 
-	static void install(Project project) {
+	public static void install(Project project) {
 		run(project, () -> Downloader.download(project), files -> {
 			switch (files.stream().map(ModFile::support).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME)) {
 				case ANY_TIME -> load(project, files, () -> {});

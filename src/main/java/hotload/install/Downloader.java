@@ -1,4 +1,4 @@
-package hotload;
+package hotload.install;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -13,9 +13,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-import hotload.Modrinth.Dependency;
-import hotload.Modrinth.File;
-import hotload.Modrinth.Version;
+import hotload.inspection.ModFile;
+import hotload.modrinth.Modrinth;
+import hotload.modrinth.Project;
+import hotload.modrinth.Version;
+import hotload.modrinth.Version.Dependency;
+import hotload.modrinth.Version.File;
 import net.fabricmc.loader.api.FabricLoader;
 
 /** Works in a background thread. */

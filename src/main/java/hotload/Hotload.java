@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.terraformersmc.modmenu.gui.ModsScreen;
+import hotload.screen.InstallerScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;

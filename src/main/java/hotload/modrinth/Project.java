@@ -1,9 +1,9 @@
-package hotload;
+package hotload.modrinth;
 
 import com.google.gson.annotations.SerializedName;
 
 /** A mod on Modrinth. */
-record Project(
+public record Project(
 		@SerializedName(value = "project_id", alternate = "id") String id,
 		String slug,
 		String title,

@@ -1,4 +1,4 @@
-package hotload;
+package hotload.screen;
 
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -14,6 +14,8 @@ import javax.imageio.stream.ImageInputStream;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.twelvemonkeys.imageio.plugins.webp.WebPImageReaderSpi;
+import hotload.modrinth.Modrinth;
+import hotload.modrinth.Project;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.FaviconTexture;
 

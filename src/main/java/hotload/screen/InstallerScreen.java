@@ -1,7 +1,10 @@
-package hotload;
+package hotload.screen;
 
 import java.util.List;
 
+import hotload.modrinth.Modrinth;
+import hotload.modrinth.Project;
+import hotload.modrinth.Sorting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
@@ -15,7 +18,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.CommonColors;
 
 /** Search on Modrinth with a list of the found mods. */
-final class InstallerScreen extends Screen {
+public final class InstallerScreen extends Screen {
 
 	private static final int HEADER_HEIGHT = 48;
 	private static final int HEADER_SPACING = 4;
@@ -32,7 +35,7 @@ final class InstallerScreen extends Screen {
 	private int searches;
 	private ProjectList list;
 
-	InstallerScreen(Screen parent) {
+	public InstallerScreen(Screen parent) {
 		super(Component.translatable("hotload.title"));
 		this.parent = parent;
 	}
