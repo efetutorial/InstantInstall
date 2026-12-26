@@ -1,6 +1,6 @@
 # unit: parsers of HotSpot and class file data, without a JVM
-add_executable(unit_tests unit.cc "${PROJECT_SOURCE_DIR}/src/field_stream.cc")
-target_sources(unit_tests PRIVATE FILE_SET CXX_MODULES BASE_DIRS "${PROJECT_SOURCE_DIR}/src" FILES "${PROJECT_SOURCE_DIR}/src/field_stream.ixx")
+add_executable(unit_tests unit.cc "${PROJECT_SOURCE_DIR}/src/hotspot/field_stream.cc")
+target_sources(unit_tests PRIVATE FILE_SET CXX_MODULES BASE_DIRS "${PROJECT_SOURCE_DIR}/src" FILES "${PROJECT_SOURCE_DIR}/src/hotspot/field_stream.ixx")
 target_include_directories(unit_tests PRIVATE "${JAVA_HOME}/include" "${JAVA_HOME}/include/${JNI_PLATFORM}")
 add_test(NAME unit COMMAND unit_tests)
 
@@ -11,7 +11,7 @@ set(CORE_CLASSES "${CMAKE_CURRENT_BINARY_DIR}/core")
 set(STAMP "${CMAKE_CURRENT_BINARY_DIR}/classes.stamp")
 set(NATIVES_JAVA "${PROJECT_SOURCE_DIR}/../core/src/main/java/modinjector/Natives.java")
 file(GLOB GAME_JAVA CONFIGURE_DEPENDS java/game/game/*.java java/game/game/knot/*.java)
-file(GLOB CORE_JAVA CONFIGURE_DEPENDS java/core/modinjector/*.java)
+file(GLOB CORE_JAVA CONFIGURE_DEPENDS java/core/modinjector/*.java java/core/modinjector/redirect/*.java)
 add_custom_command(
         OUTPUT "${STAMP}"
         COMMAND "${CMAKE_COMMAND}" -E rm -rf "${GAME_CLASSES}" "${CORE_CLASSES}"

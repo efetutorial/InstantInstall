@@ -13,24 +13,24 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * Remembers what the injector knows about mods, so that a mod that failed to load leaves nothing behind.
  * Collections created here take part in it on their own.
  */
-final class Rollback {
+public final class Rollback {
 
 	private static final List<Map<?, ?>> maps = new CopyOnWriteArrayList<>();
 	private static final List<Collection<?>> collections = new CopyOnWriteArrayList<>();
 
-	static <K, V> Map<K, V> map() {
+	public static <K, V> Map<K, V> map() {
 		Map<K, V> map = new ConcurrentHashMap<>();
 		maps.add(map);
 		return map;
 	}
 
-	static <T> Set<T> set() {
+	public static <T> Set<T> set() {
 		Set<T> set = ConcurrentHashMap.newKeySet();
 		collections.add(set);
 		return set;
 	}
 
-	static <T> List<T> list() {
+	public static <T> List<T> list() {
 		List<T> list = new CopyOnWriteArrayList<>();
 		collections.add(list);
 		return list;

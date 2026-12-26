@@ -12,7 +12,7 @@ You are in your world and want a zoom mod. Normally you would save, quit, open a
 2. Search [Modrinth](https://modrinth.com), or just look through the most popular mods.
 3. Press **Install**.
 
-That's all. Other mods it needs are installed with it, and everything is saved to your `mods` folder, so it is still there tomorrow.
+That's all. Other mods it needs are installed with it, and everything is saved to your `mods` folder, so it is still there the next time you start the game. So are its settings and keys.
 
 ## Will every mod work?
 
@@ -30,11 +30,12 @@ It can't recognize every problematic mod in advance, though, and a mod may still
 
 ## What you need
 
+- Minecraft 1.21.1 – 26.4.1
 - Fabric Loader 0.20.1 or newer
 - [Fabric API](https://modrinth.com/mod/fabric-api)
 - [Mod Menu](https://modrinth.com/mod/modmenu)
 
-Each Minecraft version has its own branch in this repository.
+Each Minecraft version has its own file and its own branch in this repository.
 
 ## Questions
 
@@ -52,7 +53,7 @@ Please [open an issue](https://github.com/efetutorial/Hotload/issues) with the n
 You need JDK 25, CMake 3.28, Ninja and GCC 16 (or another C++23 compiler that supports modules).
 
 ```bash
-git clone https://github.com/efetutorial/Hotload.git
+git clone -b 26.4.1 https://github.com/efetutorial/Hotload.git # the branch is the version of Minecraft
 cd Hotload
 ./gradlew build
 ```

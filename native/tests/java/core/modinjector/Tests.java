@@ -2,6 +2,8 @@ package modinjector;
 
 import game.Main;
 import game.Subjects;
+import modinjector.redirect.GameRewriter;
+
 import java.io.InputStream;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;

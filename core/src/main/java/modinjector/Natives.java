@@ -5,6 +5,8 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
+import modinjector.redirect.GameRewriter;
+
 public final class Natives {
 
 	/** Bytecode of a class as it is loaded in the JVM now. Does not stop the game. */
