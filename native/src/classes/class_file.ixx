@@ -31,6 +31,7 @@ export {
     std::optional<ConstantPool> ReadConstantPool(jclass clazz); // nothing for arrays, primitives and classes that are not linked
     std::string ClassName(jclass clazz); // package/Name, not for arrays and primitives
     std::vector<LocalRef<jclass>> LoadedClasses(JNIEnv *env);
+    bool Contains(JNIEnv *env, const std::vector<jclass> &classes, jclass clazz); // the references may be different
     bool ChecksType(jclass clazz, jint constants, std::string_view pool, const std::vector<std::string> &names);
     bool AnyMethod(jclass clazz, bool ifNotLinked, const std::function<bool(jmethodID)> &test);
 }

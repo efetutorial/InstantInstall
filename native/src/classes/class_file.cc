@@ -20,7 +20,7 @@ import modinjector.errors;
 import modinjector.handles;
 
 bool IsJvmInternal(std::string_view name) {
-    return name.rfind("java/lang/", 0) == 0 || name.rfind("jdk/", 0) == 0 || name.rfind("sun/", 0) == 0;
+    return name.starts_with("java/lang/") || name.starts_with("jdk/") || name.starts_with("sun/");
 }
 
 uint16_t U2(const char *data) {
@@ -78,6 +78,10 @@ std::vector<LocalRef<jclass>> LoadedClasses(JNIEnv *env) {
     result.reserve(count);
     for (jint i = 0; i < count; i++) result.emplace_back(env, classes[i]);
     return result;
+}
+
+bool Contains(JNIEnv *env, const std::vector<jclass> &classes, jclass clazz) {
+    return std::ranges::any_of(classes, [&](jclass other) { return env->IsSameObject(other, clazz); });
 }
 
 bool AnyMethod(jclass clazz, bool ifNotLinked, const std::function<bool(jmethodID)> &test) {
