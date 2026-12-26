@@ -6,7 +6,13 @@ import java.util.Map;
 import com.google.gson.annotations.SerializedName;
 
 /** A version of a mod on Modrinth. */
-public record Version(@SerializedName("version_type") String type, List<File> files, List<Dependency> dependencies) {
+public record Version(
+		String id,
+		@SerializedName("project_id") String projectId,
+		@SerializedName("version_type") String type,
+		List<File> files,
+		List<Dependency> dependencies
+) {
 
 	public record File(String url, String filename, boolean primary, Map<String, String> hashes) {}
 

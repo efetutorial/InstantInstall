@@ -113,6 +113,18 @@ public final class ClassTools {
 		return Class.forName(Names.toIntermediaryClass(internalName).replace('/', '.'), false, classLoader);
 	}
 
+	/** Whether the static initializer has run already. */
+	public static boolean isInitialized(Class<?> clazz) {
+		try {
+			Class<?> unsafeClass = Class.forName("jdk.internal.misc.Unsafe");
+			Object unsafe = trusted.findStatic(unsafeClass, "getUnsafe", MethodType.methodType(unsafeClass)).invoke();
+			MethodType type = MethodType.methodType(boolean.class, Class.class);
+			return !(boolean) trusted.findVirtual(unsafeClass, "shouldBeInitialized", type).invoke(unsafe, clazz);
+		} catch (Throwable e) {
+			throw ClassTools.<RuntimeException>sneaky(e);
+		}
+	}
+
 	public static boolean isAccessible(Class<?> clazz) {
 		return (clazz.getModifiers() & (Modifier.PUBLIC | Modifier.PROTECTED)) != 0; // a protected inner class is public for the JVM
 	}
