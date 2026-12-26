@@ -49,6 +49,7 @@ final class Downloader {
 	 */
 	static List<ModFile> download(Project project, boolean isUpdate) throws IOException {
 		NativeCore.prepare(); // for the inspection of mods
+		found.computeIfPresent(project.id(), (id, search) -> search.isCompletedExceptionally() ? null : search); // ask again
 		List<Version> versions;
 		try {
 			versions = find(project).join();
