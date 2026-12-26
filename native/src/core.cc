@@ -52,5 +52,5 @@ static void RegisterNatives() {
 
 void ConnectCore() {
     RegisterNatives();
-    EnableHooks(LoadOwnClass("modinjector.GameRewriter"));
+    EnableHooks(LoadOwnClass("modinjector.redirect.GameRewriter"));
 }

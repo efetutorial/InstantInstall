@@ -11,7 +11,7 @@ set(CORE_CLASSES "${CMAKE_CURRENT_BINARY_DIR}/core")
 set(STAMP "${CMAKE_CURRENT_BINARY_DIR}/classes.stamp")
 set(NATIVES_JAVA "${PROJECT_SOURCE_DIR}/../core/src/main/java/modinjector/Natives.java")
 file(GLOB GAME_JAVA CONFIGURE_DEPENDS java/game/game/*.java java/game/game/knot/*.java)
-file(GLOB CORE_JAVA CONFIGURE_DEPENDS java/core/modinjector/*.java)
+file(GLOB CORE_JAVA CONFIGURE_DEPENDS java/core/modinjector/*.java java/core/modinjector/redirect/*.java)
 add_custom_command(
         OUTPUT "${STAMP}"
         COMMAND "${CMAKE_COMMAND}" -E rm -rf "${GAME_CLASSES}" "${CORE_CLASSES}"
