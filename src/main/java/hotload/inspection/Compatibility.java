@@ -37,13 +37,18 @@ public final class Compatibility {
 		return conflicts(added, Stream.concat(kept, added.stream()).toList());
 	}
 
-	/** Loaded mods that need this one. */
+	/** Loaded mods outside of its jar that need this one. */
 	public static List<Conflict> without(String id, Set<String> alreadyRemoved) {
-		ModMetadata removed = FabricLoader.getInstance().getModContainer(id).orElseThrow().getMetadata();
-		return loaded().filter(mod -> !alreadyRemoved.contains(mod.getId())).flatMap(mod -> mod.getDependencies().stream()
-				.filter(dependency -> dependency.getKind() == Kind.DEPENDS && hasId(removed, dependency.getModId()))
+		ModContainer removed = FabricLoader.getInstance().getModContainer(id).orElseThrow();
+		return FabricLoader.getInstance().getAllMods().stream().filter(mod -> !isInside(mod, removed)).map(ModContainer::getMetadata)
+				.filter(mod -> !alreadyRemoved.contains(mod.getId())).flatMap(mod -> mod.getDependencies().stream()
+				.filter(dependency -> dependency.getKind() == Kind.DEPENDS && hasId(removed.getMetadata(), dependency.getModId()))
 				.map(dependency -> new Conflict(mod, dependency))
 		).toList();
+	}
+
+	private static boolean isInside(ModContainer mod, ModContainer jar) {
+		return mod.getContainingMod().filter(parent -> parent == jar || isInside(parent, jar)).isPresent();
 	}
 
 	private static Stream<ModMetadata> loaded() {
