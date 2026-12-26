@@ -34,6 +34,7 @@ import org.objectweb.asm.tree.TypeInsnNode;
 import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.supportsDynamicCalls;
 import static modinjector.bytecode.ClassTools.toByteArray;
+import static modinjector.bytecode.ClassTools.withSelf;
 import static modinjector.mixin.AddedInterfaces.isConvertible;
 import static modinjector.mixin.MixinApplier.loadArguments;
 import static modinjector.mods.AccessWideners.inheritsHidden;
@@ -286,7 +287,7 @@ public final class CodeRedirector {
 	}
 
 	private static String staticDesc(int opcode, MethodInsnNode call) {
-		return opcode == Opcodes.INVOKESTATIC ? call.desc : "(L" + call.owner + ";" + call.desc.substring(1);
+		return opcode == Opcodes.INVOKESTATIC ? call.desc : withSelf(call.owner, call.desc);
 	}
 
 	/** Descriptor of a constructor as of a method that returns the object. */

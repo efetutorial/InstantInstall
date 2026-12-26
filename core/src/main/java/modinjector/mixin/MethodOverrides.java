@@ -36,6 +36,7 @@ import static modinjector.bytecode.ClassTools.loadClass;
 import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.supertypes;
 import static modinjector.bytecode.ClassTools.toByteArray;
+import static modinjector.bytecode.ClassTools.withSelf;
 import static modinjector.bytecode.Redefinitions.classBytes;
 import static modinjector.bytecode.Redefinitions.redefineClass;
 import static modinjector.mixin.MixinApplier.defineStatics;
@@ -112,7 +113,7 @@ public final class MethodOverrides {
 
 				String original = Type.getMethodDescriptor(inherited);
 				overrides.add(owner + "." + m.getName() + original);
-				String type = "(L" + Type.getInternalName(parent) + ";" + original.substring(1);
+				String type = withSelf(Type.getInternalName(parent), original);
 				override(parent, m.getName(), original, owner,
 						dynamicCall(type, Opcodes.INVOKESTATIC, Type.getInternalName(handler), m.getName(), desc, owner));
 				break;
@@ -179,7 +180,7 @@ public final class MethodOverrides {
 		String holderName = "modinjector/generated/Virtual_" + System.currentTimeMillis() + "_" + overrides.size();
 		node.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT, holderName, null, "java/lang/Object", null);
 		MethodNode body = new MethodNode(Opcodes.ACC_PUBLIC, name, desc, null, null);
-		call.desc = "(Ljava/lang/Object;" + desc.substring(1);
+		call.desc = withSelf("java/lang/Object", desc);
 		loadArguments(body, call.desc);
 		body.instructions.add(call);
 		body.visitInsn(Type.getReturnType(desc).getOpcode(Opcodes.IRETURN));
@@ -241,7 +242,7 @@ public final class MethodOverrides {
 			Class<?> owner = findClass(forced.owner);
 			if (forced.isApplied && !changed.contains(owner)) continue;
 			forced.isApplied = true;
-			String child = TypeNames.current(forced.child), type = "(L" + forced.owner + ";" + forced.desc.substring(1);
+			String child = TypeNames.current(forced.child), type = withSelf(forced.owner, forced.desc);
 			override(owner, forced.name, forced.desc, child,
 					dynamicCall(type, Opcodes.INVOKEVIRTUAL, child, forced.name + OVERRIDE, forced.desc, child));
 		}

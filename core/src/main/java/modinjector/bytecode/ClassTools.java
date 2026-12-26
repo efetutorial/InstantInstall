@@ -99,6 +99,11 @@ public final class ClassTools {
 		return writer.toByteArray();
 	}
 
+	/** Descriptor of a static method that gets the object as its first argument. */
+	public static String withSelf(String owner, String desc) {
+		return "(L" + owner + ";" + desc.substring(1);
+	}
+
 	public static int depth(String name) {
 		ClassNode node = ModClasses.get(name);
 		if (node == null) return 0;

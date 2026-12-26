@@ -33,6 +33,7 @@ import org.objectweb.asm.tree.VarInsnNode;
 
 import static modinjector.Natives.watchClasses;
 import static modinjector.bytecode.ClassTools.supportsDynamicCalls;
+import static modinjector.bytecode.ClassTools.withSelf;
 import static modinjector.mixin.AddedInterfaces.isConvertible;
 import static modinjector.mixin.MethodOverrides.overriddenJdkNames;
 import static modinjector.mixin.MethodOverrides.overridesJdk;
@@ -123,7 +124,7 @@ public final class GameRewriter {
 			if (insn.getOpcode() == Opcodes.INVOKESPECIAL) {
 				MethodInsnNode call = (MethodInsnNode) insn;
 				if (!call.owner.equals(node.superName) || !overridesJdk(call.name, call.desc)) continue;
-				String type = "(L" + node.name + ";" + call.desc.substring(1);
+				String type = withSelf(node.name, call.desc);
 				replacement = dynamicCall(type, Opcodes.INVOKESPECIAL, call.owner, call.name, call.desc, node.name);
 			} else if (value != null && inlined.containsKey(value)) {
 				Constant field = inlined.get(value);
@@ -218,7 +219,7 @@ public final class GameRewriter {
 		}
 		String check = classCheck(call.owner, call.name, call.desc);
 		if (check == null) return false;
-		method.instructions.set(call, bridgeCall(owner, check, "(Ljava/lang/Class;" + call.desc.substring(1)));
+		method.instructions.set(call, bridgeCall(owner, check, withSelf("java/lang/Class", call.desc)));
 		return true;
 	}
 
@@ -231,7 +232,7 @@ public final class GameRewriter {
 			if (!(args[i] instanceof Handle handle)) continue;
 			String check = classCheck(handle.getOwner(), handle.getName(), handle.getDesc());
 			if (check == null) continue;
-			args[i] = new Handle(Opcodes.H_INVOKESTATIC, owner, check, "(Ljava/lang/Class;" + handle.getDesc().substring(1), false);
+			args[i] = new Handle(Opcodes.H_INVOKESTATIC, owner, check, withSelf("java/lang/Class", handle.getDesc()), false);
 			isChanged = true;
 		}
 		boolean isSwitch = indy.bsm.getOwner().equals("java/lang/runtime/SwitchBootstraps") && indy.bsm.getName().equals("typeSwitch");

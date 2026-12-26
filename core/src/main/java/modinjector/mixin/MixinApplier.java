@@ -57,6 +57,7 @@ import static modinjector.bytecode.ClassTools.loadClass;
 import static modinjector.bytecode.ClassTools.printDebugClasses;
 import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.toByteArray;
+import static modinjector.bytecode.ClassTools.withSelf;
 import static modinjector.bytecode.CodeComparison.cloneMethod;
 import static modinjector.bytecode.CodeComparison.compareInsn;
 import static modinjector.bytecode.CodeComparison.compareMethods;
@@ -361,7 +362,7 @@ public final class MixinApplier {
 	/** A copy of the method as public static, where this is the first argument. */
 	public static MethodNode toStatic(String owner, MethodNode method) {
 		MethodNode copy = cloneMethod(method);
-		if ((method.access & Opcodes.ACC_STATIC) == 0) copy.desc = "(L" + owner + ";" + method.desc.substring(1);
+		if ((method.access & Opcodes.ACC_STATIC) == 0) copy.desc = withSelf(owner, method.desc);
 		copy.access = Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC;
 		copy.signature = null;
 		copy.visibleAnnotations = copy.invisibleAnnotations = null;
