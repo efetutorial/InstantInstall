@@ -19,28 +19,33 @@ if (NOT JAVA_COMMAND OR NOT EXISTS "${JAVA_HOME}/include/jvmti.h")
 endif ()
 
 if (WIN32)
-    set(PLATFORM_SOURCE platform_windows.cc)
+    set(PLATFORM_SOURCE platform/windows.cc)
     set(JNI_PLATFORM win32)
 elseif (APPLE)
-    set(PLATFORM_SOURCE platform_macos.cc)
+    set(PLATFORM_SOURCE platform/macos.cc)
     set(JNI_PLATFORM darwin)
 elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(PLATFORM_SOURCE platform_linux.cc)
+    set(PLATFORM_SOURCE platform/linux.cc)
     set(JNI_PLATFORM linux)
 else ()
     message(FATAL_ERROR "Only Windows, Linux and macOS are supported")
 endif ()
 
 # Access to JVMTI and HotSpot for the Java part
-set(MODULES class_file class_hooks core environment errors field_stream fields hotspot opened_classes redefinition virtual_methods)
+set(MODULES
+        core
+        classes/class_file classes/class_hooks classes/fields classes/redefinition
+        hotspot/field_stream hotspot/hotspot hotspot/opened_classes hotspot/virtual_methods
+        jvm/environment jvm/errors
+)
 list(TRANSFORM MODULES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/src/")
 list(TRANSFORM MODULES APPEND .cc OUTPUT_VARIABLE SOURCES)
 list(TRANSFORM MODULES APPEND .ixx OUTPUT_VARIABLE INTERFACES)
 add_library(modinjector_core SHARED ${SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/src/library.cc" "${CMAKE_CURRENT_SOURCE_DIR}/src/${PLATFORM_SOURCE}")
 target_sources(modinjector_core PRIVATE FILE_SET CXX_MODULES BASE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/src" FILES
         ${INTERFACES}
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/handles.ixx"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/platform.ixx"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/jvm/handles.ixx"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/platform.ixx"
 )
 target_include_directories(modinjector_core PRIVATE "${JAVA_HOME}/include" "${JAVA_HOME}/include/${JNI_PLATFORM}")
 

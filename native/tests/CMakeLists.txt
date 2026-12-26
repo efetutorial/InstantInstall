@@ -1,6 +1,6 @@
 # unit: parsers of HotSpot and class file data, without a JVM
-add_executable(unit_tests unit.cc "${PROJECT_SOURCE_DIR}/src/field_stream.cc")
-target_sources(unit_tests PRIVATE FILE_SET CXX_MODULES BASE_DIRS "${PROJECT_SOURCE_DIR}/src" FILES "${PROJECT_SOURCE_DIR}/src/field_stream.ixx")
+add_executable(unit_tests unit.cc "${PROJECT_SOURCE_DIR}/src/hotspot/field_stream.cc")
+target_sources(unit_tests PRIVATE FILE_SET CXX_MODULES BASE_DIRS "${PROJECT_SOURCE_DIR}/src" FILES "${PROJECT_SOURCE_DIR}/src/hotspot/field_stream.ixx")
 target_include_directories(unit_tests PRIVATE "${JAVA_HOME}/include" "${JAVA_HOME}/include/${JNI_PLATFORM}")
 add_test(NAME unit COMMAND unit_tests)
 
