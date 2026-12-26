@@ -16,6 +16,8 @@ import java.util.function.Supplier;
 import modinjector.bytecode.ClassTools;
 import modinjector.bytecode.Redefinitions;
 import modinjector.game.EventReplay;
+import modinjector.game.Game;
+import modinjector.game.LateRegistration;
 import modinjector.game.ResourceReload;
 import modinjector.mixin.AddedInterfaces;
 import modinjector.mixin.FieldStorage;
@@ -37,7 +39,6 @@ import static modinjector.bytecode.ClassTools.supertypes;
 import static modinjector.bytecode.Redefinitions.applyRedefinitions;
 import static modinjector.bytecode.Redefinitions.collect;
 import static modinjector.bytecode.Redefinitions.discard;
-import static modinjector.game.KeyMappings.redirectKeys;
 import static modinjector.mixin.MethodOverrides.applyForcedOverrides;
 import static modinjector.mixin.MethodOverrides.overriddenJdkNames;
 import static modinjector.mixin.MixinApplier.delegate;
@@ -121,6 +122,7 @@ public final class Injector {
 		cleaner.setDaemon(true);
 		cleaner.setPriority(Thread.MIN_PRIORITY);
 		cleaner.start();
+		if (Game.client() != null) LateRegistration.allow();
 		isStarted = true;
 	}
 
@@ -147,10 +149,7 @@ public final class Injector {
 		mods.forEach((mod, files) -> sortClasses(mod, files, code));
 
 		List<ClassNode> classes = code.classes().parallelStream().map(ClassTools::readClass).toList();
-		for (ClassNode node : classes) {
-			redirectKeys(node);
-			ModClasses.add(node);
-		}
+		classes.forEach(ModClasses::add);
 		Set<Class<?>> changed = collectMixins(code.mixins());
 		addDependentTargets(changed);
 		for (Map.Entry<ModCandidateImpl, Map<String, byte[]>> mod : mods.entrySet()) {
