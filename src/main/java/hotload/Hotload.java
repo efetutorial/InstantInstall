@@ -29,12 +29,12 @@ public final class Hotload implements ClientModInitializer {
 	}
 
 	private static void addButton(Screen screen) {
-		List<AbstractWidget> widgets = Screens.getWidgets(screen);
+		List<AbstractWidget> widgets = Screens.getButtons(screen);
 		List<AbstractWidget> footer = new ArrayList<>(widgets.stream().filter(widget -> widget.getY() > screen.height - FOOTER_HEIGHT).toList());
 		if (footer.isEmpty()) return;
 		int y = footer.getFirst().getY();
 		Button button = Button.builder(
-				Component.translatable("hotload.title"), pressed -> Screens.getMinecraft(screen).gui.setScreen(new InstallerScreen(screen))
+				Component.translatable("hotload.title"), pressed -> Screens.getClient(screen).setScreen(new InstallerScreen(screen))
 		).build();
 		widgets.add(button);
 		footer.add(1, button);
