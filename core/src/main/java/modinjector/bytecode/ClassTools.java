@@ -8,7 +8,6 @@ import java.security.CodeSource;
 import java.util.Set;
 
 import modinjector.mods.ModClasses;
-import modinjector.redirect.ReflectionPatcher;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
@@ -80,7 +79,7 @@ public final class ClassTools {
 		}
 	}
 
-	/** Unlike getDeclaredMethods, does not show the methods added by mods, see ReflectionPatcher.expose. */
+	/** Unlike getDeclaredMethods, does not show the methods added by mods, the redirecting code hides them. */
 	public static Method[] declaredMethods(Class<?> clazz) {
 		try {
 			MethodType type = MethodType.methodType(Method[].class, boolean.class);
