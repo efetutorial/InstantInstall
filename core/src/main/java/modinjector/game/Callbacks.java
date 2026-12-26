@@ -25,8 +25,8 @@ import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.toByteArray;
 import static modinjector.bytecode.Redefinitions.classBytes;
 import static modinjector.bytecode.Redefinitions.redefineClass;
-import static modinjector.game.Game.get;
-import static modinjector.game.Game.invoke;
+import static modinjector.bytecode.Reflection.get;
+import static modinjector.bytecode.Reflection.invoke;
 
 /** Fabric API calls listeners and draws parts of the HUD for all mods. Here its code learns to skip the mods that are off. */
 public final class Callbacks {

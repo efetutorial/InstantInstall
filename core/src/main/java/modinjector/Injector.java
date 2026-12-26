@@ -47,7 +47,7 @@ import static modinjector.bytecode.Redefinitions.applyRedefinitions;
 import static modinjector.bytecode.Redefinitions.applyToMods;
 import static modinjector.bytecode.Redefinitions.collect;
 import static modinjector.bytecode.Redefinitions.discard;
-import static modinjector.game.EventReplay.attempt;
+import static modinjector.game.Game.attempt;
 import static modinjector.mixin.MethodOverrides.applyForcedOverrides;
 import static modinjector.mixin.MethodOverrides.hasJumps;
 import static modinjector.mixin.MethodOverrides.overriddenJdkNames;

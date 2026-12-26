@@ -11,10 +11,10 @@ import net.fabricmc.loader.impl.FabricLoaderImpl;
 import net.fabricmc.loader.impl.discovery.ModCandidateImpl;
 
 import static modinjector.bytecode.ClassTools.findClass;
-import static modinjector.game.Game.create;
-import static modinjector.game.Game.field;
-import static modinjector.game.Game.get;
-import static modinjector.game.Game.invoke;
+import static modinjector.bytecode.Reflection.create;
+import static modinjector.bytecode.Reflection.field;
+import static modinjector.bytecode.Reflection.get;
+import static modinjector.bytecode.Reflection.invoke;
 
 public final class Assets {
 

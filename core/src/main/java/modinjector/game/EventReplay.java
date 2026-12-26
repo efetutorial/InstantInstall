@@ -14,8 +14,9 @@ import java.util.stream.Stream;
 import org.objectweb.asm.Type;
 
 import static modinjector.bytecode.ClassTools.findClass;
-import static modinjector.game.Game.get;
-import static modinjector.game.Game.invoke;
+import static modinjector.bytecode.Reflection.get;
+import static modinjector.bytecode.Reflection.invoke;
+import static modinjector.game.Game.attempt;
 
 /** A mod loaded in the middle of the game has missed "game started" and "world joined", so its listeners get them after loading. */
 public final class EventReplay {
@@ -161,23 +162,10 @@ public final class EventReplay {
 		}
 	}
 
-	public interface Action {
-		void run() throws ReflectiveOperationException;
-	}
-
 	/** Whether it listens to events that tell about the world. */
 	static boolean isReplayed(Object listener) {
 		List<String> types = Arrays.stream(listener.getClass().getInterfaces()).map(Type::getInternalName).toList();
 		return Stream.of(EVENTS, CLIENT_EVENTS).flatMap(Arrays::stream).map(event -> event.substring(0, event.lastIndexOf('.')))
 				.anyMatch(owner -> types.stream().anyMatch(type -> type.startsWith(owner))); // interfaces of listeners are inside of the class with the event
-	}
-
-	public static void attempt(Action action) {
-		try {
-			action.run();
-		} catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-			System.out.println("[Injector] Part of the mod may not work until the world is opened again: " + e);
-			e.printStackTrace();
-		}
 	}
 }

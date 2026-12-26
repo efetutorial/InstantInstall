@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
 
 import static modinjector.bytecode.ClassTools.findClass;
-import static modinjector.game.Game.invoke;
+import static modinjector.bytecode.Reflection.invoke;
 
 /** options.txt forgets keys of mods that are not loaded at startup, so they are kept in a separate file. */
 public final class SavedKeys {

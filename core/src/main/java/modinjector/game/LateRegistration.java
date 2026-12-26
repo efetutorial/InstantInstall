@@ -18,11 +18,11 @@ import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.toByteArray;
 import static modinjector.bytecode.Redefinitions.classBytes;
 import static modinjector.bytecode.Redefinitions.redefineClass;
-import static modinjector.game.EventReplay.attempt;
-import static modinjector.game.Game.create;
-import static modinjector.game.Game.field;
-import static modinjector.game.Game.get;
-import static modinjector.game.Game.invoke;
+import static modinjector.bytecode.Reflection.create;
+import static modinjector.bytecode.Reflection.field;
+import static modinjector.bytecode.Reflection.get;
+import static modinjector.bytecode.Reflection.invoke;
+import static modinjector.game.Game.attempt;
 
 /** Fabric API refuses to register some things after the game has started. Here it learns to add them to the running game. */
 public final class LateRegistration {

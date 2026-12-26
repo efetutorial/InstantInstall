@@ -17,10 +17,10 @@ import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 
 import static modinjector.Natives.setField;
 import static modinjector.bytecode.ClassTools.findClass;
-import static modinjector.game.Game.create;
-import static modinjector.game.Game.field;
-import static modinjector.game.Game.get;
-import static modinjector.game.Game.invoke;
+import static modinjector.bytecode.Reflection.create;
+import static modinjector.bytecode.Reflection.field;
+import static modinjector.bytecode.Reflection.get;
+import static modinjector.bytecode.Reflection.invoke;
 
 /**
  * Lets a mod register blocks, items and so on in the running game. The game freezes registries at startup and reads them from
