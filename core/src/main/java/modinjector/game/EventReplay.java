@@ -53,11 +53,16 @@ public final class EventReplay {
 
 	private static Object[] listeners(String event) {
 		try {
-			int dot = event.lastIndexOf('.');
-			return ((Object[]) get(get(findClass(event.substring(0, dot)), event.substring(dot + 1)), "handlers")).clone();
+			return handlers(event).clone();
 		} catch (ReflectiveOperationException | LinkageError e) {
 			return null; // no such module of Fabric API
 		}
+	}
+
+	/** The array where Fabric API keeps listeners. */
+	private static Object[] handlers(String event) throws ReflectiveOperationException {
+		int dot = event.lastIndexOf('.');
+		return (Object[]) get(get(findClass(event.substring(0, dot)), event.substring(dot + 1)), "handlers");
 	}
 
 	public void run() throws ReflectiveOperationException {
@@ -74,7 +79,7 @@ public final class EventReplay {
 	}
 
 	private void replayServer(Object server, boolean isIntegrated) throws ReflectiveOperationException {
-		List<Object> players = new ArrayList<>((List<?>) invoke(invoke(server, "getPlayerList"), "getPlayers"));
+		List<Object> players = copy(invoke(invoke(server, "getPlayerList"), "getPlayers"));
 		if (added.containsKey(COMMANDS + ".EVENT")) {
 			Object commands = invoke(server, "getCommands");
 			Object selection = get(findClass("net/minecraft/commands/Commands$CommandSelection"), isIntegrated ? "INTEGRATED" : "DEDICATED");
@@ -84,8 +89,7 @@ public final class EventReplay {
 			for (Object player : players) invoke(commands, "sendCommands", player);
 		}
 		fire(LIFECYCLE + "ServerLifecycleEvents.SERVER_STARTING", server);
-		List<Object> levels = new ArrayList<>();
-		((Iterable<?>) invoke(server, "getAllLevels")).forEach(levels::add);
+		List<Object> levels = copy(invoke(server, "getAllLevels"));
 		for (Object level : levels) fire(LIFECYCLE + "ServerLevelEvents.LOAD", server, level);
 		fire(LIFECYCLE + "ServerLifecycleEvents.SERVER_STARTED", server);
 		if (added.containsKey(LIFECYCLE + "ServerEntityEvents.ENTITY_LOAD")) {
@@ -139,8 +143,7 @@ public final class EventReplay {
 
 	private void fire(String event, Object... arguments) throws ReflectiveOperationException {
 		if (!added.containsKey(event)) return;
-		int dot = event.lastIndexOf('.');
-		Class<?> type = ((Object[]) get(get(findClass(event.substring(0, dot)), event.substring(dot + 1)), "handlers")).getClass().getComponentType();
+		Class<?> type = handlers(event).getClass().getComponentType();
 		for (Method method : type.getMethods()) {
 			if (!Modifier.isAbstract(method.getModifiers())) continue;
 			method.setAccessible(true);
