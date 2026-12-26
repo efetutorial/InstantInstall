@@ -12,7 +12,9 @@ You are in your world and want a zoom mod. Normally you would save, quit, open a
 2. Search [Modrinth](https://modrinth.com), or just look through the most popular mods.
 3. Press **Install**.
 
-That's all. Other mods it needs are installed with it, and everything is saved to your `mods` folder, so it is still there the next time you start the game. So are its settings and keys.
+That's all. If it needs other mods, Hotload offers to install them too. Everything is saved to your `mods` folder, so it is still there the next time you start the game. So are its settings and keys.
+
+Press **Show: All** to see only the mods you have. There you can remove them, or update the ones that have a newer version.
 
 ## Will every mod work?
 
@@ -21,12 +23,12 @@ Most will. Some need a bit more, and Hotload tells you before it does anything:
 | The mod... | What Hotload does |
 |---|---|
 | changes the interface, sounds, controls and so on | Loads it right away. |
-| adds blocks, items or mobs | Asks to close your world first, so that nothing in it breaks. Then loads the mod. |
+| adds blocks, items or mobs | Asks to close your world first, so that nothing in it breaks. Then loads the mod and opens the world again. |
 | changes something Minecraft sets up only at startup, like Lithium | Offers to download it. It will work the next time you start the game. |
 
-If a mod can't be loaded after all, Hotload undoes the changes and offers to download it instead.
+Hotload finds this out by looking at what the mod changes. If the mod can't be loaded after all, Hotload undoes the changes and offers to download it instead. And if a mod you have just installed crashes the game, Hotload turns off that mod and you keep playing.
 
-It can't recognize every problematic mod in advance, though, and a mod may still crash the game. **Back up worlds you care about**, especially before adding blocks and items to them.
+Still, no check is perfect. **Back up worlds you care about**, especially before adding blocks and items to them.
 
 ## What you need
 
@@ -40,7 +42,13 @@ Each Minecraft version has its own file and its own branch in this repository.
 ## Questions
 
 **Can I remove a mod without restarting?**
-No. Delete it from the `mods` folder and restart the game.
+Yes, if you installed it in this session. The game stops using it right away, but blocks and items it has added stay until you restart. Other mods are only deleted from the `mods` folder.
+
+**Can I update a mod without restarting?**
+Hotload downloads the new version, and the game uses it after a restart.
+
+**Can I turn some of this off?**
+Yes, press **Settings...** in the list of mods.
 
 **Does the server need Hotload?**
 No, it is only for your game. Mods that add content still have to be on the server too, as always.
@@ -59,6 +67,8 @@ cd Hotload
 ```
 
 The mod appears in `build/libs`. It works only on the system you built it on, because it contains a small native library.
+
+The file for Windows, Linux and macOS is made by [GitHub Actions](.github/workflows/build.yml): each system builds its own library, then all of them are put into one mod with `./gradlew build -Pnatives=<folder>`.
 
 ## How does this even work?
 

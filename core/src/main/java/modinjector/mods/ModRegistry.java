@@ -11,7 +11,6 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.ModInitializer;
-import net.fabricmc.loader.api.EntrypointException;
 import net.fabricmc.loader.api.LanguageAdapter;
 import net.fabricmc.loader.api.entrypoint.EntrypointContainer;
 import net.fabricmc.loader.api.entrypoint.PreLaunchEntrypoint;
@@ -86,24 +85,16 @@ public final class ModRegistry {
 		}
 	}
 
-	public static <T> void callEntrypoints(Map<ModCandidateImpl, Map<String, byte[]>> mods, String key, Class<T> type, Consumer<T> call) {
+	/** Fabric does not start the game if an entrypoint fails, so the mod can't be used here either. */
+	private static <T> void callEntrypoints(Map<ModCandidateImpl, Map<String, byte[]>> mods, String key, Class<T> type, Consumer<T> call) {
 		if (mods.keySet().stream().allMatch(mod -> mod.getMetadata().getEntrypoints(key).isEmpty())) return;
-		List<EntrypointContainer<T>> containers;
-		try {
-			containers = FabricLoaderImpl.INSTANCE.getEntrypointContainers(key, type);
-		} catch (EntrypointException e) {
-			System.out.println("[Injector] Entrypoint " + key + " can't be created");
-			e.printStackTrace();
-			return;
-		}
-		for (EntrypointContainer<T> container : containers) {
+		for (EntrypointContainer<T> container : FabricLoaderImpl.INSTANCE.getEntrypointContainers(key, type)) {
 			String id = container.getProvider().getMetadata().getId();
 			if (mods.keySet().stream().noneMatch(mod -> mod.getId().equals(id))) continue;
 			try {
 				call.accept(container.getEntrypoint());
 			} catch (Throwable e) {
-				System.out.println("[Injector] Entrypoint " + key + " of " + id + " failed, the mod may not work");
-				e.printStackTrace();
+				throw new IllegalStateException("Entrypoint " + key + " of " + id + " failed", e);
 			}
 		}
 	}

@@ -12,7 +12,6 @@ import modinjector.mixin.AddedInterfaces;
 import modinjector.mods.ModClasses;
 import modinjector.redirect.FinalFields.Constant;
 import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
@@ -33,6 +32,7 @@ import org.objectweb.asm.tree.VarInsnNode;
 
 import static modinjector.Natives.watchClasses;
 import static modinjector.bytecode.ClassTools.supportsDynamicCalls;
+import static modinjector.bytecode.ClassTools.toByteArray;
 import static modinjector.mixin.AddedInterfaces.isConvertible;
 import static modinjector.mixin.MethodOverrides.overriddenJdkNames;
 import static modinjector.mixin.MethodOverrides.overridesJdk;
@@ -72,17 +72,16 @@ public final class GameRewriter {
 			if (inlined.containsKey(f.value) && !inlined.get(f.value).name().equals(f.name)) inlined.remove(f.value);
 		}
 
+		boolean seesInjection = ClassLoader.getPlatformClassLoader().getResource(node.name + ".class") == null; // classes of the JDK don't
 		boolean isChanged = isGuarded | removeFinal(node);
 		for (MethodNode method : node.methods) {
-			if (AddedInterfaces.hasWrapped()) isChanged |= redirectTypeChecks(method, bridge(), !node.name.startsWith("java/"));
+			if (AddedInterfaces.hasWrapped()) isChanged |= redirectTypeChecks(method, bridge(), seesInjection);
 			boolean hasCasts = convertCasts(method);
-			isChanged |= hasCasts | redirectAccesses(node, method, inlined);
+			isChanged |= hasCasts | (seesInjection && redirectAccesses(node, method, inlined));
 			if (hasCasts || isGuarded) unwrapObjects(method, bridge());
 		}
 		if (!isChanged) return null;
-		ClassWriter cw = new ClassWriter(0);
-		node.accept(cw);
-		return cw.toByteArray();
+		return toByteArray(node, false);
 	}
 
 	/** The JVM already treats these fields as not final, a new version of the class has to agree with it. */
@@ -221,7 +220,7 @@ public final class GameRewriter {
 		return true;
 	}
 
-	/** @param seesInjection - whether the class can call {@link Linker}: classes of the JDK can't */
+	/** @param seesInjection - whether the class can call {@link Linker} */
 	private static boolean redirectTypeChecks(InvokeDynamicInsnNode indy, String owner, boolean seesInjection) {
 		boolean isChanged = false, mentionsWrapped = false;
 		Object[] args = indy.bsmArgs = indy.bsmArgs.clone(); // the array is shared with copies of the method
