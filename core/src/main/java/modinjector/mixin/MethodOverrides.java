@@ -32,7 +32,7 @@ import static modinjector.Environment.classLoader;
 import static modinjector.Natives.patchVirtual;
 import static modinjector.bytecode.ClassTools.declaredMethods;
 import static modinjector.bytecode.ClassTools.findClass;
-import static modinjector.bytecode.ClassTools.loadClasses;
+import static modinjector.bytecode.ClassTools.loadClass;
 import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.supertypes;
 import static modinjector.bytecode.ClassTools.toByteArray;
@@ -184,13 +184,12 @@ public final class MethodOverrides {
 		body.instructions.add(call);
 		body.visitInsn(Type.getReturnType(desc).getOpcode(Opcodes.IRETURN));
 		node.methods.add(body);
-		Class<?>[] holder = new Class<?>[1];
-		loadClasses(new byte[][] {toByteArray(node, true)}, clazz -> holder[0] = clazz);
-		Class.forName(holder[0].getName(), true, classLoader);
+		Class<?> holder = loadClass(toByteArray(node, true));
+		Class.forName(holder.getName(), true, classLoader);
 
 		Method original = null;
 		for (Method m : parent.getDeclaredMethods()) if (m.getName().equals(name) && Type.getMethodDescriptor(m).equals(desc)) original = m;
-		boolean done = patchVirtual(findClass(child), parent, original, holder[0], holder[0].getDeclaredMethods()[0]);
+		boolean done = patchVirtual(findClass(child), parent, original, holder, holder.getDeclaredMethods()[0]);
 		if (done) virtualOverrides.put(name + desc, name);
 		if (done) redefineClass(parent, classBytes(parent)); // drops the code where the JIT has already inlined the old method
 		System.out.println("[Injector] " + (done ? "Override " : "This JVM can't override ") + parent.getName() + "." + name + desc + " in " + child);

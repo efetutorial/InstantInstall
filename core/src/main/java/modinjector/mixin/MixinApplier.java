@@ -53,7 +53,7 @@ import static modinjector.bytecode.ClassTools.bytesAfterMixins;
 import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.bytecode.ClassTools.findTarget;
 import static modinjector.bytecode.ClassTools.isAccessible;
-import static modinjector.bytecode.ClassTools.loadClasses;
+import static modinjector.bytecode.ClassTools.loadClass;
 import static modinjector.bytecode.ClassTools.printDebugClasses;
 import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.toByteArray;
@@ -101,9 +101,9 @@ public final class MixinApplier {
 		Set<String> moved = new HashSet<>();
 		Map<String, String> renamed = moveMethods(before, after, external, holder, moved);
 		Set<String> added = moveFields(before, after, holder);
-		if (!holder.fields.isEmpty() || !holder.methods.isEmpty()) loadClasses(new byte[][] {toByteArray(holder, true)}, clazz -> {
-			ReflectionPatcher.addHolder(findTarget(after.name), clazz);
-		});
+		if (!holder.fields.isEmpty() || !holder.methods.isEmpty()) {
+			ReflectionPatcher.addHolder(findTarget(after.name), loadClass(toByteArray(holder, true)));
+		}
 		restoreSchema(before, after);
 		renameCalls(after, after.name, renamed);
 		renameCalls(external, after.name, renamed);
@@ -249,7 +249,7 @@ public final class MixinApplier {
 				}
 			}
 		}
-		loadClasses(result.toArray(new byte[0][]), null);
+		for (byte[] inner : result) loadClass(inner);
 	}
 
 	/**
@@ -273,10 +273,9 @@ public final class MixinApplier {
 		byte[] bytes = cw.toByteArray();
 		if (printDebugClasses) Files.write(new File(external.name.substring(external.name.lastIndexOf('/') + 1) + ".class").toPath(), bytes);
 
-		Class<?>[] result = new Class<?>[1];
-		loadClasses(new byte[][] {bytes}, clazz -> result[0] = clazz);
+		Class<?> result = loadClass(bytes);
 		System.out.println("[Injector] Loaded generated class " + external.name + " for " + owner);
-		return result[0];
+		return result;
 	}
 
 	/**

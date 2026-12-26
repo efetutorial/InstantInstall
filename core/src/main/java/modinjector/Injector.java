@@ -40,7 +40,7 @@ import org.objectweb.asm.tree.ClassNode;
 
 import static modinjector.Environment.classLoader;
 import static modinjector.Natives.deoptimizeReaders;
-import static modinjector.bytecode.ClassTools.loadClasses;
+import static modinjector.bytecode.ClassTools.loadClass;
 import static modinjector.bytecode.ClassTools.supertypes;
 import static modinjector.bytecode.Redefinitions.applyRedefinitions;
 import static modinjector.bytecode.Redefinitions.applyToMods;
@@ -174,7 +174,7 @@ public final class Injector {
 				.sorted(Comparator.comparingInt(ClassTools::depth)) // parents before children
 				.map(CodeRedirector::patchModClass).toList();
 		byte[][] patched = writers.parallelStream().map(Supplier::get).toArray(byte[][]::new);
-		loadClasses(patched, null);
+		for (byte[] bytecode : patched) loadClass(bytecode);
 		System.out.println("[Injector] Loaded " + patched.length + " classes and " + code.mixins().size() + " mixins");
 
 		rebuild(changed, code.configs());
