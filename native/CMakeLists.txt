@@ -51,15 +51,19 @@ target_include_directories(modinjector_core PRIVATE "${JAVA_HOME}/include" "${JA
 
 if (WIN32)
     if (MINGW)
+        set_target_properties(modinjector_core PROPERTIES PREFIX "") # Java looks for names without "lib" on Windows
         target_link_options(modinjector_core PRIVATE -static)
     endif ()
 else ()
     set_target_properties(modinjector_core PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
-    target_link_libraries(modinjector_core PRIVATE ${CMAKE_DL_LIBS} -static-libstdc++ -static-libgcc)
+    target_link_libraries(modinjector_core PRIVATE ${CMAKE_DL_LIBS})
+    if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU") # players may have only an older library of GCC
+        target_link_options(modinjector_core PRIVATE -static-libstdc++ -static-libgcc)
+    endif ()
     if (APPLE)
         target_link_options(modinjector_core PRIVATE "-Wl,-exported_symbol,_JNI_OnLoad")
     else ()
-        target_link_options(modinjector_core PRIVATE -Wl,--exclude-libs,ALL)
+        target_link_options(modinjector_core PRIVATE -Wl,--exclude-libs,ALL -Wl,--strip-debug)
     endif ()
 endif ()
 
