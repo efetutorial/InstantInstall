@@ -6,8 +6,14 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 import hotload.inspection.ModFile;
 import modinjector.Injector;
@@ -15,6 +21,8 @@ import modinjector.Injector;
 /** The injector with its native library, which is loaded for the first mod. */
 final class NativeCore {
 
+	/** Ids of the mods that were installed into this game and still work, the newest one is the last. */
+	private static final Set<String> running = Collections.synchronizedSet(new LinkedHashSet<>());
 	private static boolean isReady;
 
 	private NativeCore() {}
@@ -28,7 +36,23 @@ final class NativeCore {
 
 	/** @return false if the mods can't be loaded, the game is not changed then */
 	static boolean load(List<ModFile> mods) {
-		return Injector.load(mods.stream().map(ModFile::content).toList());
+		List<String> ids = mods.stream().map(ModFile::id).toList();
+		running.addAll(ids); // they may crash before the loading ends
+		boolean isLoaded = Injector.load(mods.stream().map(ModFile::content).toList());
+		if (!isLoaded) ids.forEach(running::remove);
+		return isLoaded;
+	}
+
+	static void turnOff(Collection<String> mods) {
+		List<String> found = mods.stream().filter(running::remove).toList();
+		if (!found.isEmpty()) Injector.turnOff(found);
+	}
+
+	/** The mod to blame for the error. If no code of mods is near, it is the last installed one: the game worked before it. */
+	static Optional<String> culprit(Throwable error) {
+		List<String> mods = List.copyOf(running);
+		if (mods.isEmpty()) return Optional.empty();
+		return Optional.of(Objects.requireNonNullElse(Injector.culprit(error, mods), mods.getLast()));
 	}
 
 	private static void loadLibrary() throws IOException {

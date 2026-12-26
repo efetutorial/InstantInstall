@@ -15,7 +15,8 @@ import org.slf4j.LoggerFactory;
 public enum Setting {
 
 	ASK_ABOUT_LIBRARIES,
-	REOPEN_WORLD;
+	REOPEN_WORLD,
+	TURN_OFF_CRASHING_MODS;
 
 	private static final Path file = FabricLoader.getInstance().getConfigDir().resolve("hotload.properties");
 	private static final Properties saved = read();

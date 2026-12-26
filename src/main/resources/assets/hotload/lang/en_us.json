@@ -37,5 +37,9 @@
   "hotload.settings.ask_about_libraries": "Ask before installing required mods",
   "hotload.settings.ask_about_libraries.description": "Off: other mods that a mod needs are installed together with it without a question.",
   "hotload.settings.reopen_world": "Open the world again",
-  "hotload.settings.reopen_world.description": "If a mod can be installed only without a world, return to the world afterwards."
+  "hotload.settings.reopen_world.description": "If a mod can be installed only without a world, return to the world afterwards.",
+  "hotload.settings.turn_off_crashing_mods": "Turn off mods that crash the game",
+  "hotload.settings.turn_off_crashing_mods.description": "If an installed mod breaks the game, turn it off and keep playing. Works until the restart: then all mods are loaded in the usual way.",
+  "hotload.crash.title": "%s crashed and is off now",
+  "hotload.crash.message": "It comes back when you restart the game"
 }
