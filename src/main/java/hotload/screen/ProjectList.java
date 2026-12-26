@@ -73,6 +73,7 @@ final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
 			button.active = state == State.AVAILABLE || state == State.FAILED;
 			button.setPosition(buttonX, getContentYMiddle() - button.getHeight() / 2);
 			button.render(graphics, mouseX, mouseY, partialTick);
+			if (button.active && button.isHovered()) Installer.prepare(project);
 		}
 
 		private void drawLine(GuiGraphics graphics, String text, int x, int y, int width, int color) {
