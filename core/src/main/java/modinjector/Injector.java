@@ -11,7 +11,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
+import modinjector.bytecode.ClassTools;
 import modinjector.bytecode.Redefinitions;
 import modinjector.game.EventReplay;
 import modinjector.game.ResourceReload;
@@ -23,16 +25,14 @@ import modinjector.mods.AccessWideners;
 import modinjector.mods.ModClasses;
 import modinjector.mods.ModReader.Code;
 import modinjector.mods.ModResources;
+import modinjector.redirect.CodeRedirector;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
 import net.fabricmc.loader.impl.discovery.ModCandidateImpl;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
 
 import static modinjector.Environment.classLoader;
 import static modinjector.Natives.deoptimizeReaders;
-import static modinjector.bytecode.ClassTools.depth;
 import static modinjector.bytecode.ClassTools.loadClasses;
-import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.supertypes;
 import static modinjector.bytecode.Redefinitions.applyRedefinitions;
 import static modinjector.bytecode.Redefinitions.collect;
@@ -51,7 +51,6 @@ import static modinjector.mods.ModReader.sortClasses;
 import static modinjector.mods.ModRegistry.register;
 import static modinjector.redirect.BridgeInstaller.createBridge;
 import static modinjector.redirect.BridgeInstaller.patchesApplied;
-import static modinjector.redirect.CodeRedirector.patchModClass;
 import static modinjector.redirect.FinalFields.constantOwners;
 import static modinjector.redirect.FinalFields.openWrittenFields;
 import static modinjector.redirect.GameRewriter.watchChangedClasses;
@@ -147,8 +146,8 @@ public final class Injector {
 		Code code = new Code();
 		mods.forEach((mod, files) -> sortClasses(mod, files, code));
 
-		for (byte[] bytecode : code.classes()) {
-			ClassNode node = readClass(bytecode);
+		List<ClassNode> classes = code.classes().parallelStream().map(ClassTools::readClass).toList();
+		for (ClassNode node : classes) {
 			redirectKeys(node);
 			ModClasses.add(node);
 		}
@@ -159,10 +158,10 @@ public final class Injector {
 			if (accessWidener != null) applyAccessWidener(new String(mod.getValue().get(accessWidener), StandardCharsets.UTF_8));
 		}
 
-		List<byte[]> classes = code.classes();
-		classes.sort(Comparator.comparingInt(bytecode -> depth(new ClassReader(bytecode).getClassName()))); // parents before children
-		byte[][] patched = new byte[classes.size()][];
-		for (int i = 0; i < patched.length; i++) patched[i] = patchModClass(readClass(classes.get(i)));
+		List<Supplier<byte[]>> writers = classes.stream().map(node -> node.name).distinct()
+				.sorted(Comparator.comparingInt(ClassTools::depth)) // parents before children
+				.map(CodeRedirector::patchModClass).toList();
+		byte[][] patched = writers.parallelStream().map(Supplier::get).toArray(byte[][]::new);
 		loadClasses(patched, null);
 		System.out.println("[Injector] Loaded " + patched.length + " classes and " + code.mixins().size() + " mixins");
 
