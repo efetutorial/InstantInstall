@@ -19,7 +19,6 @@ import java.util.zip.ZipInputStream;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import net.fabricmc.api.EnvType;
-import net.fabricmc.loader.api.metadata.ModDependency;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
 import net.fabricmc.loader.impl.discovery.ModCandidateImpl;
 import net.fabricmc.loader.impl.launch.FabricLauncherBase;
@@ -27,6 +26,7 @@ import net.fabricmc.loader.impl.metadata.DependencyOverrides;
 import net.fabricmc.loader.impl.metadata.LoaderModMetadata;
 import net.fabricmc.loader.impl.metadata.ModMetadataParser;
 import net.fabricmc.loader.impl.metadata.NestedJarEntry;
+import net.fabricmc.loader.impl.metadata.ParseMetadataException;
 import net.fabricmc.loader.impl.metadata.VersionOverrides;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
@@ -54,10 +54,7 @@ public final class ModReader {
 			System.out.println("[Injector] No fabric.mod.json in " + name);
 			return;
 		}
-		LoaderModMetadata metadata = ModMetadataParser.parseMetadata(
-				new ByteArrayInputStream(files.get("fabric.mod.json")), name, Collections.emptyList(),
-				new VersionOverrides(), new DependencyOverrides(loader.getConfigDir()), false
-		);
+		LoaderModMetadata metadata = readMetadata(files.get("fabric.mod.json"), name);
 		if (!metadata.loadsInEnvironment(loader.getEnvironmentType())) return;
 		if (loader.isModLoaded(metadata.getId()) || mods.keySet().stream().anyMatch(mod -> hasId(mod, metadata.getId()))) {
 			System.out.println("[Injector] " + metadata.getId() + " is already loaded");
@@ -77,16 +74,11 @@ public final class ModReader {
 		mods.put((ModCandidateImpl) mod, files);
 	}
 
-	public static void checkDependencies(Set<ModCandidateImpl> mods) {
-		for (ModCandidateImpl mod : mods) {
-			for (ModDependency dependency : mod.getMetadata().getDependencies()) {
-				if (dependency.getKind() != ModDependency.Kind.DEPENDS) continue;
-				boolean isPresent = FabricLoaderImpl.INSTANCE.getModContainer(dependency.getModId())
-						.map(other -> dependency.matches(other.getMetadata().getVersion())).orElse(false)
-						|| mods.stream().anyMatch(other -> hasId(other, dependency.getModId()) && dependency.matches(other.getVersion()));
-				if (!isPresent) System.out.println("[Injector] " + mod.getId() + " needs " + dependency + ", it may not work");
-			}
-		}
+	public static LoaderModMetadata readMetadata(byte[] json, String name) throws ParseMetadataException {
+		return ModMetadataParser.parseMetadata(
+				new ByteArrayInputStream(json), name, Collections.emptyList(),
+				new VersionOverrides(), new DependencyOverrides(FabricLoaderImpl.INSTANCE.getConfigDir()), false
+		);
 	}
 
 	public static boolean hasId(ModCandidateImpl mod, String id) {
@@ -128,6 +120,7 @@ public final class ModReader {
 			if (isService || !name.startsWith("META-INF/") && !name.equals("fabric.mod.json")) ModResources.add(name, file.getValue());
 			if (!name.endsWith(".class") || name.startsWith("META-INF/") || name.endsWith("module-info.class")) continue;
 			name = name.substring(0, name.length() - ".class".length());
+			ModClasses.setOwner(name, mod.getId());
 			if (!isMixin(file.getValue())) code.classes.add(file.getValue());
 			else if (listed.contains(name) || plugged.stream().anyMatch(name::startsWith)) code.mixins.add(file.getValue());
 		}

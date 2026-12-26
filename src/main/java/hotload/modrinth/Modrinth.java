@@ -5,6 +5,7 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
+import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandler;
 import java.net.http.HttpResponse.BodyHandlers;
@@ -12,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import com.google.gson.Gson;
@@ -57,17 +59,36 @@ public final class Modrinth {
 		return get("project/" + project.id() + "/version" + filter, new TypeToken<>() {});
 	}
 
+	/** Versions that the files with these hashes belong to. Files that Modrinth does not know are not in the result. */
+	public static CompletableFuture<Map<String, Version>> versionsOf(Collection<String> sha512) {
+		return post("version_files", Map.of("hashes", sha512, "algorithm", "sha512"), new TypeToken<>() {});
+	}
+
+	/** The newest versions for this version of the game, by the hash of the old file. */
+	public static CompletableFuture<Map<String, Version>> updatesFor(Collection<String> sha512) {
+		Object body = Map.of("hashes", sha512, "algorithm", "sha512", "loaders", List.of("fabric"), "game_versions", List.of(GAME_VERSION));
+		return post("version_files/update", body, new TypeToken<>() {});
+	}
+
 	public static CompletableFuture<byte[]> download(String url) {
-		return send(url, BodyHandlers.ofByteArray());
+		return send(request(url), BodyHandlers.ofByteArray());
 	}
 
 	private static <T> CompletableFuture<T> get(String path, TypeToken<T> type) {
-		return send(API + path, BodyHandlers.ofString()).thenApply(json -> gson.fromJson(json, type));
+		return send(request(API + path), BodyHandlers.ofString()).thenApply(json -> gson.fromJson(json, type));
 	}
 
-	private static <T> CompletableFuture<T> send(String url, BodyHandler<T> handler) {
-		HttpRequest request = HttpRequest.newBuilder(URI.create(url)).header("User-Agent", USER_AGENT).timeout(TIMEOUT).build();
-		return client.sendAsync(request, handler).thenApply(response -> checked(response).body());
+	private static <T> CompletableFuture<T> post(String path, Object body, TypeToken<T> type) {
+		HttpRequest.Builder request = request(API + path).header("Content-Type", "application/json").POST(BodyPublishers.ofString(gson.toJson(body)));
+		return send(request, BodyHandlers.ofString()).thenApply(json -> gson.fromJson(json, type));
+	}
+
+	private static HttpRequest.Builder request(String url) {
+		return HttpRequest.newBuilder(URI.create(url)).header("User-Agent", USER_AGENT).timeout(TIMEOUT);
+	}
+
+	private static <T> CompletableFuture<T> send(HttpRequest.Builder request, BodyHandler<T> handler) {
+		return client.sendAsync(request.build(), handler).thenApply(response -> checked(response).body());
 	}
 
 	private static <T> HttpResponse<T> checked(HttpResponse<T> response) {
