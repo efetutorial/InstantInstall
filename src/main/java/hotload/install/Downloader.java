@@ -1,6 +1,7 @@
 package hotload.install;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -35,13 +36,8 @@ final class Downloader {
 		List<Version> versions = new ArrayList<>();
 		collect(version, versions, new HashSet<>(Set.of(project.id())));
 
-		List<CompletableFuture<byte[]>> downloads = versions.stream().map(v -> Modrinth.download(v.file().url())).toList(); // all at once
-		List<ModFile> mods = new ArrayList<>();
-		for (int i = 0; i < downloads.size(); i++) {
-			ModFile mod = read(versions.get(i).file(), downloads.get(i).join());
-			if (!mod.isLoaded()) mods.add(mod);
-		}
-		return mods;
+		List<CompletableFuture<ModFile>> mods = versions.stream().map(Version::file).map(Downloader::download).toList(); // all at once
+		return mods.stream().map(CompletableFuture::join).filter(mod -> !mod.isLoaded()).toList();
 	}
 
 	/** Adds the version after everything it requires. */
@@ -57,9 +53,15 @@ final class Downloader {
 		versions.add(version);
 	}
 
-	private static ModFile read(File file, byte[] content) throws IOException {
-		if (!sha512(content).equals(file.hashes().get("sha512"))) throw new IOException(file.filename() + " is damaged");
-		return ModFile.read(file.filename(), content);
+	private static CompletableFuture<ModFile> download(File file) {
+		return Modrinth.download(file.url()).thenApplyAsync(content -> {
+			if (!sha512(content).equals(file.hashes().get("sha512"))) throw new IllegalStateException(file.filename() + " is damaged");
+			try {
+				return ModFile.read(file.filename(), content);
+			} catch (IOException e) {
+				throw new UncheckedIOException(e);
+			}
+		});
 	}
 
 	private static Optional<Version> newestOf(List<Version> versions) {
