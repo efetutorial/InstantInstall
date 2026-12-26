@@ -12,6 +12,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 import hotload.inspection.ModFile;
 import hotload.modrinth.Modrinth;
@@ -30,29 +31,38 @@ final class Downloader {
 
 	/** The mod and everything it requires, without what is loaded already. */
 	static List<ModFile> download(Project project) throws IOException {
-		Version version = newestVersion(project).orElseThrow(() -> new IOException(project.title() + " has no version for this game"));
-		List<ModFile> files = new ArrayList<>();
-		download(version, files, new HashSet<>(Set.of(project.id())));
-		return files;
-	}
+		Version version = newestOf(Modrinth.versions(project).join()).orElseThrow(() -> new IOException(project.title() + " has no version for this game"));
+		List<Version> versions = new ArrayList<>();
+		collect(version, versions, new HashSet<>(Set.of(project.id())));
 
-	private static void download(Version version, List<ModFile> files, Set<String> visited) throws IOException {
-		List<String> required = version.dependencies().stream().filter(Dependency::isRequired).map(Dependency::projectId).toList();
-		for (Project dependency : Modrinth.projects(required).join()) {
-			if (Installer.isLoaded(dependency) || !visited.add(dependency.id())) continue;
-			Optional<Version> found = newestVersion(dependency); // jars for several loaders also list what only the others need
-			if (found.isPresent()) download(found.get(), files, visited);
+		List<CompletableFuture<byte[]>> downloads = versions.stream().map(v -> Modrinth.download(v.file().url())).toList(); // all at once
+		List<ModFile> mods = new ArrayList<>();
+		for (int i = 0; i < downloads.size(); i++) {
+			ModFile mod = read(versions.get(i).file(), downloads.get(i).join());
+			if (!mod.isLoaded()) mods.add(mod);
 		}
-
-		File file = version.file();
-		byte[] content = Modrinth.download(file.url()).join();
-		if (!sha512(content).equals(file.hashes().get("sha512"))) throw new IOException(file.filename() + " is damaged");
-		ModFile mod = ModFile.read(file.filename(), content);
-		if (!mod.isLoaded()) files.add(mod);
+		return mods;
 	}
 
-	private static Optional<Version> newestVersion(Project project) {
-		List<Version> versions = Modrinth.versions(project).join();
+	/** Adds the version after everything it requires. */
+	private static void collect(Version version, List<Version> versions, Set<String> visited) {
+		List<String> required = version.dependencies().stream().filter(Dependency::isRequired).map(Dependency::projectId).toList();
+		List<CompletableFuture<List<Version>>> found = Modrinth.projects(required).join().stream()
+				.filter(dependency -> !Installer.isLoaded(dependency) && visited.add(dependency.id()))
+				.map(Modrinth::versions).toList();
+		for (CompletableFuture<List<Version>> dependency : found) {
+			// jars for several loaders also list what only the others need
+			newestOf(dependency.join()).ifPresent(newest -> collect(newest, versions, visited));
+		}
+		versions.add(version);
+	}
+
+	private static ModFile read(File file, byte[] content) throws IOException {
+		if (!sha512(content).equals(file.hashes().get("sha512"))) throw new IOException(file.filename() + " is damaged");
+		return ModFile.read(file.filename(), content);
+	}
+
+	private static Optional<Version> newestOf(List<Version> versions) {
 		return versions.stream().filter(Version::isRelease).findFirst().or(() -> versions.stream().findFirst());
 	}
 
