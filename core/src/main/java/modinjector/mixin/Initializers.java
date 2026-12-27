@@ -44,6 +44,8 @@ final class Initializers {
 	private static final Map<String, Method> tails = Rollback.map();
 
 	private static final Set<Integer> ZEROS = Set.of(Opcodes.ACONST_NULL, Opcodes.ICONST_0, Opcodes.LCONST_0, Opcodes.FCONST_0, Opcodes.DCONST_0);
+	/** Mixin begins names of methods with @Inject like this, other hooks have other names. */
+	static final String INJECTED = "handler$";
 	private static final String INITIALIZER = "initializer$tail";
 	private static final String FIELDS_INITIALIZER = "initializer$fields$";
 
@@ -61,9 +63,11 @@ final class Initializers {
 
 	/**
 	 * The static block of a loaded class will not run again, so the part added by mixins
-	 * becomes a separate method. null - nothing was added.
+	 * becomes a separate method. null - nothing was added, only {@link LateValues} have changed.
+	 *
+	 * @param target - the class without the new mixins
 	 */
-	static MethodNode tail(MethodNode before, MethodNode after) {
+	static MethodNode tail(ClassNode target, MethodNode before, MethodNode after) {
 		List<AbstractInsnNode> a = before == null ? Collections.emptyList() : code(before);
 		MethodNode copy = toStatic(null, after);
 		List<AbstractInsnNode> b = code(copy);
@@ -79,6 +83,13 @@ final class Initializers {
 			to++;
 		}
 
+		Set<String> ownFields = target.fields.stream().map(field -> field.name).collect(Collectors.toSet());
+		boolean isAddition = from + to == a.size(); // otherwise statements of the game have changed too
+		boolean hasNew = b.subList(from, b.size() - to).stream().anyMatch(insn -> isInjected(insn)
+				|| insn.getOpcode() == Opcodes.PUTSTATIC && (isAddition || !ownFields.contains(((FieldInsnNode) insn).name)));
+		if (!hasNew) return null;
+		if (!isAddition) throw new IllegalStateException("The mods change several places of the static block of " + target.name);
+
 		LabelNode start = new LabelNode();
 		copy.instructions.insertBefore(b.get(from), start);
 		if (to > 0) copy.instructions.insertBefore(b.get(b.size() - to), new InsnNode(Opcodes.RETURN));
@@ -88,9 +99,13 @@ final class Initializers {
 			new Analyzer<>(new BasicInterpreter()).analyzeAndComputeMaxs("java/lang/Object", copy);
 			return copy;
 		} catch (AnalyzerException e) { // only a part of an expression has changed
-			System.out.println("[Injector] The mod changes a static value that already exists, this part of the mod will not work");
-			return null;
+			throw new IllegalStateException("The mods change the middle of a statement in the static block of " + target.name, e);
 		}
+	}
+
+	/** Whether it calls a method with @Inject: Mixin gives them such names. */
+	private static boolean isInjected(AbstractInsnNode insn) {
+		return insn instanceof MethodInsnNode call && call.name.startsWith(INJECTED);
 	}
 
 	/** Names of methods that came from mixins are different each time they are applied. */
