@@ -56,7 +56,7 @@ public final class Compatibility {
 	}
 
 	/** What the added mods need and do not get, and what does not work together with them. */
-	private static List<Conflict> conflicts(List<ModMetadata> added, List<ModMetadata> all) {
+	public static List<Conflict> conflicts(List<ModMetadata> added, List<ModMetadata> all) {
 		return all.stream().flatMap(mod -> mod.getDependencies().stream()
 				.filter(dependency -> switch (dependency.getKind()) {
 					case DEPENDS -> !isMet(dependency, all) && (added.contains(mod) || added.stream().anyMatch(other -> hasId(other, dependency.getModId())));
@@ -67,7 +67,7 @@ public final class Compatibility {
 		).toList();
 	}
 
-	private static boolean isMet(ModDependency dependency, List<ModMetadata> mods) {
+	public static boolean isMet(ModDependency dependency, List<ModMetadata> mods) {
 		return mods.stream().anyMatch(mod -> hasId(mod, dependency.getModId()) && dependency.matches(mod.getVersion()));
 	}
 

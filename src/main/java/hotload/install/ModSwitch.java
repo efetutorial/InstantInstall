@@ -125,9 +125,26 @@ final class ModSwitch {
 		Set<String> all = reach(mods, mod -> contents(jarOf(mod)).flatMap(ModSwitch::needs));
 		Set<String> jars = all.stream().map(ModSwitch::jarOf).collect(Collectors.toSet());
 		Set<String> ids = idsIn(jars);
-		NativeCore.turnOn(ids);
-		leaving.removeAll(ids);
+		switchMods(Set.of(), ids);
 		ModsFolder.enable(jars);
+	}
+
+	/** Changes only the running game, both at the same moment. */
+	static void switchMods(Set<String> off, Set<String> on) {
+		NativeCore.switchMods(off, on);
+		leaving.removeAll(on);
+		leaving.addAll(off);
+	}
+
+	/** Loaded mods that are not from the jars and will be there after a restart, like the game itself. */
+	static Stream<ModMetadata> outside(Set<String> jars) {
+		return FabricLoader.getInstance().getAllMods().stream().map(ModContainer::getMetadata)
+				.filter(mod -> !jars.contains(jarOf(mod.getId())) && !leaving.contains(jarOf(mod.getId())));
+	}
+
+	/** The loaded mods and all that they need. */
+	static Set<String> withNeeds(Collection<String> mods) {
+		return reach(mods, id -> needs(container(id).getMetadata()));
 	}
 
 	/** Loaded mods that this one needs. */
