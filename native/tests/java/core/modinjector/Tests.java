@@ -23,7 +23,8 @@ public final class Tests {
 
 	interface Test { void run() throws Throwable; }
 
-	public static void run() throws Throwable {
+	public static void run(String library) throws Throwable {
+		System.load(library);
 		run("trustedLookup", Tests::testLookup);
 		run("setField", Tests::testSetField);
 		run("openClass", Tests::testOpenClass);

@@ -10,8 +10,7 @@ public class Main {
 	public static void main(String[] args) throws Exception {
 		Loader loader = new Loader(Path.of(args[1]).toUri().toURL(), Main.class.getClassLoader());
 		Thread.currentThread().setContextClassLoader(loader);
-		System.load(args[0]);
-		loader.loadClass("modinjector.Tests").getMethod("run").invoke(null);
+		loader.loadClass("modinjector.Tests").getMethod("run", String.class).invoke(null, args[0]);
 		System.exit(0); // some tests leave threads
 	}
 }

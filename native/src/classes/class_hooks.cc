@@ -92,7 +92,7 @@ static void JNICALL CompiledMethodHook(jvmtiEnv *, jmethodID method, jint, const
     }
 }
 
-void EnableHooks(jclass rewriter) {
+void EnableHooks(JNIEnv *env, jclass rewriter) {
     rewriteMethod = env->GetStaticMethodID(rewriter, "rewrite", "([B)[B");
     CheckJava(env);
     rewriterClass = (jclass) env->NewGlobalRef(rewriter);
