@@ -6,5 +6,5 @@ pluginManagement {
     }
 }
 
-rootProject.name = "hotload"
+rootProject.name = "instant-install"
 include("core")
