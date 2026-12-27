@@ -168,7 +168,7 @@ public final class AddedFields {
 
 	/** Runs initializers of new fields on the first access to an object that was created before the injection. */
 	private static void initialize(List<Initializer> initializers, Object self) {
-		Map<String, Object> values = values(self);
+		FieldValues values = values(self);
 		for (Initializer initializer : initializers) {
 			if (values.get(initializer.name) == Boolean.TRUE) continue;
 			synchronized (values) {
@@ -190,7 +190,7 @@ public final class AddedFields {
 
 	/** A cell is an array of one element: primitives are not boxed, and a VarHandle has something to work with. */
 	private static Object getCell(String key, Object template, Object self) {
-		Map<String, Object> values = values(self);
+		FieldValues values = values(self);
 		Object cell = values.get(key);
 		if (cell != null) return cell;
 
