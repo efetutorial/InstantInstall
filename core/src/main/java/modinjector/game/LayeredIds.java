@@ -1,7 +1,8 @@
 package modinjector.game;
 
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 import it.unimi.dsi.fastutil.objects.AbstractObjectSet;
 import it.unimi.dsi.fastutil.objects.AbstractReference2IntMap;
@@ -15,7 +16,7 @@ import it.unimi.dsi.fastutil.objects.Reference2IntMaps;
 public final class LayeredIds<K> extends AbstractReference2IntMap<K> {
 
 	public volatile Reference2IntMap<K> base;
-	public final Map<K, Integer> added = new ConcurrentHashMap<>();
+	public final Map<K, Integer> added = Collections.synchronizedMap(new IdentityHashMap<>());
 
 	public LayeredIds(Reference2IntMap<K> base) {
 		this.base = base;
