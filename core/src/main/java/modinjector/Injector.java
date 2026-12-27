@@ -107,6 +107,7 @@ public final class Injector {
 				}
 				if (mods.isEmpty()) throw new IllegalStateException("Nothing to load");
 				for (ModCandidateImpl mod : mods.keySet()) ids.add(mod.getId());
+				Callbacks.hold(ids.stream().filter(id -> !replaced.contains(id)).toList()); // the old versions go on
 				for (ModCandidateImpl mod : mods.keySet()) invoke(FabricLoaderImpl.INSTANCE, "addMod", mod); // mixin plugins already look for their mod
 				Set<Class<?>> changed = applyMods(mods, replaced);
 				applyToMods();
@@ -115,7 +116,7 @@ public final class Injector {
 				ConstructorHooks.run(ids);
 				applyRedefinitions();
 				ModClasses.activate(replaced, folder);
-				attempt(() -> Callbacks.turnOn(ids)); // they may have failed to load before
+				attempt(() -> Callbacks.turnOn(ids));
 				attempt(() -> catchUp(mods, ids, changed, events, hasNewEntries));
 				System.out.println("[Injector] Finished");
 				return true;

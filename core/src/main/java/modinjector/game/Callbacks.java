@@ -34,6 +34,8 @@ public final class Callbacks {
 
 	private static final String EVENT = "net/fabricmc/fabric/impl/base/event/ArrayBackedEvent";
 	private static final String EVENTS = "net/fabricmc/fabric/impl/base/event/EventFactoryImpl";
+	/** The package with events about new entries. Mods cause them themselves while they are loading. */
+	private static final String REGISTRY_EVENTS = "net.fabricmc.fabric.api.event.registry";
 	private static final String HUD_LAYER = "net/fabricmc/fabric/impl/client/rendering/hud/HudLayer$1"; // the only implementation
 
 	private static final Set<String> off = new CopyOnWriteArraySet<>(Set.of(ModClasses.INACTIVE));
@@ -42,6 +44,12 @@ public final class Callbacks {
 	/** Layer of the HUD -> id of its mod, an empty string for parts of the game. They are drawn in every frame, and looking it up is slow. */
 	private static final Map<Object, String> layers = new ConcurrentHashMap<>();
 	private static boolean isPrepared;
+
+	/** The game must not call mods before they are ready. {@link #turnOn} ends it. */
+	public static void hold(Collection<String> mods) {
+		off.addAll(mods);
+		broken.addAll(mods);
+	}
 
 	public static void turnOff(Collection<String> mods, boolean areBroken) throws ReflectiveOperationException {
 		prepare();
@@ -112,7 +120,8 @@ public final class Callbacks {
 
 	/** A mod that will be turned on again has to know where the player is, so it still gets the events that a late mod gets after loading. */
 	private static boolean isActive(Object listener) {
-		return !isFrom(off, listener) || !isFrom(broken, listener) && EventReplay.isReplayed(listener);
+		return !isFrom(off, listener) || !isFrom(broken, listener) && EventReplay.isReplayed(listener)
+				|| Arrays.stream(listener.getClass().getInterfaces()).anyMatch(type -> type.getPackageName().equals(REGISTRY_EVENTS));
 	}
 
 	/** Called by layers of the HUD. */

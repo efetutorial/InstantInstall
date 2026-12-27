@@ -46,7 +46,7 @@ public final class CrashGuard {
 	private static void turnOff(String mod) {
 		Set<String> mods = ModSwitch.idsIn(Set.of(mod));
 		NativeCore.turnOffBroken(mods);
-		String name = FabricLoader.getInstance().getModContainer(mod).orElseThrow().getMetadata().getName();
+		String name = FabricLoader.getInstance().getModContainer(mod).map(container -> container.getMetadata().getName()).orElse(mod); // it is gone if it was still loading
 		Minecraft minecraft = Minecraft.getInstance();
 		minecraft.execute(() -> {
 			if (minecraft.gui.screen() != null && Callbacks.isFrom(mods, minecraft.gui.screen())) minecraft.gui.setScreen(null);
