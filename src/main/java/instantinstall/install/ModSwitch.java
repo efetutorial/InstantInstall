@@ -37,6 +37,9 @@ final class ModSwitch {
 			BuiltInRegistries.ATTRIBUTE, BuiltInRegistries.DATA_COMPONENT_TYPE
 	);
 
+	/** A mod that Fabric does not find in the folder -> the one that downloads and starts it. */
+	private static final Map<String, String> STARTERS = Map.of("essential", "essential-container");
+
 	/** Ids of the mods that are off or will be after a restart. */
 	private static final Set<String> leaving = ConcurrentHashMap.newKeySet();
 
@@ -200,7 +203,8 @@ final class ModSwitch {
 
 	/** Id of the mod whose jar contains this one. */
 	static String jarOf(String id) {
-		return FabricLoader.getInstance().getModContainer(id).flatMap(ModContainer::getContainingMod).map(parent -> jarOf(parent.getMetadata().getId())).orElse(id);
+		return FabricLoader.getInstance().getModContainer(id).flatMap(ModContainer::getContainingMod).map(parent -> jarOf(parent.getMetadata().getId()))
+				.orElse(STARTERS.getOrDefault(id, id));
 	}
 
 	static Set<String> idsIn(Set<String> jars) {
@@ -213,9 +217,10 @@ final class ModSwitch {
 		return isLoaded ? contents(id).toList() : ModsFolder.read(jar).mods().toList();
 	}
 
-	/** The mod and everything inside of its jar. */
+	/** The mod and everything inside of its jar or started by it. */
 	private static Stream<ModMetadata> contents(String id) {
 		Stream<String> nested = container(id).getContainedMods().stream().map(mod -> mod.getMetadata().getId());
-		return Stream.concat(Stream.of(container(id).getMetadata()), nested.flatMap(ModSwitch::contents));
+		Stream<String> started = STARTERS.keySet().stream().filter(mod -> STARTERS.get(mod).equals(id) && FabricLoader.getInstance().isModLoaded(mod));
+		return Stream.concat(Stream.of(container(id).getMetadata()), Stream.concat(nested, started).flatMap(ModSwitch::contents));
 	}
 }

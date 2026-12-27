@@ -1,6 +1,5 @@
 {
   "chat_heads": "ANY_TIME",
-  "essential-container": "RESTART",
   "ferritecore": "RESTART",
   "iris": "RESTART",
   "krypton": "RESTART",
