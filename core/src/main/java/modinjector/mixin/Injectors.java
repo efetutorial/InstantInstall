@@ -4,8 +4,10 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import modinjector.game.Names;
+import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.spongepowered.asm.mixin.injection.Inject;
 
 /** Reads annotations of methods of mixins, like {@code @Inject}. */
 public final class Injectors {
@@ -14,6 +16,11 @@ public final class Injectors {
 	public static boolean changes(MethodNode injector, String method) {
 		return annotations(injector).flatMap(annotation -> values(annotation, "method").stream())
 				.anyMatch(target -> Names.toMojang(target.toString().replaceFirst("\\(.*", "")).startsWith(method));
+	}
+
+	/** Whether the injector adds something to new objects. Other annotations than @Inject change what the game itself puts there. */
+	public static boolean preparesObjects(MethodNode injector) {
+		return changes(injector, "<init>") && annotations(injector).anyMatch(annotation -> annotation.desc.equals(Type.getDescriptor(Inject.class)));
 	}
 
 	public static Stream<AnnotationNode> annotations(MethodNode method) {
