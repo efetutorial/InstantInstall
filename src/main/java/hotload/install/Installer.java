@@ -44,9 +44,9 @@ public final class Installer {
 
 		AVAILABLE, WORKING, INSTALLED, OUTDATED, UP_TO_DATE, TURNED_OFF, REMOVED, AFTER_RESTART, FAILED;
 
-		/** Whether the player can do something with the mod. */
+		/** Whether the main button of the mod does something. */
 		public boolean isActive() {
-			return this == AVAILABLE || this == FAILED || isInFolder();
+			return this == AVAILABLE || this == FAILED || this == OUTDATED || this == TURNED_OFF;
 		}
 
 		public boolean isInFolder() {
