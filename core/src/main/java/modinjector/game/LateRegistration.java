@@ -33,7 +33,7 @@ public final class LateRegistration {
 	private static final String KEY = "net/minecraft/client/KeyMapping";
 	private static final String PICTURES = "net/fabricmc/fabric/impl/client/rendering/PictureInPictureRendererRegistryImpl";
 
-	public static void allow() {
+	public static void allow() throws ClassNotFoundException {
 		allow(KEYS, "registerKeyMapping", "addKey");
 		allow(PICTURES, "register", "addPicture");
 		allow(KEY + "$Category", "register", null);
@@ -41,13 +41,8 @@ public final class LateRegistration {
 	}
 
 	/** @param action - a method of this class that gets the first argument of the registration, null if there is nothing to do */
-	private static void allow(String owner, String registration, String action) {
-		Class<?> registry;
-		try {
-			registry = findClass(owner);
-		} catch (ClassNotFoundException e) {
-			return; // no such module of Fabric API
-		}
+	private static void allow(String owner, String registration, String action) throws ClassNotFoundException {
+		Class<?> registry = findClass(owner);
 		ClassNode node = readClass(classBytes(registry));
 		for (MethodNode method : node.methods) if (method.name.equals(registration)) allow(method, action);
 		redefineClass(registry, toByteArray(node, false));
@@ -66,29 +61,34 @@ public final class LateRegistration {
 	}
 
 	public static void addKey(Object key) throws ReflectiveOperationException {
-		Object options = get(Game.client(), "options"), old = null;
+		Object options = get(Game.client(), "options");
 		Object[] keys = (Object[]) get(options, "keyMappings");
 		String name = (String) invoke(key, "getName");
 		for (int i = 0; i < keys.length; i++) {
 			if (keys[i] == key || !invoke(keys[i], "getName").equals(name)) continue;
-			old = keys[i]; // of the previous version of the mod
+			Object old = keys[i]; // of the previous version of the mod
 			keys[i] = key;
 			((List<?>) get(findClass(KEYS), "MODDED_KEY_BINDINGS")).remove(old);
+			invoke(key, "setKey", get(old, "key"));
 		}
 		setField(field(options.getClass(), "keyMappings"), options, invoke(findClass(KEYS), "process", (Object) keys));
-		SavedKeys.add(name, key, old);
+		updateButtons();
 	}
 
 	/** If the mod fails, its keys disappear. A key replaces the old one with its name already when it is created. */
 	public static void rememberKeys() throws ReflectiveOperationException {
-		if (Game.client() == null) return;
 		Object options = get(Game.client(), "options"), keys = ((Object[]) get(options, "keyMappings")).clone();
 		Rollback.add(Rollback.snapshot((Map<?, ?>) get(findClass(KEY), "ALL")));
 		Rollback.add(Rollback.snapshot((List<?>) get(findClass(KEYS), "MODDED_KEY_BINDINGS")));
 		Rollback.add(() -> attempt(() -> {
 			setField(field(options.getClass(), "keyMappings"), options, keys);
-			invoke(findClass(KEY), "resetMapping");
+			updateButtons();
 		}));
+	}
+
+	/** The game looks for a key by its button in a map, which only the main thread can change. */
+	private static void updateButtons() throws ReflectiveOperationException {
+		((Executor) Game.client()).execute(() -> attempt(() -> invoke(findClass(KEY), "resetMapping")));
 	}
 
 	public static void addPicture(Object factory) throws ReflectiveOperationException {
