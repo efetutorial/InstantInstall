@@ -108,7 +108,7 @@ public final class Injector {
 				applyToMods();
 				EventReplay events = new EventReplay();
 				boolean hasNewEntries = register(mods); // mixins are enabled last, otherwise the game would call them before the mod is ready
-				attempt(() -> ConstructorHooks.run(ids));
+				ConstructorHooks.run(ids);
 				applyRedefinitions();
 				ModClasses.activate(replaced, folder);
 				attempt(() -> Callbacks.turnOn(ids)); // they may have failed to load before
