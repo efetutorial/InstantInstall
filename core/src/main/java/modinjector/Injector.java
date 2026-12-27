@@ -50,6 +50,7 @@ import static modinjector.ModRegistry.register;
 import static modinjector.Natives.deoptimizeReaders;
 import static modinjector.bytecode.ClassTools.loadClass;
 import static modinjector.bytecode.ClassTools.supertypes;
+import static modinjector.bytecode.Redefinitions.applyNow;
 import static modinjector.bytecode.Redefinitions.applyRedefinitions;
 import static modinjector.bytecode.Redefinitions.applyToMods;
 import static modinjector.bytecode.Redefinitions.collect;
@@ -93,7 +94,6 @@ public final class Injector {
 			try {
 				if (!isStarted) start();
 				BuiltClasses.forget();
-				Callbacks.prepare();
 				collect();
 				rollback = snapshot();
 				attempt(LateRegistration::rememberKeys);
@@ -156,7 +156,10 @@ public final class Injector {
 		GlobalProperties.put((GlobalProperties.Keys) get(Mixins.class, "CONFIGS_KEY"), new CopyOnWriteArraySet<>(Mixins.getConfigs()));
 		field(FabricLoaderImpl.class, "mods").set(FabricLoaderImpl.INSTANCE, new CopyOnWriteArrayList<>(FabricLoaderImpl.INSTANCE.getAllMods())); // and look at mods
 
+		collect(); // each change stops the game
 		LateRegistration.allow();
+		Callbacks.prepare();
+		applyNow();
 		Thread cleaner = new Thread(FieldStorage::clean, "Added fields cleaner");
 		cleaner.setDaemon(true);
 		cleaner.setPriority(Thread.MIN_PRIORITY);
