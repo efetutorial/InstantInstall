@@ -200,12 +200,12 @@ public final class Tests {
 
 	static void testWatch() {
 		checkEquals("before", Subjects.Watched.text());
-		Natives.watchClasses(new String[0], new String[0], new String[] {"marker_field"});
+		Natives.watchClasses(new String[0], new String[0], new String[] {"marker_field"}, new String[0]);
 		checkEquals("after!", Subjects.Watched.text()); // a loaded class
 		Natives.watchField("marker_field", "I");
 		checkEquals("after!0", Subjects.LateWatched.text()); // a new class
 		GameRewriter.isBroken = true;
-		Natives.watchClasses(new String[] {"game/Subjects$Watched"}, new String[0], new String[0]);
+		Natives.watchClasses(new String[] {"game/Subjects$Watched"}, new String[0], new String[0], new String[0]);
 		GameRewriter.isBroken = false;
 		check(!Thread.currentThread().isInterrupted() && Subjects.Watched.text() != null, "an exception of the rewriter broke the class");
 	}
@@ -222,7 +222,7 @@ public final class Tests {
 		checkThrows(IllegalStateException.class, () -> Natives.redefineClasses(new Class<?>[] {Subjects.Hot.class}, new byte[1][]));
 		checkThrows(IllegalStateException.class, () -> Natives.loadedBytes(int[].class));
 		checkThrows(IllegalStateException.class, () -> Natives.openField(Subjects.Hot.class, null, "I"));
-		checkThrows(IllegalStateException.class, () -> Natives.watchClasses(new String[] {null}, new String[0], new String[0]));
+		checkThrows(IllegalStateException.class, () -> Natives.watchClasses(new String[] {null}, new String[0], new String[0], new String[0]));
 	}
 
 	/** Everything at once from several threads while classes are being loaded. A deadlock ends with a timeout. */
