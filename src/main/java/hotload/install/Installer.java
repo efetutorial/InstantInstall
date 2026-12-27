@@ -1,5 +1,6 @@
 package hotload.install;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Comparator;
@@ -250,16 +251,17 @@ public final class Installer {
 		return files.stream().map(ModFile::metadata).flatMap(ModSwitch::needs).toList();
 	}
 
-	private static boolean loadAndSave(List<ModFile> files) {
+	/** @return false if the mods can't be loaded. If only saving fails, throws: they work, but there is nothing to ask about */
+	private static boolean loadAndSave(List<ModFile> files) throws IOException {
 		try {
 			ModSwitch.turnOn(neededBy(files));
 			if (!files.isEmpty() && !NativeCore.load(files)) return false; // empty - everything is loaded already
-			ModsFolder.save(files); // for the next start of the game
-			return true;
 		} catch (Exception | LinkageError e) {
 			logger.error("Failed to load a mod", e);
 			return false;
 		}
+		ModsFolder.save(files); // for the next start of the game
+		return true;
 	}
 
 	private static void save(Project project, List<ModFile> files) {
@@ -283,7 +285,7 @@ public final class Installer {
 				next.accept(result);
 				return;
 			}
-			logger.error("Failed to install {}", project.title(), error);
+			logger.error("Failed to install, update or change {}", project.title(), error);
 			states.put(project.id(), State.FAILED);
 		}, minecraft);
 	}
