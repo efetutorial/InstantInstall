@@ -1,6 +1,5 @@
 package instantinstall.inspection;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
@@ -9,6 +8,7 @@ import modinjector.game.Game;
 import modinjector.game.Names;
 import modinjector.mixin.ConstructorHooks;
 import modinjector.mixin.Injectors;
+import modinjector.mixin.MixinConfigs;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.server.MinecraftServer;
@@ -19,9 +19,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
-import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
-import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
@@ -121,13 +119,6 @@ final class MixinInspector {
 	}
 
 	private static List<String> targets(ClassNode node) {
-		List<String> targets = new ArrayList<>();
-		if (node.invisibleAnnotations == null) return targets;
-		for (AnnotationNode annotation : node.invisibleAnnotations) {
-			if (!annotation.desc.equals(Type.getDescriptor(Mixin.class))) continue;
-			for (Object target : values(annotation, "value")) targets.add(((Type) target).getInternalName());
-			for (Object target : values(annotation, "targets")) targets.add(target.toString().replace('.', '/'));
-		}
-		return targets;
+		return MixinConfigs.mixinTargets(node);
 	}
 }
