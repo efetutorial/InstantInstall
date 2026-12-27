@@ -49,7 +49,7 @@ final class ProfileSwitch {
 
 		skipped = new TreeSet<>(without(profile, jars.keySet()));
 		selected = without(profile, skipped);
-		if (on.contains(OWN_ID)) selected.add(OWN_ID); // it needs Fabric API and Mod Menu, so they stay too
+		if (on.contains(OWN_ID)) selected.add(OWN_ID); // it needs Fabric API, so that stays too
 		for (List<Conflict> conflicts = conflicts(); !conflicts.isEmpty(); conflicts = conflicts()) resolve(conflicts.getFirst());
 		if (skipped.contains(OWN_ID)) throw new IllegalStateException("Instant Install can't work with these mods");
 

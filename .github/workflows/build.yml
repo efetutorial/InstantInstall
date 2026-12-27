@@ -2,14 +2,17 @@ name: Build
 
 on:
   workflow_dispatch:
-  push:
-    tags: ['*']
+    inputs:
+      natives:
+        description: ID of the run with the native libraries to use, if they have not changed since
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   native:
+    if: ${{ !inputs.natives }}
     strategy:
       fail-fast: false
       matrix:
@@ -77,6 +80,9 @@ jobs:
 
   mod: # every version of Minecraft has its own branch, the native code is the same in all of them
     needs: native
+    if: ${{ inputs.natives || success() }}
+    env:
+      NATIVES_RUN: ${{ inputs.natives || github.run_id }}
     strategy:
       fail-fast: false
       matrix:
@@ -90,7 +96,9 @@ jobs:
           ref: ${{ matrix.minecraft }}
           fetch-depth: 0
       - name: Check that the native code is the same
-        run: git diff --exit-code ${{ github.sha }} HEAD -- native
+        run: git diff --exit-code "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$NATIVES_RUN" --jq .head_sha)" HEAD -- native
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -99,6 +107,8 @@ jobs:
         with:
           path: natives
           pattern: '!(instant-install-*)'
+          run-id: ${{ env.NATIVES_RUN }}
+          github-token: ${{ github.token }}
       - run: ./gradlew build -Pnatives=natives
       - uses: actions/upload-artifact@v7
         with:
