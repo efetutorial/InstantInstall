@@ -4,6 +4,7 @@ import java.lang.annotation.Annotation;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,6 +27,7 @@ import static modinjector.bytecode.ClassTools.supertypes;
 import static modinjector.bytecode.Methods.loadArguments;
 import static modinjector.mixin.Injectors.annotations;
 import static modinjector.mixin.Injectors.changes;
+import static modinjector.mixin.Injectors.preparesObjects;
 
 /**
  * Methods of mixins that the game calls. A mod is turned off by taking them out of its mixins. The mixins themselves
@@ -34,44 +36,34 @@ import static modinjector.mixin.Injectors.changes;
  */
 final class MixinHooks {
 
-	private record Methods(List<MethodNode> all, List<MethodNode> withoutHooks) {}
+	/** Versions of methods of mixins that were turned off at least once. */
+	private static final Map<ClassNode, Map<Hooks, List<MethodNode>>> known = new ConcurrentHashMap<>();
 
-	/** Methods of mixins that were turned off at least once. */
-	private static final Map<ClassNode, Methods> known = new ConcurrentHashMap<>();
-
-	/** The mixins that have no hooks now. */
-	static Set<ClassNode> off() {
-		return known.keySet().stream().filter(mixin -> mixin.methods != known.get(mixin).all).collect(Collectors.toSet());
+	/** Mixins that have lost some hooks -> their methods now. */
+	static Map<ClassNode, List<MethodNode>> changed() {
+		return known.keySet().stream().filter(mixin -> mixin.methods != known.get(mixin).get(Hooks.ALL)).collect(Collectors.toMap(mixin -> mixin, mixin -> mixin.methods));
 	}
 
-	/** @return whether the mixin had hooks */
-	static boolean remove(ClassNode mixin, Set<Class<?>> targets) throws ReflectiveOperationException {
-		if (!known.containsKey(mixin)) known.put(mixin, new Methods(mixin.methods, withoutHooks(mixin, targets)));
-		return change(mixin, known.get(mixin).withoutHooks);
+	/** @return whether the mixin had other hooks before */
+	static boolean keep(Hooks hooks, ClassNode mixin, Set<Class<?>> targets) throws ReflectiveOperationException {
+		Map<Hooks, List<MethodNode>> versions = known.computeIfAbsent(mixin, m -> new EnumMap<>(Map.of(Hooks.ALL, m.methods)));
+		if (!versions.containsKey(hooks)) versions.put(hooks, without(hooks == Hooks.IN_CONSTRUCTORS, versions.get(Hooks.ALL), mixin.superName, targets));
+		List<MethodNode> before = mixin.methods;
+		mixin.methods = versions.get(hooks);
+		return mixin.methods != before;
 	}
 
-	/** @return whether the hooks were removed */
-	static boolean restore(ClassNode mixin) {
-		return known.containsKey(mixin) && change(mixin, known.get(mixin).all);
-	}
-
-	private static boolean change(ClassNode mixin, List<MethodNode> methods) {
-		if (mixin.methods == methods) return false;
-		mixin.methods = methods;
-		return true;
-	}
-
-	/** The same list if there are no hooks. */
-	private static List<MethodNode> withoutHooks(ClassNode mixin, Set<Class<?>> targets) throws ReflectiveOperationException {
+	/** Methods without hooks, the same list if there are none. */
+	private static List<MethodNode> without(boolean keepsConstructors, List<MethodNode> methods, String parent, Set<Class<?>> targets) throws ReflectiveOperationException {
 		Set<String> original = new HashSet<>();
 		for (Class<?> target : targets) for (MethodNode m : classBeforeMixins(target).methods) original.add(m.name + m.desc);
 
 		List<MethodNode> rest = new ArrayList<>();
-		for (MethodNode method : mixin.methods) {
-			if (isInjector(method) || isOverwrite(method, original)) continue;
-			rest.add(isOverride(method, targets) ? callParent(method, mixin.superName) : method);
+		for (MethodNode method : methods) {
+			if (isInjector(method) && !(keepsConstructors && preparesObjects(method)) || isOverwrite(method, original)) continue;
+			rest.add(isOverride(method, targets) ? callParent(method, parent) : method);
 		}
-		return rest.equals(mixin.methods) ? mixin.methods : rest;
+		return rest.equals(methods) ? methods : rest;
 	}
 
 	/** Injectors of static blocks stay: they have worked already and never will again. */
