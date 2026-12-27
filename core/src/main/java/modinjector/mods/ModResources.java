@@ -15,24 +15,28 @@ import modinjector.Rollback;
 public final class ModResources extends URLStreamHandler {
 
 	/** All files of mods: Mixin reads classes and the refmap from here, and mods read their own resources. */
-	private static final Map<String, byte[]> modResources = Rollback.map();
+	private static final Map<String, Resource> modResources = Rollback.map();
 
-	/** Files of the mod that was loaded first win, but services of all mods work together. */
-	public static void add(String name, byte[] content) {
-		if (name.startsWith("META-INF/services/")) modResources.merge(name, content, ModResources::joinLines);
-		else modResources.putIfAbsent(name, content);
+	private record Resource(String modId, byte[] content) {
+
+		Resource join(Resource other) {
+			String lines = new String(content, StandardCharsets.UTF_8) + "\n" + new String(other.content, StandardCharsets.UTF_8);
+			return new Resource(modId, lines.getBytes(StandardCharsets.UTF_8));
+		}
 	}
 
-	private static byte[] joinLines(byte[] first, byte[] second) {
-		return (new String(first, StandardCharsets.UTF_8) + "\n" + new String(second, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
+	/** Files of the mod that was loaded first win, except its own old versions. Services of all mods work together. */
+	public static void add(String modId, String name, byte[] content) {
+		boolean isService = name.startsWith("META-INF/services/");
+		modResources.merge(name, new Resource(modId, content), (old, added) -> isService ? old.join(added) : old.modId.equals(modId) ? added : old);
 	}
 
 	@Override
 	protected URLConnection openConnection(URL url) throws FileNotFoundException {
 		String path = url.getPath();
-		byte[] data = modResources.get(path.startsWith("/") ? path.substring(1) : path);
-		if (data == null) throw new FileNotFoundException(path);
-		return new MemoryConnection(url, data);
+		Resource resource = modResources.get(path.startsWith("/") ? path.substring(1) : path);
+		if (resource == null) throw new FileNotFoundException(path);
+		return new MemoryConnection(url, resource.content);
 	}
 
 	private static final class MemoryConnection extends URLConnection {

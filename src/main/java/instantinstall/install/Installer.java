@@ -90,7 +90,7 @@ public final class Installer {
 	private Installer() {}
 
 	public static State state(Project project) {
-		if (waiting.contains(project)) return State.WAITING;
+		if (waiting.stream().anyMatch(other -> other.key().equals(project.key()))) return State.WAITING;
 		State state = states.get(project.key());
 		if (state != null) return state;
 		Library.Entry entry = Library.get(project);
@@ -149,7 +149,7 @@ public final class Installer {
 		run(project, () -> ModSwitch.plan(entry.modId()), plan -> {
 			if (!plan.isPossible() || !plan.needs().isEmpty()) keep(project, plan);
 			else ask("remove", project, "", () -> run(project, () -> {
-				ModSwitch.remove(plan, entry.file());
+				ModSwitch.remove(plan, entry.modId());
 				return State.REMOVED;
 			}, state -> states.put(project.key(), state)));
 		});
@@ -372,19 +372,18 @@ public final class Installer {
 		});
 	}
 
-	/** After a profile was used: other versions of mods may start now. */
+	/** Before a profile is used: other versions of mods may start then. */
 	static void forgetRestarts() {
 		states.values().removeIf(state -> state == State.AFTER_RESTART);
 	}
 
 	private static <T> CompletableFuture<T> run(Project project, Callable<T> work, Consumer<T> next) {
 		states.put(project.key(), State.WORKING);
-		return inBackground(work).whenCompleteAsync((result, error) -> {
-			if (error == null) {
-				next.accept(result);
-				return;
-			}
-			fail(project, error);
+		return inBackground(work).thenApplyAsync(result -> {
+			next.accept(result);
+			return result;
+		}, minecraft).whenCompleteAsync((result, error) -> {
+			if (error != null) fail(project, error);
 		}, minecraft);
 	}
 

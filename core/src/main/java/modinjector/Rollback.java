@@ -75,6 +75,8 @@ public final class Rollback {
 	public static <T> Runnable snapshot(Collection<T> collection) {
 		List<T> copy = new ArrayList<>(collection);
 		return () -> {
+			collection.removeIf(item -> !copy.contains(item));
+			if (List.copyOf(collection).equals(copy)) return; // the game may be reading it, so it must not be empty even for a moment
 			collection.clear();
 			collection.addAll(copy);
 		};
