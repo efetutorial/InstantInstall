@@ -235,7 +235,7 @@ public final class Installer {
 	private static boolean loadAndSave(List<ModFile> files) {
 		try {
 			ModSwitch.turnOn(neededBy(files));
-			if (!files.isEmpty() && !NativeCore.load(files, Set.of())) return false; // empty - everything is loaded already
+			if (!files.isEmpty() && !NativeCore.load(files)) return false; // empty - everything is loaded already
 			ModsFolder.save(files); // for the next start of the game
 			return true;
 		} catch (Exception | LinkageError e) {

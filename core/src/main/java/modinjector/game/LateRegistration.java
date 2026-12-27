@@ -31,14 +31,13 @@ public final class LateRegistration {
 
 	private static final String KEYS = "net/fabricmc/fabric/impl/client/keymapping/KeyMappingRegistryImpl";
 	private static final String KEY = "net/minecraft/client/KeyMapping";
-	private static final String HUD = "net/fabricmc/fabric/impl/client/rendering/hud/HudElementRegistryImpl";
 	private static final String PICTURES = "net/fabricmc/fabric/impl/client/rendering/PictureInPictureRendererRegistryImpl";
 
 	public static void allow() {
 		allow(KEYS, "registerKeyMapping", "addKey");
 		allow(PICTURES, "register", "addPicture");
 		allow(KEY + "$Category", "register", null);
-		allow(HUD, "lambda$validateUnique$0", null);
+		allow("net/fabricmc/fabric/impl/client/rendering/hud/HudElementRegistryImpl", "lambda$validateUnique$0", null);
 	}
 
 	/** @param action - a method of this class that gets the first argument of the registration, null if there is nothing to do */
