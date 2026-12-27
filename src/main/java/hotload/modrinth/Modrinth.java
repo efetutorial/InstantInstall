@@ -1,6 +1,8 @@
 package hotload.modrinth;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -12,6 +14,7 @@ import java.net.http.HttpResponse.BodyHandler;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +22,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.LongConsumer;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonDeserializer;
 import com.google.gson.reflect.TypeToken;
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -27,13 +32,20 @@ public final class Modrinth {
 
 	private record SearchResult(List<Project> hits) {}
 
+	private record Member(User user) {
+
+		private record User(String username) {}
+	}
+
 	private static final String API = "https://api.modrinth.com/v2/";
 	private static final int SEARCH_LIMIT = 50;
+	private static final int MAX_PICTURE_SIZE = 10 * 1024 * 1024; // Modrinth accepts pictures up to 5 MB, other sites have larger ones
 	private static final Duration TIMEOUT = Duration.ofSeconds(30);
 	private static final String GAME_VERSION = versionOf("minecraft");
 	private static final String USER_AGENT = "hotload/" + versionOf("hotload");
 
-	private static final Gson gson = new Gson();
+	private static final Gson gson = new GsonBuilder()
+			.registerTypeAdapter(Instant.class, (JsonDeserializer<Instant>) (json, type, context) -> Instant.parse(json.getAsString())).create();
 	private static final HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(TIMEOUT).build();
 
 	private Modrinth() {}
@@ -53,6 +65,16 @@ public final class Modrinth {
 	public static CompletableFuture<List<Project>> projects(Collection<String> ids) {
 		if (ids.isEmpty()) return CompletableFuture.completedFuture(List.of());
 		return get("projects?ids=" + encode(gson.toJson(ids)), new TypeToken<>() {});
+	}
+
+	public static CompletableFuture<Details> details(Project project) {
+		return get("project/" + project.id(), new TypeToken<>() {});
+	}
+
+	/** Names of the people who make the mod. */
+	public static CompletableFuture<List<String>> authors(Project project) {
+		return get("project/" + project.id() + "/members", new TypeToken<List<Member>>() {})
+				.thenApply(members -> members.stream().map(member -> member.user().username()).toList());
 	}
 
 	/** Versions for this version of the game, the newest one is first. */
@@ -81,6 +103,17 @@ public final class Modrinth {
 		}))).thenApply(nothing -> content.toByteArray());
 	}
 
+	/** The file can be on any site. If it is too large, only its beginning comes. */
+	public static CompletableFuture<byte[]> picture(URI address) {
+		return send(request(address), BodyHandlers.ofInputStream()).thenApplyAsync(body -> {
+			try (body) {
+				return body.readNBytes(MAX_PICTURE_SIZE);
+			} catch (IOException e) {
+				throw new UncheckedIOException(e);
+			}
+		});
+	}
+
 	private static <T> CompletableFuture<T> get(String path, TypeToken<T> type) {
 		return send(request(API + path), BodyHandlers.ofString()).thenApply(json -> gson.fromJson(json, type));
 	}
@@ -91,7 +124,11 @@ public final class Modrinth {
 	}
 
 	private static HttpRequest.Builder request(String url) {
-		return HttpRequest.newBuilder(URI.create(url)).header("User-Agent", USER_AGENT).timeout(TIMEOUT);
+		return request(URI.create(url));
+	}
+
+	private static HttpRequest.Builder request(URI address) {
+		return HttpRequest.newBuilder(address).header("User-Agent", USER_AGENT).timeout(TIMEOUT);
 	}
 
 	private static <T> CompletableFuture<T> send(HttpRequest.Builder request, BodyHandler<T> handler) {

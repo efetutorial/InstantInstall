@@ -1,11 +1,14 @@
 package hotload.modrinth;
 
+import java.time.Instant;
+
 import com.google.gson.annotations.SerializedName;
 
 /**
  * A mod on Modrinth or, with a version and maybe an icon, one that is known only from its own jar.
  *
- * @param slug - address on Modrinth, id of the mod if it is local
+ * @param updated - null if it is local
+ * @param slug    - address on Modrinth, id of the mod if it is local
  */
 public record Project(
 		@SerializedName(value = "project_id", alternate = "id") String id,
@@ -14,6 +17,7 @@ public record Project(
 		String author,
 		String description,
 		long downloads,
+		@SerializedName(value = "date_modified", alternate = "updated") Instant updated,
 		@SerializedName("icon_url") String iconUrl,
 		String version,
 		byte[] icon
