@@ -1,5 +1,6 @@
 package instantinstall.inspection;
 
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 
@@ -22,12 +23,13 @@ import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
 import static modinjector.mixin.Injectors.values;
 
-/** Finds mixins that a running game can't take. */
-final class MixinInspector {
+/** Finds mixins that a running game can't take or can't lose. */
+public final class MixinInspector {
 
 	/** Beginnings of names of the classes that keep chunks of the open world and save it. */
 	private static final List<String> WORLD_CLASSES = List.of(
@@ -55,11 +57,18 @@ final class MixinInspector {
 		return targets(mixin).stream().map(target -> inspect(mixin, target)).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME);
 	}
 
-	/** Whether the open world depends on the class: it is a mixin into what keeps the world, or into methods that save or load its objects. */
-	static boolean changesWorld(byte[] bytecode) {
-		ClassNode node = read(bytecode, ClassReader.SKIP_CODE);
-		List<String> targets = targets(node);
-		return !targets.isEmpty() && (addsEntityData(node) || changesSaves(node)) || targets.stream().anyMatch(target -> changesWorld(node, target));
+	/** Whether the open world depends on the mods: they change what keeps the world, or methods that save or load its objects. */
+	public static boolean changeWorld(Collection<String> mods) {
+		try {
+			for (IMixinInfo mixin : MixinConfigs.usedMixins(mods)) if (changesWorld(MixinConfigs.nodeOf(mixin))) return true;
+			return false;
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	private static boolean changesWorld(ClassNode mixin) {
+		return addsEntityData(mixin) || changesSaves(mixin) || targets(mixin).stream().anyMatch(target -> changesWorld(mixin, target));
 	}
 
 	private static boolean changesSaves(ClassNode node) {
