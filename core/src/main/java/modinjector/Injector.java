@@ -24,6 +24,7 @@ import modinjector.game.LateRegistration;
 import modinjector.game.ResourceReload;
 import modinjector.game.SoundRestart;
 import modinjector.mixin.AddedInterfaces;
+import modinjector.mixin.BuiltClasses;
 import modinjector.mixin.ConstructorHooks;
 import modinjector.mixin.FieldCarriers;
 import modinjector.mixin.FieldStorage;
@@ -89,6 +90,7 @@ public final class Injector {
 			Set<String> ids = new HashSet<>();
 			try {
 				if (!isStarted) start();
+				BuiltClasses.forget();
 				Callbacks.prepare();
 				collect();
 				rollback = snapshot();
@@ -233,18 +235,20 @@ public final class Injector {
 
 	/** All classes change at the same moment. If anything goes wrong before it, nothing changes. */
 	private static void switchHooks(Collection<String> off, Collection<String> on) {
-		Runnable rollback = () -> {};
+		Runnable rollback = () -> {}, restoreBefore = BuiltClasses.snapshot();
 		try {
 			collect();
 			rollback = snapshot();
+			Set<ClassNode> before = MixinConfigs.mixinsWithoutHooks();
 			Set<Class<?>> changed = MixinConfigs.switchHooks(off, false);
 			changed.addAll(MixinConfigs.switchHooks(on, true));
 			addDependentTargets(changed);
-			rebuild(changed, Map.of());
-			applyRedefinitions();
+			Set<ClassNode> after = MixinConfigs.mixinsWithoutHooks();
+			BuiltClasses.change(before, after, restoreBefore, () -> rebuild(changed, Map.of()));
 			forgetAddedMethods();
 			for (Class<?> target : changed) expose(target);
 		} catch (Throwable e) {
+			restoreBefore.run();
 			rollback.run();
 			attempt(() -> MixinConfigs.switchHooks(off, true));
 			attempt(() -> MixinConfigs.switchHooks(on, false));
