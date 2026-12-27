@@ -34,7 +34,7 @@ public final class AccessWideners {
 
 	/** Members of an access widener whose classes are already loaded: name + desc (owner + name + desc for constructors). */
 	private static final Set<String> widened = ConcurrentHashMap.newKeySet();
-	/** Those of them that even subclasses can't use, owner + "." + name + desc. */
+	/** Those of them that even subclasses can't use or write to, owner + "." + name + desc. */
 	private static final Set<String> hidden = ConcurrentHashMap.newKeySet();
 	/** Loaded final classes that mods extend. They stay open even if the mod fails to load. */
 	private static final Set<String> opened = new LinkedHashSet<>();
@@ -125,7 +125,7 @@ public final class AccessWideners {
 		if (entry.name != null) widened.add(memberKey(entry.owner, entry.name, entry.desc));
 
 		Class<?> owner = findClass(entry.owner);
-		if (entry.name != null && isHidden(owner, entry)) hidden.add(hiddenKey(owner, entry.name, entry.desc));
+		if (entry.name != null && (entry.access.endsWith("mutable") || isHidden(owner, entry))) hidden.add(hiddenKey(owner, entry.name, entry.desc));
 		List<ClassNode> children = ModClasses.all().stream().filter(node -> node.superName.equals(entry.owner) || node.interfaces.contains(entry.owner)).toList();
 		if (entry.isConstructor() && !children.isEmpty()) openPrivateConstructor(owner, entry);
 
