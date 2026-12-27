@@ -21,6 +21,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
+import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
@@ -37,6 +38,9 @@ final class MixinInspector {
 			"net/minecraft/world/level/chunk/",
 			"net/minecraft/world/level/storage/"
 	);
+
+	/** The only method of these classes that never runs while the world is open. */
+	private static final String DELETE_WORLD = "deleteLevel";
 
 	/** Their objects live in the open world. The next world gets new ones, made by constructors that mixins have changed already. */
 	private static final List<Class<?>> WORLD_OBJECTS = List.of(BlockEntity.class, Entity.class, Level.class, MinecraftServer.class);
@@ -55,11 +59,12 @@ final class MixinInspector {
 	/** Whether the open world depends on the class: it is a mixin into what keeps the world, or into methods that save or load its objects. */
 	static boolean changesWorld(byte[] bytecode) {
 		ClassNode node = read(bytecode, ClassReader.SKIP_CODE);
-		return addsEntityData(node) || changesSaves(node) || targets(node).stream().anyMatch(target -> changesWorld(node, target));
+		List<String> targets = targets(node);
+		return !targets.isEmpty() && (addsEntityData(node) || changesSaves(node)) || targets.stream().anyMatch(target -> changesWorld(node, target));
 	}
 
 	private static boolean changesSaves(ClassNode node) {
-		return !targets(node).isEmpty() && node.methods.stream().filter(method -> (method.access & Opcodes.ACC_ABSTRACT) == 0)
+		return node.methods.stream().filter(method -> (method.access & Opcodes.ACC_ABSTRACT) == 0)
 				.anyMatch(method -> SAVED_DATA.stream().anyMatch(method.desc::contains));
 	}
 
@@ -79,13 +84,28 @@ final class MixinInspector {
 		if (changesConstructor && isCreatedOnce(type) && !runsLate(mixin)) return Support.RESTART;
 		if (addsEntityData(mixin)) return Support.RESTART; // its number may belong to the data of a subclass already
 
-		return changesWorld(mixin, target) ? Support.WORLD_CLOSED : Support.ANY_TIME;
+		return changesConstructor && isWorldObject(type) || isWorldClass(target) ? Support.WORLD_CLOSED : Support.ANY_TIME;
 	}
 
 	private static boolean changesWorld(ClassNode mixin, String target) {
 		Class<?> type = find(target);
-		boolean changesObjects = type != null && changes(mixin, "<init>") && WORLD_OBJECTS.stream().anyMatch(object -> object.isAssignableFrom(type));
-		return changesObjects || WORLD_CLASSES.stream().anyMatch(Names.toMojang(target)::startsWith);
+		if (type == null) return false;
+		boolean needsConstructor = mixin.methods.stream().anyMatch(method -> Injectors.changes(method, "<init>") && !Injectors.preparesObjects(method));
+		return needsConstructor && isWorldObject(type) || isWorldClass(target) && changesOpenWorld(mixin);
+	}
+
+	private static boolean isWorldClass(String name) {
+		return WORLD_CLASSES.stream().anyMatch(Names.toMojang(name)::startsWith);
+	}
+
+	private static boolean isWorldObject(Class<?> type) {
+		return WORLD_OBJECTS.stream().anyMatch(object -> object.isAssignableFrom(type));
+	}
+
+	/** Whether the mixin changes code of a world class, and does not only add fields and methods to it. */
+	private static boolean changesOpenWorld(ClassNode mixin) {
+		return mixin.methods.stream().flatMap(Injectors::annotations).anyMatch(annotation -> annotation.desc.equals(Type.getDescriptor(Overwrite.class))
+				|| values(annotation, "method").stream().anyMatch(method -> !method.toString().startsWith(DELETE_WORLD)));
 	}
 
 	/** Whether the injector can call everything that the mixin adds to the constructor after loading. */
