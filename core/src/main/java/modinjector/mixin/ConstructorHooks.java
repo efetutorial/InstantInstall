@@ -3,8 +3,10 @@ package modinjector.mixin;
 import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import modinjector.mods.ModClasses;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
@@ -13,7 +15,14 @@ import org.objectweb.asm.tree.VarInsnNode;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import static modinjector.mixin.MixinConfigs.mixinTargets;
+import static modinjector.bytecode.ClassTools.findTarget;
+import static modinjector.bytecode.Methods.withSelf;
+import static modinjector.bytecode.Reflection.get;
+import static modinjector.bytecode.Reflection.invoke;
+import static modinjector.mixin.Injectors.annotations;
+import static modinjector.mixin.Injectors.changes;
+import static modinjector.mixin.Injectors.values;
+import static modinjector.mixin.MixinConfigs.mixinsOf;
 
 /** Mods use the end of a constructor as an event "the object is ready". For an object that exists already they can get it later. */
 public final class ConstructorHooks {
@@ -21,8 +30,16 @@ public final class ConstructorHooks {
 	/** The annotation of such a hook has no other parameters in "at", like a shift. */
 	private static final List<List<Object>> ENDS = List.of(List.of("value", "TAIL"), List.of("value", "RETURN"));
 
-	/** Whether the method runs at the end of the constructor and needs nothing except the object. */
+	/** From MixinExtras, which the injector is compiled without. */
+	private static final String MODIFY_VALUE = "Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;";
+
+	/** Whether the method waits for something that has happened already and needs nothing that is gone. */
 	public static boolean canRunLate(MethodNode hook) {
+		return waitsForEnd(hook) || waitsForResources(hook);
+	}
+
+	/** Whether the method runs at the end of the constructor and needs nothing except the object. */
+	private static boolean waitsForEnd(MethodNode hook) {
 		if (hook.visibleAnnotations == null || hook.visibleAnnotations.size() != 1) return false;
 		AnnotationNode inject = hook.visibleAnnotations.get(0);
 		if (!inject.desc.equals(Type.getDescriptor(Inject.class))) return false;
@@ -32,8 +49,19 @@ public final class ConstructorHooks {
 				&& !usesArguments(hook);
 	}
 
-	private static List<?> values(AnnotationNode annotation, String name) {
-		return (List<?>) annotation.values.get(annotation.values.indexOf(name) + 1);
+	/** Whether the method only looks at the first loading of resources, usually to do something after it. */
+	private static boolean waitsForResources(MethodNode hook) {
+		Type reload = Type.getType(findTarget("net/minecraft/server/packs/resources/ReloadInstance"));
+		return changes(hook, "<init>") && annotations(hook).allMatch(annotation -> annotation.desc.equals(MODIFY_VALUE))
+				&& hook.desc.equals(Type.getMethodDescriptor(reload, reload)) && returnsArgument(hook);
+	}
+
+	private static boolean returnsArgument(MethodNode method) {
+		for (var insn : method.instructions) {
+			if (insn.getOpcode() == Opcodes.ASTORE && ((VarInsnNode) insn).var == 1) return false;
+			if (insn.getOpcode() == Opcodes.ARETURN && !(insn.getPrevious() instanceof VarInsnNode result && result.var == 1)) return false;
+		}
+		return true;
 	}
 
 	private static boolean usesArguments(MethodNode method) {
@@ -47,22 +75,29 @@ public final class ConstructorHooks {
 		String target = Type.getInternalName(object.getClass());
 		Class<?> handlers = MixinApplier.handlersOf(target);
 		if (handlers == null) return;
-		for (String name : ModClasses.mixins()) {
-			String mod = ModClasses.owner(name);
-			ClassNode mixin = ModClasses.get(name);
-			if (!mods.contains(mod) || !mixinTargets(mixin).contains(target)) continue;
+		for (ClassNode mixin : mixinsOf(mods, target)) {
+			String mod = ModClasses.owner(mixin.name);
 			for (MethodNode hook : mixin.methods) {
 				if (!canRunLate(hook)) continue;
+				Object argument = waitsForResources(hook) ? finishedReload(object) : null; // the others don't use theirs
+				String desc = withSelf(target, hook.desc);
 				for (Method method : handlers.getMethods()) {
-					if (method.getName().startsWith("handler$") && method.getName().endsWith("$" + mod + "$" + hook.name)) call(method, object);
+					if (method.getName().endsWith("$" + mod + "$" + hook.name) && Type.getMethodDescriptor(method).equals(desc)) call(method, object, argument);
 				}
 			}
 		}
 	}
 
-	private static void call(Method hook, Object object) throws ReflectiveOperationException {
-		Object[] arguments = new Object[hook.getParameterCount()]; // the others are not used
+	/** The game doesn't keep the real one. Without listeners there is nothing to wait for. */
+	private static Object finishedReload(Object client) throws ReflectiveOperationException {
+		return invoke(findTarget("net/minecraft/server/packs/resources/SimpleReloadInstance"), "create",
+				get(client, "resourceManager"), List.of(), client, client, CompletableFuture.completedFuture(null), false);
+	}
+
+	private static void call(Method hook, Object object, Object argument) throws ReflectiveOperationException {
+		Object[] arguments = new Object[hook.getParameterCount()];
 		arguments[0] = object;
+		arguments[1] = argument;
 		hook.invoke(null, arguments);
 	}
 }
