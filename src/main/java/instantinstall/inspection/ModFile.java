@@ -27,7 +27,7 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 
 	/** Blocks, items, entities and everything else that is saved in the world has files in these folders. */
 	private static final Pattern WORLD_CONTENT = Pattern.compile(
-			"(assets/[^/]+/(blockstates|items)|data/[^/]+/(dimension|dimension_type|enchantment|loot_table|worldgen))/.+\\.json"
+			"(assets/[^/]+/(blockstates|models/item)|data/[^/]+/(dimension|dimension_type|enchantment|loot_table|worldgen))/.+\\.json"
 	);
 
 	public static ModFile read(String name, byte[] content) throws IOException {
