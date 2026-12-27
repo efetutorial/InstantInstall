@@ -27,8 +27,8 @@ public final class InstallerScreen extends Screen {
 
 	private static final int HEADER_HEIGHT = 48;
 	private static final int HEADER_SPACING = 4;
-	private static final int FOOTER_SPACING = 4;
-	private static final int BUTTON_WIDTH = 90;
+	private static final int BUTTON_WIDTH = 60; // five of them fit into the narrowest window, 320
+	private static final int UPDATE_WIDTH = 90;
 	private static final int MENU_WIDTH = 96;
 	private static final int SEARCH_DELAY_TICKS = 6; // 0.3 s, so that not every letter is a request
 
@@ -54,56 +54,68 @@ public final class InstallerScreen extends Screen {
 
 	@Override
 	protected void init() {
-		HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, HEADER_HEIGHT, HeaderAndFooterLayout.DEFAULT_HEADER_AND_FOOTER_HEIGHT);
+		HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, HEADER_HEIGHT, 0);
 		LinearLayout header = layout.addToHeader(LinearLayout.vertical().spacing(HEADER_SPACING));
 		header.defaultCellSetting().alignHorizontallyCenter();
 		LinearLayout views = header.addChild(LinearLayout.horizontal().spacing(HEADER_SPACING));
 		views.addChild(viewButton("browse", false));
 		views.addChild(viewButton("installed", true));
+		views.addChild(button(Component.translatable("hotload.profiles"), () -> minecraft.gui.setScreen(new ProfilesScreen(this))));
+		views.addChild(button(Component.translatable("hotload.settings"), () -> minecraft.gui.setScreen(new SettingsScreen(this))));
+		views.addChild(button(CommonComponents.GUI_DONE, this::onClose));
 		LinearLayout filters = header.addChild(LinearLayout.horizontal().spacing(HEADER_SPACING));
-		int menusWidth = showsInstalled ? BUTTON_WIDTH : 2 * MENU_WIDTH + HEADER_SPACING;
+		int menusWidth = showsInstalled ? UPDATE_WIDTH : MENU_WIDTH;
 		int searchWidth = ProjectList.rowWidth(width) - menusWidth - HEADER_SPACING;
 		Component hint = Component.translatable(showsInstalled ? "hotload.search.installed" : "hotload.search");
 		EditBox search = filters.addChild(new EditBox(font, searchWidth, Button.DEFAULT_HEIGHT, hint));
 		search.setHint(hint.copy().withColor(CommonColors.GRAY));
 		search.setValue(query);
 		search.setResponder(this::searchLater);
-		updateAll = Button.builder(Component.translatable("hotload.update_all"), button -> Installer.updateAll(projects)).width(BUTTON_WIDTH).build();
+		updateAll = Button.builder(Component.translatable("hotload.update_all"), button -> Installer.updateAll(projects)).width(UPDATE_WIDTH).build();
 		if (showsInstalled) {
 			filters.addChild(updateAll);
 		} else {
-			filters.addChild(Menu.button(this, MENU_WIDTH, Category.values(), category, Category::label, value -> {
-				category = value;
-				rebuildWidgets();
-				search();
-			}));
 			filters.addChild(Menu.button(this, MENU_WIDTH, Sorting.values(), sorting, Sorting::label, value -> {
 				sorting = value;
 				rebuildWidgets();
 				search();
 			}));
 		}
-		list = layout.addToContents(new ProjectList(minecraft, width, layout.getContentHeight(), layout.getHeaderHeight(), icons));
+		LinearLayout content = layout.addToContents(LinearLayout.horizontal());
+		if (!showsInstalled) content.addChild(categories(layout.getContentHeight()));
+		int listWidth = showsInstalled ? width : width - CategoryButton.WIDTH;
+		list = content.addChild(new ProjectList(minecraft, listWidth, layout.getContentHeight(), layout.getHeaderHeight(), icons));
 		list.show(projects, showsInstalled);
-		LinearLayout footer = layout.addToFooter(LinearLayout.horizontal().spacing(FOOTER_SPACING));
-		footer.addChild(Button.builder(Component.translatable("hotload.profiles"), button -> minecraft.gui.setScreen(new ProfilesScreen(this)))
-				.width(BUTTON_WIDTH).build());
-		footer.addChild(Button.builder(Component.translatable("hotload.settings"), button -> minecraft.gui.setScreen(new SettingsScreen(this)))
-				.width(BUTTON_WIDTH).build());
-		footer.addChild(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).width(BUTTON_WIDTH).build());
-
 		layout.arrangeElements();
+		list.updateSizeAndPosition(listWidth, list.getHeight(), list.getX(), list.getY()); // moves its rows too
 		layout.visitWidgets(this::addRenderableWidget);
 		setInitialFocus(search);
 	}
 
+	private LinearLayout categories(int height) {
+		LinearLayout categories = LinearLayout.vertical();
+		int buttonHeight = Math.min(Button.DEFAULT_HEIGHT, height / Category.values().length);
+		for (Category value : Category.values()) {
+			categories.addChild(new CategoryButton(value, buttonHeight, button -> {
+				category = value;
+				rebuildWidgets();
+				search();
+			})).active = value != category;
+		}
+		return categories;
+	}
+
+	private static Button button(Component name, Runnable action) {
+		return Button.builder(name, button -> action.run()).width(BUTTON_WIDTH).build();
+	}
+
 	private Button viewButton(String name, boolean isInstalled) {
-		Button view = Button.builder(Component.translatable("hotload.view." + name), button -> {
+		Button view = button(Component.translatable("hotload.view." + name), () -> {
 			showsInstalled = isInstalled;
 			installed = null; // look again
 			rebuildWidgets();
 			search();
-		}).width(BUTTON_WIDTH).build();
+		});
 		view.active = showsInstalled != isInstalled;
 		return view;
 	}
@@ -155,7 +167,7 @@ public final class InstallerScreen extends Screen {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
 		super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-		if (projects.isEmpty()) graphics.centeredText(font, status, width / 2, list.getY() + list.getHeight() / 2, CommonColors.LIGHT_GRAY);
+		if (projects.isEmpty()) graphics.centeredText(font, status, list.getX() + list.getWidth() / 2, list.getY() + list.getHeight() / 2, CommonColors.LIGHT_GRAY);
 	}
 
 	/** The return from another screen or a new size of the window. */
