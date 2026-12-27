@@ -25,6 +25,7 @@ import org.objectweb.asm.tree.MethodNode;
 
 import static modinjector.bytecode.ClassTools.loadClass;
 import static modinjector.bytecode.ClassTools.toByteArray;
+import static modinjector.bytecode.Methods.loadArguments;
 import static modinjector.mixin.FieldStorage.values;
 
 public final class AddedFields {
@@ -68,20 +69,19 @@ public final class AddedFields {
 		return MethodHandles.explicitCastArguments(handle, type);
 	}
 
-	/** VarHandle of a new field. The JDK has the methods needed for this since version 22. */
+	/** VarHandle of a new field. */
 	public static VarHandle addedVarHandle(Field field, Class<?> owner, String key) throws ReflectiveOperationException {
 		Object template = template(key, field.getType());
 		VarHandle handle = MethodHandles.arrayElementVarHandle(template.getClass());
 		if (Modifier.isStatic(field.getModifiers())) {
-			handle = adapt("insertCoordinates", handle, 0, new Object[] {getCell(key, template, owner), 0});
+			handle = MethodHandles.insertCoordinates(handle, 0, getCell(key, template, owner), 0);
 		} else {
-			handle = adapt("insertCoordinates", handle, 1, new Object[] {0});
 			MethodHandle cell = cellOf(owner, key, template).asType(MethodType.methodType(template.getClass(), owner));
-			handle = adapt("filterCoordinates", handle, 0, new MethodHandle[] {cell});
+			handle = MethodHandles.filterCoordinates(MethodHandles.insertCoordinates(handle, 1, 0), 0, cell);
 		}
 		if (field.getType().isPrimitive() || field.getType() == Object.class) return handle;
 		MethodHandle identity = MethodHandles.identity(Object.class);
-		return adapt("filterValue", handle,
+		return MethodHandles.filterValue(handle,
 				identity.asType(MethodType.methodType(Object.class, field.getType())),
 				identity.asType(MethodType.methodType(field.getType(), Object.class)));
 	}
@@ -131,19 +131,10 @@ public final class AddedFields {
 		MethodNode body = new MethodNode(Opcodes.ACC_PUBLIC, name, desc, null, null);
 		body.visitVarInsn(Opcodes.ALOAD, 0);
 		body.visitFieldInsn(Opcodes.GETFIELD, node.name, "handle", "Ljava/lang/invoke/VarHandle;");
-		int local = 1;
-		for (Type argument : Type.getArgumentTypes(desc)) {
-			body.visitVarInsn(argument.getOpcode(Opcodes.ILOAD), local);
-			local += argument.getSize();
-		}
+		loadArguments(body, desc, 1);
 		body.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/invoke/VarHandle", target, desc, false);
 		body.visitInsn(Type.getReturnType(desc).getOpcode(Opcodes.IRETURN));
 		node.methods.add(body);
-	}
-
-	private static VarHandle adapt(String name, Object... args) throws ReflectiveOperationException {
-		for (Method m : MethodHandles.class.getMethods()) if (m.getName().equals(name)) return (VarHandle) m.invoke(null, args);
-		throw new UnsupportedOperationException("VarHandle of a field added by a mixin needs Java 22");
 	}
 
 	private static Object template(String key, Class<?> type) {
