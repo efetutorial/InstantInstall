@@ -4,11 +4,9 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BinaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.ZipInputStream;
@@ -102,12 +100,12 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 
 	private static Support inspect(LoaderModMetadata metadata, List<ModFile> nested, Map<String, byte[]> files) {
 		Support own = inspect(metadata, files);
-		return nested.stream().filter(mod -> !mod.isLoaded()).map(ModFile::support).reduce(own, BinaryOperator.maxBy(Comparator.naturalOrder()));
+		return nested.stream().filter(mod -> !mod.isLoaded()).map(ModFile::support).reduce(own, Support::and);
 	}
 
 	private static Support inspect(LoaderModMetadata metadata, Map<String, byte[]> files) {
 		if (extendsEnums(files.get(metadata.getClassTweaker()))) return Support.RESTART;
-		return files.entrySet().stream().map(file -> inspect(file.getKey(), file.getValue())).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME);
+		return files.entrySet().stream().map(file -> inspect(file.getKey(), file.getValue())).reduce(Support.ANY_TIME, Support::and);
 	}
 
 	private static Support inspect(String path, byte[] content) {
