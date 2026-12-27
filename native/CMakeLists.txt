@@ -24,11 +24,11 @@ if (WIN32)
 elseif (APPLE)
     set(PLATFORM_SOURCE platform/macos.cc)
     set(JNI_PLATFORM darwin)
-elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+elseif (CMAKE_SYSTEM_NAME MATCHES "Linux|Android")
     set(PLATFORM_SOURCE platform/linux.cc)
     set(JNI_PLATFORM linux)
 else ()
-    message(FATAL_ERROR "Only Windows, Linux and macOS are supported")
+    message(FATAL_ERROR "Only Windows, Linux, Android and macOS are supported")
 endif ()
 
 # Access to JVMTI and HotSpot for the Java part
