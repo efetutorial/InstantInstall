@@ -1,11 +1,9 @@
 package modinjector;
 
-import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -39,7 +37,6 @@ import modinjector.redirect.AccessWideners;
 import modinjector.redirect.CodeRedirector;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
 import net.fabricmc.loader.impl.discovery.ModCandidateImpl;
-import net.fabricmc.loader.impl.metadata.ParseMetadataException;
 import org.objectweb.asm.tree.ClassNode;
 
 import static modinjector.Environment.classLoader;
@@ -80,10 +77,10 @@ public final class Injector {
 	 * Loads mods that may need each other. The game notices nothing until {@link Redefinitions#applyRedefinitions}.
 	 *
 	 * @param jars - whole mods with their nested jars
-	 * @param replaced - ids of loaded mods, the last jar is their new version. The old one works until the new one is ready
+	 * @param updated - id of a loaded mod, the last jar is its new version. The old one works until the new one is ready. null if all mods are new
 	 * @return whether the mods work now, otherwise the game is not changed
 	 */
-	public static boolean load(List<byte[]> jars, Set<String> replaced) {
+	public static boolean load(List<byte[]> jars, String updated) {
 		synchronized (Environment.class) {
 			Runnable rollback = () -> {};
 			Set<String> ids = new HashSet<>();
@@ -95,18 +92,18 @@ public final class Injector {
 				rollback = snapshot();
 				rememberKeys();
 				String folder = nextFolder();
-				List<byte[]> files = replaced.isEmpty() ? jars : renameLast(jars, folder, replaced);
-				Set<Class<?>> released = withParents(removeMixins(replaced));
-				ModRegistry.remove(replaced);
+				Set<Class<?>> released = updated == null ? Set.of() : removeOld(updated);
 
 				Map<ModCandidateImpl, Map<String, byte[]>> mods = new LinkedHashMap<>();
-				for (byte[] jar : files) readMod(jar, "injected mod", mods);
+				for (byte[] jar : jars) {
+					boolean isUpdate = updated != null && jar == jars.get(jars.size() - 1);
+					readMod(isUpdate ? ClassRenamer.rename(jar, folder) : jar, "injected mod", mods);
+				}
 				if (mods.isEmpty()) {
 					System.out.println("[Injector] Nothing to load");
 					return false;
 				}
 				for (ModCandidateImpl mod : mods.keySet()) ids.add(mod.getId());
-				Callbacks.turnOn(ids); // they may have failed to load before
 				Method addMod = FabricLoaderImpl.class.getDeclaredMethod("addMod", ModCandidateImpl.class);
 				addMod.setAccessible(true);
 				for (ModCandidateImpl mod : mods.keySet()) addMod.invoke(FabricLoaderImpl.INSTANCE, mod); // mixin plugins already look for their mod
@@ -115,7 +112,8 @@ public final class Injector {
 				EventReplay events = new EventReplay();
 				boolean hasNewEntries = register(mods); // mixins are enabled last, otherwise the game would call them before the mod is ready
 				applyRedefinitions();
-				if (!replaced.isEmpty()) attempt(() -> Callbacks.replace(replaced, folder));
+				if (updated != null) ModClasses.activate(updated, folder);
+				attempt(() -> Callbacks.turnOn(ids)); // they may have failed to load before
 				attempt(() -> catchUp(mods, ids, changed, events, hasNewEntries));
 				System.out.println("[Injector] Finished");
 				return true;
@@ -124,7 +122,7 @@ public final class Injector {
 				throwable.printStackTrace();
 				discard();
 				rollback.run();
-				ids.removeAll(replaced); // listeners of their new versions don't work yet
+				ids.remove(updated); // the old version goes on, listeners of the new one don't work yet
 				attempt(() -> Callbacks.turnOff(ids, true)); // entrypoints may have added some
 				return false;
 			} finally {
@@ -133,11 +131,10 @@ public final class Injector {
 		}
 	}
 
-	private static List<byte[]> renameLast(List<byte[]> jars, String folder, Set<String> replaced) throws IOException, ParseMetadataException {
-		List<byte[]> result = new ArrayList<>(jars);
-		byte[] updated = result.remove(result.size() - 1);
-		result.add(ClassRenamer.rename(updated, folder, nested -> !replaced.contains(nested) && FabricLoaderImpl.INSTANCE.isModLoaded(nested)));
-		return result;
+	/** @return classes that have lost mixins of the old version */
+	private static Set<Class<?>> removeOld(String mod) throws ReflectiveOperationException {
+		ModRegistry.remove(mod);
+		return withParents(removeMixins(Set.of(mod)));
 	}
 
 	/** The mods work already, here they get what they have missed since the start of the game. An error can't undo the loading anymore. */

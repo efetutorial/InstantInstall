@@ -4,9 +4,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
 
 import modinjector.game.Registries;
 import modinjector.mods.TypeNames;
@@ -30,15 +28,15 @@ import static modinjector.game.Assets.addAssets;
 
 final class ModRegistry {
 
-	/** Fabric forgets the mods, so that their new versions can be registered. */
-	static void remove(Set<String> mods) throws ReflectiveOperationException {
-		Predicate<ModContainerImpl> isRemoved = mod -> mods.contains(mod.getMetadata().getId());
+	/** Fabric forgets the mod, so that its new version can be registered. */
+	static void remove(String id) throws ReflectiveOperationException {
 		FabricLoaderImpl loader = FabricLoaderImpl.INSTANCE;
-		loader.getModsInternal().removeIf(isRemoved);
-		((Map<?, ?>) get(loader, "modMap")).values().removeIf(mod -> isRemoved.test((ModContainerImpl) mod));
+		Object removed = loader.getModContainer(id).orElseThrow();
+		loader.getModsInternal().remove(removed);
+		((Map<?, ?>) get(loader, "modMap")).values().removeIf(mod -> mod == removed); // it may have several names
 		for (Object entrypoints : ((Map<?, ?>) get(get(loader, "entrypointStorage"), "entryMap")).values()) {
 			for (Object entrypoint : List.copyOf((List<?>) entrypoints)) {
-				if (isRemoved.test((ModContainerImpl) invoke(entrypoint, "getModContainer"))) ((List<?>) entrypoints).remove(entrypoint);
+				if (invoke(entrypoint, "getModContainer") == removed) ((List<?>) entrypoints).remove(entrypoint);
 			}
 		}
 	}

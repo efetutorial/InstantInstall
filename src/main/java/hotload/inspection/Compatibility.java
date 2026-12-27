@@ -26,10 +26,10 @@ public final class Compatibility {
 	/**
 	 * Conflicts in the running game.
 	 *
-	 * @param replaced - ids of loaded mods that the files have new versions of, the others stay as they are
+	 * @param updated - id of the loaded mod that will be replaced, the others stay as they are. null if there is none
 	 */
-	public static List<Conflict> now(List<ModFile> files, Set<String> replaced) {
-		List<ModMetadata> loaded = loaded().filter(mod -> !replaced.contains(mod.getId())).toList();
+	public static List<Conflict> now(List<ModFile> files, String updated) {
+		List<ModMetadata> loaded = loaded().filter(mod -> !mod.getId().equals(updated)).toList();
 		List<ModMetadata> added = files.stream().flatMap(ModFile::mods).filter(mod -> loaded.stream().noneMatch(other -> hasId(other, mod.getId()))).toList();
 		return conflicts(added, Stream.concat(loaded.stream(), added.stream()).toList());
 	}

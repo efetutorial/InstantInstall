@@ -59,12 +59,14 @@ public final class ModClasses {
 		return mod == null || folder.equals(activeFolders.getOrDefault(mod, "")) ? mod : INACTIVE;
 	}
 
-	/** From now on the new versions of the mods work and not the old ones. New mods inside of them are in the same folder. */
-	public static void activate(Collection<String> mods, String folder) {
-		for (String mod : mods) activeFolders.put(mod, folder);
-		owners.forEach((name, mod) -> {
-			if (ClassRenamer.folderOf(name).equals(folder)) activeFolders.put(mod, folder);
-		});
+	/** From now on the new version of the mod works and not the old one. */
+	public static void activate(String mod, String folder) {
+		activeFolders.put(mod, folder);
+	}
+
+	/** Whether classes of the mod have other names than in its jar. */
+	public static boolean isRenamed(String mod) {
+		return activeFolders.containsKey(mod);
 	}
 
 	/** The same for any class, also of a mod that was loaded at startup. */

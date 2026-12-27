@@ -3,7 +3,6 @@ package modinjector.game;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -57,17 +56,6 @@ public final class Callbacks {
 		update();
 	}
 
-	/** The listeners of the new versions work from now on, the old ones don't. */
-	public static void replace(Collection<String> mods, String folder) throws ReflectiveOperationException {
-		ModClasses.activate(mods, folder);
-		layers.clear();
-		update();
-	}
-
-	public static boolean areOn(Collection<String> mods) {
-		return Collections.disjoint(off, mods);
-	}
-
 	public static void turnOn(Collection<String> mods) throws ReflectiveOperationException {
 		off.removeAll(mods);
 		broken.removeAll(mods);
@@ -76,6 +64,7 @@ public final class Callbacks {
 
 	/** Events of Fabric prepare the call of their listeners in advance. */
 	private static void update() throws ReflectiveOperationException {
+		layers.clear();
 		for (Object event : Set.copyOf((Set<?>) get(findClass(EVENTS), "ARRAY_BACKED_EVENTS"))) {
 			synchronized (get(event, "lock")) {
 				invoke(event, "update");

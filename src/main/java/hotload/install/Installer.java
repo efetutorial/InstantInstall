@@ -4,7 +4,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -174,7 +173,7 @@ public final class Installer {
 			return;
 		}
 		Support needed = files.stream().map(ModFile::support).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME);
-		if (!ModSwitch.fitNow(files, Set.of())) needed = Support.RESTART; // another version of a library is loaded
+		if (!ModSwitch.fitNow(files, null)) needed = Support.RESTART; // another version of a library is loaded
 		switch (needed) {
 			case ANY_TIME -> load(project, files, isLoaded -> {});
 			case WORLD_CLOSED -> loadWithoutWorld(project, files);
@@ -230,7 +229,7 @@ public final class Installer {
 	private static boolean loadAndSave(List<ModFile> files) {
 		try {
 			ModSwitch.turnOn(ModSwitch.neededBy(files));
-			if (!files.isEmpty() && !NativeCore.load(files, Set.of())) return false; // empty - everything is loaded already
+			if (!files.isEmpty() && !NativeCore.load(files, null)) return false; // empty - everything is loaded already
 			ModsFolder.save(files); // for the next start of the game
 			return true;
 		} catch (Exception | LinkageError e) {

@@ -27,8 +27,6 @@ final class NativeCore {
 	private static final Set<String> running = Collections.synchronizedSet(new LinkedHashSet<>());
 	/** Ids of the mods that the player has turned off in this game. */
 	private static final Set<String> off = ConcurrentHashMap.newKeySet();
-	/** Ids of the mods whose new versions work under other names of classes, code of other mods would find the old ones. */
-	private static final Set<String> updated = ConcurrentHashMap.newKeySet();
 	private static boolean isReady;
 
 	private NativeCore() {}
@@ -41,21 +39,16 @@ final class NativeCore {
 	}
 
 	/**
-	 * @param replaced - ids of loaded mods, the last file is their new version
+	 * @param updated - id of a loaded mod, the last file is its new version. null if all mods are new
 	 * @return false if the mods can't be loaded, the game is not changed then
 	 */
-	static boolean load(List<ModFile> mods, Set<String> replaced) {
+	static boolean load(List<ModFile> mods, String updated) {
 		List<String> ids = mods.stream().flatMap(ModFile::mods).map(ModMetadata::getId)
-				.filter(id -> replaced.contains(id) || !FabricLoader.getInstance().isModLoaded(id)).filter(id -> !running.contains(id)).toList();
+				.filter(id -> id.equals(updated) || !FabricLoader.getInstance().isModLoaded(id)).filter(id -> !running.contains(id)).toList();
 		running.addAll(ids); // they may crash before the loading ends
-		boolean isLoaded = Injector.load(mods.stream().map(ModFile::content).toList(), replaced);
-		if (isLoaded) updated.addAll(replaced);
-		else ids.forEach(running::remove);
+		boolean isLoaded = Injector.load(mods.stream().map(ModFile::content).toList(), updated);
+		if (!isLoaded) ids.forEach(running::remove);
 		return isLoaded;
-	}
-
-	static boolean isUpdated(String mod) {
-		return updated.contains(mod);
 	}
 
 	static void turnOffBroken(Set<String> mods) {
