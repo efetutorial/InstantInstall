@@ -25,7 +25,7 @@ static void RegisterNatives(JNIEnv *env) {
         {(char *) "openField", (char *) "(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/String;)Z", (void *) Guard<OpenField>::Call},
         {(char *) "openConstructor", (char *) "(Ljava/lang/Class;Ljava/lang/reflect/Constructor;)Z", (void *) Guard<OpenConstructor>::Call},
         {(char *) "patchVirtual", (char *) "(Ljava/lang/Class;Ljava/lang/Class;Ljava/lang/reflect/Method;Ljava/lang/Class;Ljava/lang/reflect/Method;)Z", (void *) Guard<PatchVirtual>::Call},
-        {(char *) "watchClasses", (char *) "([Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;)V", (void *) Guard<WatchClasses>::Call},
+        {(char *) "watchClasses", (char *) "([Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;)V", (void *) Guard<WatchClasses>::Call},
         {(char *) "watchField", (char *) "(Ljava/lang/String;Ljava/lang/String;)V", (void *) Guard<WatchField>::Call},
     };
     LocalRef<jclass> clazz(env, env->FindClass("modinjector/Natives")); // the class loader of the class that has called System.load
