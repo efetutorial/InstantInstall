@@ -9,7 +9,7 @@ val java = providers.gradleProperty("java").get()
 val fabricApi = providers.gradleProperty("fabricApi").get()
 val modMenu = providers.gradleProperty("modMenu").get()
 
-version = "1.0.1+$minecraft"
+version = "1.0.2+$minecraft"
 
 repositories {
     maven("https://maven.terraformersmc.com/releases/") { content { includeGroup("com.terraformersmc") } }
