@@ -49,6 +49,11 @@ public final class ModClasses {
 		if (isTaken) throw new IllegalStateException(modId + " has failed to load before, the JVM would use its old classes until a restart");
 	}
 
+	/** Whether the class came from a mod that has failed to load. Only the JVM still knows it. */
+	public static boolean isLeftover(String name) {
+		return owners.containsKey(name) && !contains(name);
+	}
+
 	/** Id of the mod that the class came from, null if it is not from a loaded mod. */
 	public static String owner(String className) {
 		int lambda = className.indexOf("$$Lambda"); // the JVM makes such classes and names them after the class with the lambda

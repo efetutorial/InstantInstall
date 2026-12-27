@@ -1,8 +1,10 @@
 package modinjector.mixin;
 
+import java.lang.invoke.CallSite;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.invoke.MutableCallSite;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
@@ -13,11 +15,13 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import modinjector.Rollback;
 import modinjector.mods.ModClasses;
 import modinjector.mods.TypeNames;
 import modinjector.redirect.CodeRedirector.Target;
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.ClassNode;
@@ -51,8 +55,14 @@ public final class MethodOverrides {
 
 	/** name + desc of JDK methods overridden by mixins -> name. */
 	private static final Map<String, String> virtualOverrides = Rollback.map();
+	/** child.name + desc -> the call of the newest override. The method tables of the class are changed only for the first one. */
+	private static final Map<String, MutableCallSite> virtualCalls = new ConcurrentHashMap<>();
+	private static final String LINK_VIRTUAL_DESC = MethodType.methodType(CallSite.class, MethodHandles.Lookup.class, String.class, MethodType.class, String.class)
+			.toMethodDescriptorString();
 	/** owner.name + desc -> the class with the original body of a method that has got a jump to an override. */
 	private static final Map<String, Class<?>> originals = Rollback.map();
+	/** Class of a mod -> its code without jumps. The game can be built again from the original classes, but these are prepared for the injector. */
+	private static final Map<Class<?>, byte[]> cleanModClasses = Rollback.map();
 	/** Overrides of methods that can't be overridden normally. */
 	private static final List<ForcedOverride> forcedOverrides = Rollback.list();
 	private static final String OVERRIDE = "$override";
@@ -85,13 +95,24 @@ public final class MethodOverrides {
 	}
 
 	static Runnable snapshot() {
-		return Rollback.snapshot(originals);
+		Runnable jumps = Rollback.snapshot(originals);
+		Map<MutableCallSite, MethodHandle> targets = new HashMap<>();
+		for (MutableCallSite call : virtualCalls.values()) targets.put(call, call.getTarget());
+		return () -> {
+			jumps.run();
+			targets.forEach(MutableCallSite::setTarget);
+		};
 	}
 
 	/** Called before target is rebuilt: its methods lose the jumps. */
 	public static void forgetOriginals(Class<?> target) {
 		String prefix = Type.getInternalName(target) + ".";
 		originals.keySet().removeIf(method -> method.startsWith(prefix));
+	}
+
+	/** The class of a mod before it got jumps, null if it has none. */
+	static byte[] withoutJumps(Class<?> clazz) {
+		return cleanModClasses.get(clazz);
 	}
 
 	/** Whether methods of the class jump to overrides that mixins added to its subclasses. */
@@ -115,6 +136,10 @@ public final class MethodOverrides {
 				if (inherited == null) continue;
 
 				String original = Type.getMethodDescriptor(inherited);
+				if (parent.getClassLoader() != classLoader) {
+					overrideVirtual(parent, m.getName(), original, owner, MethodHandles.lookup().unreflect(m));
+					break;
+				}
 				String type = withSelf(Type.getInternalName(parent), original);
 				override(parent, m.getName(), original, owner,
 						dynamicCall(type, Opcodes.INVOKESTATIC, Type.getInternalName(handler), m.getName(), desc, owner));
@@ -135,12 +160,9 @@ public final class MethodOverrides {
 	/** Adds to the beginning of parent.name: if (this instanceof child) return call(this, args). */
 	private static void override(Class<?> parent, String name, String desc, String child, InvokeDynamicInsnNode call) throws Exception {
 		String owner = Type.getInternalName(parent);
-		if (parent.getClassLoader() != classLoader) {
-			overrideVirtual(parent, name, desc, child, call);
-			return;
-		}
-
-		ClassNode node = readClass(classBytes(parent));
+		byte[] bytes = classBytes(parent);
+		if (ModClasses.contains(owner)) cleanModClasses.putIfAbsent(parent, bytes);
+		ClassNode node = readClass(bytes);
 		for (MethodNode m : node.methods) {
 			if (!m.name.equals(name) || !m.desc.equals(desc) || m.instructions.size() == 0) continue;
 
@@ -177,14 +199,23 @@ public final class MethodOverrides {
 	 * JDK methods must not be changed: the whole JVM calls them, and hashCode is also native. Instead, a default method of a
 	 * generated interface is placed in the method tables of targetClass and its subclasses, as the JVM does with default methods.
 	 */
-	private static void overrideVirtual(Class<?> parent, String name, String desc, String child, InvokeDynamicInsnNode call) throws Exception {
+	private static void overrideVirtual(Class<?> parent, String name, String desc, String child, MethodHandle handler) throws Exception {
+		String type = withSelf("java/lang/Object", desc), key = child + "." + name + desc;
+		MethodHandle target = handler.asType(MethodType.fromMethodDescriptorString(type, classLoader));
+		MutableCallSite known = virtualCalls.putIfAbsent(key, new MutableCallSite(target));
+		if (known != null) {
+			known.setTarget(target);
+			virtualOverrides.put(name + desc, name);
+			return;
+		}
+
 		ClassNode node = new ClassNode();
 		String holderName = newName("Virtual");
 		node.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT, holderName, null, "java/lang/Object", null);
 		MethodNode body = new MethodNode(Opcodes.ACC_PUBLIC, name, desc, null, null);
-		call.desc = withSelf("java/lang/Object", desc);
-		loadArguments(body, call.desc);
-		body.instructions.add(call);
+		loadArguments(body, type);
+		Handle bootstrap = new Handle(Opcodes.H_INVOKESTATIC, Type.getInternalName(MethodOverrides.class), "linkVirtual", LINK_VIRTUAL_DESC, false);
+		body.visitInvokeDynamicInsn(name, type, bootstrap, key);
 		body.visitInsn(Type.getReturnType(desc).getOpcode(Opcodes.IRETURN));
 		node.methods.add(body);
 		Class<?> holder = loadClass(toByteArray(node, true));
@@ -193,9 +224,18 @@ public final class MethodOverrides {
 		Method original = null;
 		for (Method m : parent.getDeclaredMethods()) if (m.getName().equals(name) && Type.getMethodDescriptor(m).equals(desc)) original = m;
 		boolean done = patchVirtual(findClass(child), parent, original, holder, holder.getDeclaredMethods()[0]);
-		if (done) virtualOverrides.put(name + desc, name);
-		if (done) redefineClass(parent, classBytes(parent)); // drops the code where the JIT has already inlined the old method
+		if (done) {
+			virtualOverrides.put(name + desc, name);
+			redefineClass(parent, classBytes(parent)); // drops the code where the JIT has already inlined the old method
+		} else {
+			virtualCalls.remove(key);
+		}
 		System.out.println("[Injector] " + (done ? "Override " : "This JVM can't override ") + parent.getName() + "." + name + desc + " in " + child);
+	}
+
+	/** Bootstrap for {@link #overrideVirtual}. */
+	public static CallSite linkVirtual(MethodHandles.Lookup lookup, String name, MethodType type, String key) {
+		return virtualCalls.get(key);
 	}
 
 	/** A super call that knows about methods the classes do not really have. null - call it the usual way. */
