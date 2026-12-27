@@ -2,13 +2,13 @@
 
 **Install Fabric mods without leaving the game.**
 
-You are in your world and want a zoom mod. Normally you would save, quit, open a browser, download a file, find the `mods` folder and start Minecraft again. With Hotload you press **Get Mods**, type "zoom", press **Install**, and keep playing. The mod already works.
+You are in your world and want a zoom mod. Normally you would save, quit, open a browser, download a file, find the `mods` folder and start Minecraft again. With Hotload you open its list of mods, type "zoom", press **Install**, and keep playing. The mod already works.
 
 ![Searching for mods inside Minecraft](docs/list.png)
 
 ## How to use it
 
-1. Open [Mod Menu](https://modrinth.com/mod/modmenu) and press **Get Mods**.
+1. Open [Mod Menu](https://modrinth.com/mod/modmenu) select **Hotload** and press its settings button.
 2. Search [Modrinth](https://modrinth.com), or just look through the most popular mods.
 3. Press **Install**, or click the mod first to see its description and pictures.
 
