@@ -50,11 +50,13 @@ public final class Modrinth {
 
 	private Modrinth() {}
 
-	/** Mods for this version of the game. */
-	public static CompletableFuture<List<Project>> search(String query, Sorting sorting) {
+	/** Mods for this version of the game. Libraries are only for other mods, so they are found only by their names. */
+	public static CompletableFuture<List<Project>> search(String query, Category category, Sorting sorting) {
+		String kind = category != Category.ALL ? "categories:" + category.id() : query.isBlank() ? "categories!=library" : "categories:fabric";
 		String facets = gson.toJson(List.of(
 				List.of("project_type:mod"),
 				List.of("categories:fabric"),
+				List.of(kind),
 				List.of("versions:" + GAME_VERSION),
 				List.of("client_side:required", "client_side:optional")
 		));

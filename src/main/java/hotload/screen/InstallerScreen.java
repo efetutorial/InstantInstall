@@ -8,14 +8,13 @@ import java.util.concurrent.CompletableFuture;
 
 import hotload.install.Installer;
 import hotload.install.Installer.State;
+import hotload.modrinth.Category;
 import hotload.modrinth.Modrinth;
 import hotload.modrinth.Project;
 import hotload.modrinth.Sorting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
@@ -29,14 +28,13 @@ public final class InstallerScreen extends Screen {
 	private static final int HEADER_HEIGHT = 48;
 	private static final int HEADER_SPACING = 4;
 	private static final int FOOTER_SPACING = 4;
-	private static final int FOOTER_BUTTON_WIDTH = 68; // three of them and the wide one fit into the narrowest window, 320
-	private static final int SHOW_WIDTH = 100;
-	private static final int SEARCH_WIDTH = 200;
-	private static final int SORTING_WIDTH = 110;
+	private static final int BUTTON_WIDTH = 90;
+	private static final int MENU_WIDTH = 96;
 	private static final int SEARCH_DELAY_TICKS = 6; // 0.3 s, so that not every letter is a request
 
 	private final Screen parent;
 	private String query = "";
+	private Category category = Category.ALL;
 	private Sorting sorting = Sorting.DOWNLOADS;
 	private boolean showsInstalled;
 	private CompletableFuture<List<Project>> installed;
@@ -59,39 +57,55 @@ public final class InstallerScreen extends Screen {
 		HeaderAndFooterLayout layout = new HeaderAndFooterLayout(this, HEADER_HEIGHT, HeaderAndFooterLayout.DEFAULT_HEADER_AND_FOOTER_HEIGHT);
 		LinearLayout header = layout.addToHeader(LinearLayout.vertical().spacing(HEADER_SPACING));
 		header.defaultCellSetting().alignHorizontallyCenter();
-		header.addChild(new StringWidget(title, font));
+		LinearLayout views = header.addChild(LinearLayout.horizontal().spacing(HEADER_SPACING));
+		views.addChild(viewButton("browse", false));
+		views.addChild(viewButton("installed", true));
 		LinearLayout filters = header.addChild(LinearLayout.horizontal().spacing(HEADER_SPACING));
-		EditBox search = filters.addChild(new EditBox(font, SEARCH_WIDTH, Button.DEFAULT_HEIGHT, Component.translatable("hotload.search")));
-		search.setHint(Component.translatable("hotload.search").withColor(CommonColors.GRAY));
+		int menusWidth = showsInstalled ? BUTTON_WIDTH : 2 * MENU_WIDTH + HEADER_SPACING;
+		int searchWidth = ProjectList.rowWidth(width) - menusWidth - HEADER_SPACING;
+		Component hint = Component.translatable(showsInstalled ? "hotload.search.installed" : "hotload.search");
+		EditBox search = filters.addChild(new EditBox(font, searchWidth, Button.DEFAULT_HEIGHT, hint));
+		search.setHint(hint.copy().withColor(CommonColors.GRAY));
 		search.setValue(query);
 		search.setResponder(this::searchLater);
-		updateAll = Button.builder(Component.translatable("hotload.update_all"), button -> Installer.updateAll(projects)).width(SORTING_WIDTH).build();
-		if (showsInstalled) filters.addChild(updateAll);
-		else filters.addChild(CycleButton.builder(Sorting::label, sorting)
-				.withValues(Sorting.values())
-				.create(0, 0, SORTING_WIDTH, Button.DEFAULT_HEIGHT, Component.translatable("hotload.sorting"), (button, value) -> {
-					sorting = value;
-					search();
-				}));
+		updateAll = Button.builder(Component.translatable("hotload.update_all"), button -> Installer.updateAll(projects)).width(BUTTON_WIDTH).build();
+		if (showsInstalled) {
+			filters.addChild(updateAll);
+		} else {
+			filters.addChild(Menu.button(this, MENU_WIDTH, Category.values(), category, Category::label, value -> {
+				category = value;
+				rebuildWidgets();
+				search();
+			}));
+			filters.addChild(Menu.button(this, MENU_WIDTH, Sorting.values(), sorting, Sorting::label, value -> {
+				sorting = value;
+				rebuildWidgets();
+				search();
+			}));
+		}
 		list = layout.addToContents(new ProjectList(minecraft, width, layout.getContentHeight(), layout.getHeaderHeight(), icons));
 		list.show(projects);
 		LinearLayout footer = layout.addToFooter(LinearLayout.horizontal().spacing(FOOTER_SPACING));
-		footer.addChild(CycleButton.booleanBuilder(Component.translatable("hotload.show.installed"), Component.translatable("hotload.show.all"), showsInstalled)
-				.create(0, 0, SHOW_WIDTH, Button.DEFAULT_HEIGHT, Component.translatable("hotload.show"), (button, value) -> {
-					showsInstalled = value;
-					installed = null; // look again
-					rebuildWidgets();
-					search();
-				}));
 		footer.addChild(Button.builder(Component.translatable("hotload.profiles"), button -> minecraft.gui.setScreen(new ProfilesScreen(this)))
-				.width(FOOTER_BUTTON_WIDTH).build());
+				.width(BUTTON_WIDTH).build());
 		footer.addChild(Button.builder(Component.translatable("hotload.settings"), button -> minecraft.gui.setScreen(new SettingsScreen(this)))
-				.width(FOOTER_BUTTON_WIDTH).build());
-		footer.addChild(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).width(FOOTER_BUTTON_WIDTH).build());
+				.width(BUTTON_WIDTH).build());
+		footer.addChild(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).width(BUTTON_WIDTH).build());
 
 		layout.arrangeElements();
 		layout.visitWidgets(this::addRenderableWidget);
 		setInitialFocus(search);
+	}
+
+	private Button viewButton(String name, boolean isInstalled) {
+		Button view = Button.builder(Component.translatable("hotload.view." + name), button -> {
+			showsInstalled = isInstalled;
+			installed = null; // look again
+			rebuildWidgets();
+			search();
+		}).width(BUTTON_WIDTH).build();
+		view.active = showsInstalled != isInstalled;
+		return view;
 	}
 
 	private void searchLater(String text) {
@@ -109,7 +123,7 @@ public final class InstallerScreen extends Screen {
 	private void search() {
 		int number = ++searches;
 		show(List.of(), Component.translatable("hotload.searching"));
-		(showsInstalled ? findInstalled() : Modrinth.search(query, sorting)).whenCompleteAsync((found, error) -> {
+		(showsInstalled ? findInstalled() : Modrinth.search(query, category, sorting)).whenCompleteAsync((found, error) -> {
 			if (number != searches) return; // the text has changed since then
 			if (error != null) show(List.of(), Problems.describe(error));
 			else show(found, Component.translatable("hotload.nothing_found"));
