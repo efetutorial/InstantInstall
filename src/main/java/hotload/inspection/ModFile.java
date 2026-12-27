@@ -1,5 +1,6 @@
 package hotload.inspection;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -12,11 +13,13 @@ import java.util.Set;
 import java.util.function.BinaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import java.util.zip.ZipInputStream;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import modinjector.mods.ModReader;
 import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.metadata.ModMetadata;
 import net.fabricmc.loader.impl.metadata.LoaderModMetadata;
 import net.fabricmc.loader.impl.metadata.NestedJarEntry;
@@ -24,6 +27,9 @@ import net.fabricmc.loader.impl.metadata.ParseMetadataException;
 
 /** A downloaded jar. */
 public record ModFile(String name, byte[] content, LoaderModMetadata metadata, List<ModFile> nested, Support support, boolean changesSaves) {
+
+	/** Of a jar and of all that is in it. No mod is close to it, and the game usually has only 2-4 GB of memory. */
+	public static final long MAX_SIZE = 512 * 1024 * 1024;
 
 	private static final Gson gson = new Gson();
 	private static final Map<String, Support> knownMods = readKnownMods();
@@ -34,6 +40,7 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 	);
 
 	public static ModFile read(String name, byte[] content) throws IOException {
+		checkSize(name, content);
 		Map<String, byte[]> files = ModReader.readJar(content);
 		LoaderModMetadata metadata = readMetadata(files.get("fabric.mod.json"), name);
 		List<ModFile> nested = new ArrayList<>();
@@ -42,6 +49,17 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 			if (file != null) nested.add(read(jar.getFile(), file));
 		}
 		return new ModFile(name, content, metadata, nested, inspect(metadata, nested, files), changesSaves(files));
+	}
+
+	/** A small archive can unpack to more than fits into the memory. */
+	private static void checkSize(String name, byte[] jar) throws IOException {
+		long size = 0;
+		try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(jar))) {
+			while (zip.getNextEntry() != null) {
+				size += zip.skip(MAX_SIZE - size);
+				if (size == MAX_SIZE) throw new IOException(name + " is too big");
+			}
+		}
 	}
 
 	/** @param json - null if the jar has no metadata */
@@ -74,6 +92,12 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 
 	public boolean hasId(String id) {
 		return Compatibility.hasId(metadata, id);
+	}
+
+	/** Fabric does not start with another mod that has the id of the game or of Java. */
+	public boolean replacesGame() {
+		return FabricLoader.getInstance().getAllMods().stream().map(ModContainer::getMetadata).filter(mod -> mod.getType().equals("builtin"))
+				.anyMatch(game -> mods().anyMatch(mod -> Compatibility.hasId(mod, game.getId())));
 	}
 
 	/** This mod and the ones inside its jar. */
