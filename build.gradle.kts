@@ -39,7 +39,7 @@ tasks.withType<JavaCompile>().configureEach {
 
 /** Names of Mojang that the code uses as strings, for modinjector.game.Names. */
 val collectNames = tasks.register("collectNames") {
-    val sources = files("core/src/main/java", "src/main/java/hotload/inspection/MixinInspector.java").asFileTree
+    val sources = files("core/src/main/java", "src/main/java/instantinstall/inspection/MixinInspector.java").asFileTree
     val mappings = LoomGradleExtension.get(project).mappingConfiguration.tinyMappings
     val result = layout.buildDirectory.file("names/names.properties")
     inputs.files(sources)
