@@ -5,6 +5,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Map;
 import java.util.Properties;
 
 import net.fabricmc.loader.api.FabricLoader;
@@ -26,33 +28,39 @@ final class Shaders {
 
 	/** The player can also choose shaders on the screen of Iris. */
 	static void refresh() throws IOException {
+		settings = read();
+	}
+
+	private static Properties read() throws IOException {
 		Properties current = new Properties();
 		if (Files.exists(SETTINGS)) {
 			try (InputStream file = Files.newInputStream(SETTINGS)) {
 				current.load(file);
 			}
 		}
-		settings = current;
+		return current;
 	}
 
 	static void turnOn(String pack) throws IOException {
-		change(PACK, pack);
-		change(ENABLED, "true");
+		change(Map.of(PACK, pack, ENABLED, "true"));
 		apply();
 	}
 
 	static void turnOff() throws IOException {
-		change(ENABLED, "false");
+		change(Map.of(ENABLED, "false"));
 		apply();
 	}
 
-	private static void change(String name, String value) throws IOException {
-		refresh();
-		settings.setProperty(name, value);
+	private static void change(Map<String, String> changes) throws IOException {
+		Properties changed = read();
+		changed.putAll(changes);
 		Files.createDirectories(SETTINGS.getParent());
-		try (OutputStream file = Files.newOutputStream(SETTINGS)) {
-			settings.store(file, null);
+		Path unfinished = Path.of(SETTINGS + ".part"); // others must not read half of the settings
+		try (OutputStream file = Files.newOutputStream(unfinished)) {
+			changed.store(file, null);
 		}
+		Files.move(unfinished, SETTINGS, StandardCopyOption.REPLACE_EXISTING);
+		settings = changed;
 	}
 
 	/** The API of Iris can't do it: it saves its own settings first. */

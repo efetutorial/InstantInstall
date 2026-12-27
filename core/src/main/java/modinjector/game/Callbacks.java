@@ -73,9 +73,9 @@ public final class Callbacks {
 
 	public static void prepare() throws ClassNotFoundException {
 		if (isPrepared) return;
-		isPrepared = true;
 		change(EVENT, Callbacks::filterListeners);
 		change(HUD_LAYER, Callbacks::hideLayer);
+		isPrepared = true;
 	}
 
 	private static void change(String owner, Consumer<MethodNode> change) throws ClassNotFoundException {

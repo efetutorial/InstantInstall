@@ -22,17 +22,24 @@ public final class Game {
 		Object client = client();
 		List<Object> parts = new ArrayList<>(List.of(client));
 		for (int i = 0; i < parts.size(); i++) { // parts of the parts are added on the way
-			Object owner = parts.get(i);
-			for (Field field : owner.getClass().getDeclaredFields()) {
-				if (Modifier.isStatic(field.getModifiers()) || !Modifier.isFinal(field.getModifiers()) || field.getType().isPrimitive()) continue;
-				field.setAccessible(true);
-				Object part = field.get(owner);
-				if (part == null || parts.stream().anyMatch(known -> known == part)) continue;
-				if (part.getClass().getClassLoader() != client.getClass().getClassLoader()) continue; // mods can't change classes of Java
-				if (owner == client || needs(part.getClass(), client.getClass())) parts.add(part);
+			try {
+				addParts(parts.get(i), client, parts);
+			} catch (LinkageError e) {
+				System.out.println("[Injector] " + parts.get(i).getClass().getName() + " needs a class that is not here: " + e.getMessage());
 			}
 		}
 		return parts;
+	}
+
+	private static void addParts(Object owner, Object client, List<Object> parts) throws ReflectiveOperationException {
+		for (Field field : owner.getClass().getDeclaredFields()) {
+			if (Modifier.isStatic(field.getModifiers()) || !Modifier.isFinal(field.getModifiers()) || field.getType().isPrimitive()) continue;
+			field.setAccessible(true);
+			Object part = field.get(owner);
+			if (part == null || parts.stream().anyMatch(known -> known == part)) continue;
+			if (part.getClass().getClassLoader() != client.getClass().getClassLoader()) continue; // mods can't change classes of Java
+			if (owner == client || needs(part.getClass(), client.getClass())) parts.add(part);
+		}
 	}
 
 	/** Whether objects of the class are made for the client, others can be made for anything. */

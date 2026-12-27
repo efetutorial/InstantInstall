@@ -137,7 +137,7 @@ public final class ModReader {
 		for (Map.Entry<String, byte[]> file : files.entrySet()) {
 			String name = file.getKey();
 			boolean isService = name.startsWith("META-INF/services/");
-			if (isService || !name.startsWith("META-INF/") && !name.equals("fabric.mod.json")) ModResources.add(name, file.getValue());
+			if (isService || !name.startsWith("META-INF/") && !name.equals("fabric.mod.json")) ModResources.add(mod.getId(), name, file.getValue());
 			if (!name.endsWith(".class") || name.startsWith("META-INF/") || name.endsWith("module-info.class")) continue;
 			name = name.substring(0, name.length() - ".class".length());
 			ModClasses.setOwner(name, mod.getId());
