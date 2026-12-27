@@ -14,8 +14,13 @@ import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.FrameNode;
+import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.VarInsnNode;
 
 import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.bytecode.ClassTools.readClass;
@@ -25,11 +30,14 @@ import static modinjector.bytecode.Redefinitions.redefineClass;
 import static modinjector.bytecode.Reflection.get;
 import static modinjector.bytecode.Reflection.invoke;
 
-/** Fabric API calls listeners of all mods. Here its code learns to skip the mods that are off. */
+/** Fabric API calls listeners and draws parts of the HUD for all mods. Here its code learns to skip the mods that are off. */
 public final class Callbacks {
 
 	private static final String EVENT = "net/fabricmc/fabric/impl/base/event/ArrayBackedEvent";
 	private static final String EVENTS = "net/fabricmc/fabric/impl/base/event/EventFactoryImpl";
+
+	/** Layer of the HUD that belongs to a mod. */
+	private static final String HUD_LAYER = "net/fabricmc/fabric/impl/client/rendering/WrappedLayer";
 
 	private static final Set<String> off = new CopyOnWriteArraySet<>(Set.of(ModClasses.INACTIVE));
 	/** Mods that are off because of an error. */
@@ -66,6 +74,7 @@ public final class Callbacks {
 	public static void prepare() throws ClassNotFoundException {
 		if (isPrepared) return;
 		change(EVENT, Callbacks::filterListeners);
+		if (Callbacks.class.getResource("/" + HUD_LAYER + ".class") != null) change(HUD_LAYER, Callbacks::hideLayer); // older Fabric API has no layers
 		isPrepared = true;
 	}
 
@@ -83,6 +92,20 @@ public final class Callbacks {
 		for (FieldInsnNode read : uses) method.instructions.insert(read, call("active", "([Ljava/lang/Object;)[Ljava/lang/Object;"));
 	}
 
+	private static void hideLayer(MethodNode method) {
+		if (!method.name.equals("render")) return;
+		AbstractInsnNode start = method.instructions.getFirst();
+		AbstractInsnNode layer = Arrays.stream(method.instructions.toArray()).filter(insn -> insn.getOpcode() == Opcodes.GETFIELD).findFirst().orElseThrow();
+		LabelNode visible = new LabelNode();
+		method.instructions.insertBefore(start, new VarInsnNode(Opcodes.ALOAD, 0));
+		method.instructions.insertBefore(start, layer.clone(null));
+		method.instructions.insertBefore(start, call("isHidden", "(Ljava/lang/Object;)Z"));
+		method.instructions.insertBefore(start, new JumpInsnNode(Opcodes.IFEQ, visible));
+		method.instructions.insertBefore(start, new InsnNode(Opcodes.RETURN));
+		method.instructions.insertBefore(start, visible);
+		method.instructions.insertBefore(start, new FrameNode(Opcodes.F_SAME, 0, null, 0, null));
+	}
+
 	private static MethodInsnNode call(String name, String desc) {
 		return new MethodInsnNode(Opcodes.INVOKESTATIC, Type.getInternalName(Callbacks.class), name, desc, false);
 	}
@@ -91,6 +114,11 @@ public final class Callbacks {
 	public static Object[] active(Object[] listeners) {
 		Object[] active = Arrays.stream(listeners).filter(Callbacks::isActive).toArray(size -> Arrays.copyOf(listeners, size));
 		return active.length == listeners.length ? listeners : active;
+	}
+
+	/** Called by layers of the HUD. */
+	public static boolean isHidden(Object layer) {
+		return isFrom(off, layer);
 	}
 
 	/** A mod that will be turned on again has to know where the player is, so it still gets the events that a late mod gets after loading. */
