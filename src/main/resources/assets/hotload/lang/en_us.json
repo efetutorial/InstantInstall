@@ -93,6 +93,7 @@
   "hotload.link.issues": "Report a problem",
   "hotload.profiles": "Profiles...",
   "hotload.profiles.title": "Profiles",
+  "hotload.profiles.help": "A profile remembers which mods are on. Give the mods you use now a name and save them, then switch between profiles with one click.",
   "hotload.profiles.name": "Name for the mods that are on now",
   "hotload.profiles.save": "Save",
   "hotload.profiles.delete": "Delete",

@@ -4,6 +4,7 @@ import hotload.install.ProfileActions;
 import hotload.settings.Profiles;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.components.ScrollableLayout;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
@@ -38,6 +39,8 @@ final class ProfilesScreen extends Screen {
 		addNewProfile(header.addChild(LinearLayout.horizontal().spacing(SPACING)));
 
 		LinearLayout list = LinearLayout.vertical().spacing(SPACING);
+		list.addChild(new MultiLineTextWidget(Component.translatable("hotload.profiles.help").withColor(CommonColors.LIGHTER_GRAY), font)
+				.setMaxWidth(NAME_WIDTH + SPACING + BUTTON_WIDTH));
 		for (String profile : Profiles.names()) addProfile(list.addChild(LinearLayout.horizontal().spacing(SPACING)), profile);
 		layout.addToContents(new ScrollableLayout(minecraft, list, layout.getContentHeight()));
 		layout.addToFooter(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).build());
