@@ -128,6 +128,8 @@ final class Library {
 			for (Path jar : ModsFolder.disabledJars()) read(Kind.MOD, jar, result);
 			for (Path jar : ModsFolder.jars()) read(Kind.MOD, jar, result);
 			for (Path file : Packs.files(Kind.RESOURCEPACK)) read(Kind.RESOURCEPACK, file, result);
+			for (Path file : Packs.files(Kind.SHADER)) read(Kind.SHADER, file, result);
+			Shaders.refresh();
 			return result;
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);

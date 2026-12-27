@@ -10,10 +10,11 @@ import java.util.zip.ZipFile;
 
 import instantinstall.modrinth.Kind;
 import instantinstall.modrinth.Project;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.packs.repository.PackRepository;
 
-/** Resource packs. The game can turn them on and off at any time. */
+/** Resource packs and shaders. The game can turn them on and off at any time. */
 final class Packs {
 
 	private static final Minecraft minecraft = Minecraft.getInstance();
@@ -21,7 +22,7 @@ final class Packs {
 	private Packs() {}
 
 	static Path folder(Kind kind) {
-		return minecraft.getResourcePackDirectory();
+		return kind == Kind.SHADER ? FabricLoader.getInstance().getGameDir().resolve("shaderpacks") : minecraft.getResourcePackDirectory();
 	}
 
 	static List<Path> files(Kind kind) throws IOException {
@@ -37,21 +38,26 @@ final class Packs {
 	}
 
 	static boolean isOn(Kind kind, Path file) {
-		return minecraft.getResourcePackRepository().getSelectedIds().contains(id(file));
+		return kind == Kind.SHADER ? Shaders.isOn(file.getFileName().toString()) : minecraft.getResourcePackRepository().getSelectedIds().contains(id(file));
 	}
 
 	static void turnOn(Kind kind, Path file) throws IOException {
-		select(packs -> packs.add(id(file))); // above all others
+		if (kind == Kind.SHADER) Shaders.turnOn(file.getFileName().toString());
+		else select(packs -> packs.add(id(file))); // above all others
 	}
 
 	static void turnOff(Kind kind, Path file) throws IOException {
 		if (!isOn(kind, file)) return;
-		select(packs -> packs.remove(id(file)));
+		if (kind == Kind.SHADER) Shaders.turnOff();
+		else select(packs -> packs.remove(id(file)));
 	}
 
 	/** The new file takes the place of the old one in the order of packs. */
 	static void replace(Kind kind, Path old, Path file) throws IOException {
-		if (isOn(kind, old)) select(packs -> packs.replaceAll(pack -> pack.equals(id(old)) ? id(file) : pack));
+		if (isOn(kind, old)) {
+			if (kind == Kind.SHADER) turnOn(kind, file);
+			else select(packs -> packs.replaceAll(pack -> pack.equals(id(old)) ? id(file) : pack));
+		}
 		ModsFolder.delete(old);
 	}
 

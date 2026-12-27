@@ -69,7 +69,7 @@ public final class Installer {
 	}
 
 	/** @param needs - mods that the player does not have */
-	private record Pack(Path file, List<Project> needs) {}
+	private record Pack(List<Project> needs, Path file) {}
 
 	private interface PackChange {
 
@@ -214,7 +214,7 @@ public final class Installer {
 		Library.Entry old = Library.get(project);
 		run(project, () -> {
 			Version version = Library.updateFor(project).or(() -> Downloader.newestOf(Modrinth.versions(project).join())).orElseThrow();
-			return new Pack(Downloader.downloadPack(project, version), modsFor(project, version));
+			return new Pack(modsFor(project, version), Downloader.downloadPack(project, version));
 		}, pack -> {
 			change(project, () -> {
 				if (old == null) Packs.turnOn(project.kind(), pack.file());
@@ -228,6 +228,7 @@ public final class Installer {
 	/** Mods without which the pack does nothing. */
 	private static List<Project> modsFor(Project pack, Version version) {
 		List<String> ids = new ArrayList<>(version.dependencies().stream().filter(Dependency::isRequired).map(Dependency::projectId).toList());
+		if (pack.kind() == Kind.SHADER) ids.add("iris");
 		return Modrinth.projects(ids).join().stream().filter(project -> project.isMod() && !isLoaded(project)).toList();
 	}
 

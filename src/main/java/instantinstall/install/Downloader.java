@@ -137,7 +137,7 @@ final class Downloader {
 		});
 	}
 
-	/** Puts the newest version of a resource pack into its folder. They can be too big to keep them in memory. */
+	/** Puts the newest version of a resource pack or shader into its folder. They can be too big to keep them in memory. */
 	static Path downloadPack(Project project, Version version) throws IOException {
 		File file = version.file();
 		LongAdder downloaded = new LongAdder();

@@ -29,7 +29,16 @@ public enum Category {
 	COMBAT("item/diamond_sword"),
 	MODELS("item/armor_stand"),
 	GUI("item/item_frame"),
-	AUDIO("item/music_disc_cat");
+	AUDIO("item/music_disc_cat"),
+
+	SEMI_REALISTIC("item/ender_pearl"),
+	FANTASY("item/amethyst_shard"),
+	CARTOON("item/pink_dye"),
+	CURSED("item/rotten_flesh"),
+	POTATO("item/potato"),
+	LOW("item/feather"),
+	MEDIUM("item/iron_ingot"),
+	HIGH("item/blaze_powder");
 
 	private final Identifier icon;
 

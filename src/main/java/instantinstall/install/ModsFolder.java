@@ -164,7 +164,7 @@ public final class ModsFolder {
 	public static void deleteCleared() {
 		try {
 			List<Path> files = jars();
-			files.addAll(Packs.files(Kind.RESOURCEPACK));
+			for (Kind kind : List.of(Kind.RESOURCEPACK, Kind.SHADER)) files.addAll(Packs.files(kind));
 			for (Path file : files) if (Files.size(file) == EMPTY_JAR.length) Files.deleteIfExists(file);
 		} catch (IOException e) {
 			logger.error("Can't delete old files", e);
