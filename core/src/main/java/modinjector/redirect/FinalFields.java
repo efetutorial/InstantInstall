@@ -29,6 +29,7 @@ import static modinjector.Natives.openField;
 import static modinjector.Natives.setField;
 import static modinjector.Natives.watchField;
 import static modinjector.bytecode.ClassTools.findClass;
+import static modinjector.bytecode.ClassTools.isInitialized;
 import static modinjector.bytecode.ClassTools.supertypes;
 import static modinjector.redirect.ReflectionPatcher.expose;
 import static modinjector.redirect.ReflectionPatcher.exposeOpenedFields;
@@ -81,10 +82,10 @@ public final class FinalFields {
 	private static MethodHandle setter(MethodHandles.Lookup lookup, Class<?> owner, Field field) throws ReflectiveOperationException {
 		if (!isConstant(field)) return lookup.unreflectSetter(field);
 
+		Class.forName(field.getDeclaringClass().getName(), true, classLoader); // before it, the JVM can't open the field, and <clinit> would overwrite the value
 		if (openFields(Collections.singletonList(field))) return trusted.unreflectSetter(freshField(field));
 		// this JVM does not allow removing final: write through JNI and drop the code that remembers the old value after each write
 		boolean isStatic = Modifier.isStatic(field.getModifiers());
-		Class.forName(field.getDeclaringClass().getName(), true, classLoader); // otherwise <clinit> will overwrite the value
 		MethodType setterType = MethodType.methodType(void.class, Field.class, Object.class, Object.class);
 		MethodHandle handle = MethodHandles.lookup().findStatic(FinalFields.class, "setFinal", setterType).bindTo(field);
 		if (isStatic) handle = MethodHandles.insertArguments(handle, 0, (Object) null);
@@ -102,7 +103,7 @@ public final class FinalFields {
 		List<Field> fields = new ArrayList<>();
 		for (List<String> entry : written) {
 			Field field = ModClasses.contains(entry.get(0)) ? null : findField(findClass(entry.get(0)), entry.get(1));
-			if (field != null && isConstant(field)) fields.add(field);
+			if (field != null && isConstant(field) && isInitialized(field.getDeclaringClass())) fields.add(field);
 		}
 		openFields(fields);
 	}
