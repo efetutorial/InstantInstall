@@ -1,5 +1,6 @@
 package instantinstall.inspection;
 
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 
@@ -20,15 +21,18 @@ import net.minecraft.world.level.storage.ValueOutput;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import org.spongepowered.asm.mixin.gen.Invoker;
+import org.spongepowered.asm.mixin.injection.Inject;
 
 import static modinjector.mixin.Injectors.values;
 
-/** Finds mixins that a running game can't take. */
-final class MixinInspector {
+/** Finds mixins that a running game can't take or can't lose. */
+public final class MixinInspector {
 
 	/** Beginnings of names of the classes that keep chunks of the open world and save it. */
 	private static final List<String> WORLD_CLASSES = List.of(
@@ -56,16 +60,30 @@ final class MixinInspector {
 		return targets(mixin).stream().map(target -> inspect(mixin, target)).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME);
 	}
 
-	/** Whether the open world depends on the class: it is a mixin into what keeps the world, or into methods that save or load its objects. */
-	static boolean changesWorld(byte[] bytecode) {
-		ClassNode node = read(bytecode, ClassReader.SKIP_CODE);
-		List<String> targets = targets(node);
-		return !targets.isEmpty() && (addsEntityData(node) || changesSaves(node)) || targets.stream().anyMatch(target -> changesWorld(node, target));
+	/** Whether the game keeps something that only works with the mods: objects of the open world or constants. */
+	public static boolean areNeeded(Collection<String> mods) {
+		try {
+			for (IMixinInfo mixin : MixinConfigs.usedMixins(mods)) if (isNeeded(MixinConfigs.nodeOf(mixin))) return true;
+			return false;
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	private static boolean isNeeded(ClassNode mixin) {
+		return addsEntityData(mixin) || changesSaves(mixin) || changesConstants(mixin) || targets(mixin).stream().anyMatch(target -> changesWorld(mixin, target));
 	}
 
 	private static boolean changesSaves(ClassNode node) {
 		return node.methods.stream().filter(method -> (method.access & Opcodes.ACC_ABSTRACT) == 0)
 				.anyMatch(method -> SAVED_DATA.stream().anyMatch(method.desc::contains));
+	}
+
+	/** Whether the mixin replaces a field in a lambda of a static block: what the lambda makes becomes a part of constants. */
+	private static boolean changesConstants(ClassNode mixin) {
+		return mixin.methods.stream().filter(method -> Injectors.changes(method, "lambda$static$")).flatMap(Injectors::annotations)
+				.filter(annotation -> !annotation.desc.equals(Type.getDescriptor(Inject.class)))
+				.flatMap(annotation -> values(annotation, "at").stream()).anyMatch(at -> values((AnnotationNode) at, "value").contains("FIELD"));
 	}
 
 	private static ClassNode read(byte[] bytecode, int flags) {
@@ -105,7 +123,7 @@ final class MixinInspector {
 	/** Whether the mixin changes code of a world class, and does not only add fields and methods to it. */
 	private static boolean changesOpenWorld(ClassNode mixin) {
 		return mixin.methods.stream().flatMap(Injectors::annotations).anyMatch(annotation -> annotation.desc.equals(Type.getDescriptor(Overwrite.class))
-				|| values(annotation, "method").stream().anyMatch(method -> !method.toString().startsWith(DELETE_WORLD)));
+				|| values(annotation, "method").stream().anyMatch(method -> !Names.toMojang(method.toString().split("\\(")[0]).equals(DELETE_WORLD)));
 	}
 
 	/** Whether the injector can call everything that the mixin adds to the constructor after loading. */
