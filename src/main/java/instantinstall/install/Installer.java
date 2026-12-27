@@ -48,7 +48,7 @@ public final class Installer {
 
 	public enum State {
 
-		AVAILABLE, WORKING, INSTALLED, OUTDATED, UP_TO_DATE, TURNED_OFF, REMOVED, AFTER_RESTART, FAILED;
+		AVAILABLE, WAITING, WORKING, INSTALLED, OUTDATED, UP_TO_DATE, TURNED_OFF, REMOVED, AFTER_RESTART, FAILED;
 
 		/** Whether the main button of the mod does something. */
 		public boolean isActive() {
@@ -91,12 +91,19 @@ public final class Installer {
 	private Installer() {}
 
 	public static State state(Project project) {
+		if (waiting.contains(project)) return State.WAITING;
 		State state = states.get(project.key());
 		if (state != null) return state;
 		Library.Entry entry = Library.get(project);
 		if (entry != null && !entry.isOn()) return State.TURNED_OFF;
 		if (entry != null) return entry.update() == null ? State.UP_TO_DATE : State.OUTDATED;
 		return project.isMod() && isLoaded(project) ? State.INSTALLED : State.AVAILABLE; // a part of another mod can't be removed
+	}
+
+	/** Whether the mod is off now, but its file is still on. */
+	public static boolean hasCrashed(Project project) {
+		Library.Entry entry = Library.get(project);
+		return entry != null && entry.isOn() && NativeCore.hasCrashed(entry.modId());
 	}
 
 	/** Nothing if the mod is not being downloaded right now. */

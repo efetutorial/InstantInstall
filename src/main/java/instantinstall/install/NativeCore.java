@@ -26,6 +26,8 @@ final class NativeCore {
 	private static final Set<String> running = Collections.synchronizedSet(new LinkedHashSet<>());
 	/** Ids of the mods that the player has turned off in this game. */
 	private static final Set<String> off = ConcurrentHashMap.newKeySet();
+	/** Ids of the mods that were turned off because of a crash and come back after a restart. */
+	private static final Set<String> crashed = ConcurrentHashMap.newKeySet();
 	private static boolean isReady;
 
 	private NativeCore() {}
@@ -48,7 +50,8 @@ final class NativeCore {
 				.filter(id -> replaced.contains(id) || !FabricLoader.getInstance().isModLoaded(id)).filter(id -> !running.contains(id)).toList();
 		running.addAll(ids); // they may crash before the loading ends
 		boolean isLoaded = Injector.load(mods.stream().map(ModFile::content).toList(), replaced);
-		if (!isLoaded) ids.forEach(running::remove);
+		if (isLoaded) crashed.removeAll(replaced);
+		else ids.forEach(running::remove);
 		return isLoaded;
 	}
 
@@ -58,7 +61,13 @@ final class NativeCore {
 	}
 
 	static void turnOffBroken(Set<String> mods) {
-		if (running.removeAll(mods)) Injector.turnOffBroken(mods);
+		if (!running.removeAll(mods)) return;
+		Injector.turnOffBroken(mods);
+		crashed.addAll(mods);
+	}
+
+	static boolean hasCrashed(String mod) {
+		return crashed.contains(mod);
 	}
 
 	/** All at the same moment, because every change stops the game. Mods that are on already stay as they are. */
