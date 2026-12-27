@@ -150,7 +150,7 @@ public final class Installer {
 		run(project, () -> ModSwitch.plan(entry.modId()), plan -> {
 			if (!plan.isPossible() || !plan.needs().isEmpty()) keep(project, plan);
 			else ask("remove", project, "", () -> run(project, () -> {
-				ModSwitch.remove(plan, entry.file());
+				ModSwitch.remove(plan, entry.modId());
 				return State.REMOVED;
 			}, state -> states.put(project.key(), state)));
 		});
