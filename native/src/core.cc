@@ -16,7 +16,7 @@ import modinjector.virtual_methods;
 
 static void RegisterNatives(JNIEnv *env) {
     JNINativeMethod natives[] = {
-        {(char *) "redefineClasses", (char *) "([Ljava/lang/Class;[[B)[Ljava/lang/String;", (void *) Guard<RedefineClasses>::Call},
+        {(char *) "redefineClasses", (char *) "([Ljava/lang/Class;[[B)V", (void *) Guard<RedefineClasses>::Call},
         {(char *) "loadedBytes", (char *) "(Ljava/lang/Class;)[B", (void *) Guard<ClassBytes>::Call},
         {(char *) "setField", (char *) "(Ljava/lang/reflect/Field;Ljava/lang/Object;Ljava/lang/Object;)V", (void *) Guard<SetField>::Call},
         {(char *) "deoptimizeReaders", (char *) "([Ljava/lang/String;)V", (void *) Guard<DeoptimizeReaders>::Call},
