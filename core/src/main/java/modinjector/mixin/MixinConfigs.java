@@ -101,6 +101,11 @@ public final class MixinConfigs {
 		return changed;
 	}
 
+	/** The mixins that are off now. */
+	public static Set<ClassNode> mixinsWithoutHooks() {
+		return MixinHooks.off();
+	}
+
 	private static List<?> configsOf(Collection<String> mods) throws ReflectiveOperationException {
 		return mixinConfigs().stream()
 				.filter(config -> mods.contains(String.valueOf((Object) ((IMixinConfig) config).getDecoration(FabricUtil.KEY_MOD_ID)))).toList();

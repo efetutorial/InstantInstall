@@ -28,6 +28,11 @@ public final class Redefinitions {
 		pending = new LinkedHashMap<>();
 	}
 
+	/** What is collected now. */
+	public static Map<Class<?>, byte[]> pending() {
+		return new LinkedHashMap<>(pending);
+	}
+
 	public static boolean isCollecting() {
 		return pending != null;
 	}
