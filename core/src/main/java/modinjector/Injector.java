@@ -245,11 +245,6 @@ public final class Injector {
 		}
 	}
 
-	public static boolean isOwned(Object object, Collection<String> mods) {
-		String mod = ModClasses.owner(object.getClass());
-		return mod != null && mods.contains(mod);
-	}
-
 	/** The one of the mods whose code is the closest to the error, null if there is none. */
 	public static String culprit(Throwable error, Collection<String> mods) {
 		if (error.getCause() != null) {

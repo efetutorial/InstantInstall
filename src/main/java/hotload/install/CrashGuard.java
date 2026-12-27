@@ -4,7 +4,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import hotload.settings.Setting;
-import modinjector.Injector;
+import modinjector.game.Callbacks;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
@@ -49,7 +49,7 @@ public final class CrashGuard {
 		String name = FabricLoader.getInstance().getModContainer(mod).orElseThrow().getMetadata().getName();
 		Minecraft minecraft = Minecraft.getInstance();
 		minecraft.execute(() -> {
-			if (minecraft.gui.screen() != null && Injector.isOwned(minecraft.gui.screen(), mods)) minecraft.gui.setScreen(null);
+			if (minecraft.gui.screen() != null && Callbacks.isFrom(mods, minecraft.gui.screen())) minecraft.gui.setScreen(null);
 			SystemToast.add(minecraft.gui.toastManager(), SystemToastId.PERIODIC_NOTIFICATION, Component.translatable("hotload.crash.title", name), Component.translatable("hotload.crash.message"));
 		});
 	}

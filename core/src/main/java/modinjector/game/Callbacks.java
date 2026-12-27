@@ -66,7 +66,7 @@ public final class Callbacks {
 		}
 	}
 
-	private static boolean isFrom(Collection<String> mods, Object object) {
+	public static boolean isFrom(Collection<String> mods, Object object) {
 		String mod = ModClasses.owner(object.getClass());
 		return mod != null && mods.contains(mod);
 	}
