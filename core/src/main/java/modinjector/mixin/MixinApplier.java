@@ -85,6 +85,7 @@ public final class MixinApplier {
 		external.visit(after.version, Opcodes.ACC_PUBLIC, handlersName, null, "java/lang/Object", null);
 		holder.visit(after.version, Opcodes.ACC_PUBLIC, handlersName.replace("StaticHandlers_", "Members_"), null, "java/lang/Object", null);
 
+		LateValues.extract(before, after, external);
 		Set<String> moved = new HashSet<>();
 		Map<String, String> renamed = moveMethods(before, after, external, holder, moved);
 		Set<String> added = moveFields(before, after, holder);
@@ -104,7 +105,8 @@ public final class MixinApplier {
 			defineInnerClasses(external, target, types);
 			handlers.put(after.name, defineStatics(external, target, types));
 			redirect(after, target, Collections.emptySet(), types);
-			Initializers.run(after.name, handlers.get(after.name));
+			Initializers.collect(after.name, handlers.get(after.name));
+			LateValues.run(findTarget(after.name), handlers.get(after.name));
 		}
 
 		if (ModClasses.contains(after.name)) redirect(after, null, Collections.emptySet(), Collections.emptyMap()); // a mixin into a mod
@@ -131,7 +133,7 @@ public final class MixinApplier {
 				renamed.put(mn.name, old.name);
 				mn.name = old.name;
 			} else if (mn.name.equals("<clinit>")) {
-				MethodNode tail = Initializers.tail(applied == null ? old : applied, mn);
+				MethodNode tail = Initializers.tail(before, applied == null ? old : applied, mn);
 				if (tail != null) external.methods.add(tail);
 				if (old == null) after.methods.remove(mn);
 				else if (tail != null || applied != null) after.methods.set(after.methods.indexOf(mn), old);
@@ -296,7 +298,7 @@ public final class MixinApplier {
 	}
 
 	/** The method came from one of our mixins. */
-	private static boolean isOurs(MethodNode method) {
+	static boolean isOurs(MethodNode method) {
 		String mixin = mixinOf(method);
 		return mixin != null && ModClasses.isMixin(mixin.replace('.', '/'));
 	}
