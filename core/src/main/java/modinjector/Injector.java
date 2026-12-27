@@ -145,6 +145,7 @@ public final class Injector {
 
 		Object processor = MixinConfigs.mixinProcessor();
 		field(processor.getClass(), "configs").set(processor, new CopyOnWriteArrayList<>(mixinConfigs())); // other threads load classes meanwhile
+		field(FabricLoaderImpl.class, "mods").set(FabricLoaderImpl.INSTANCE, new CopyOnWriteArrayList<>(FabricLoaderImpl.INSTANCE.getAllMods())); // and look at mods
 
 		Thread cleaner = new Thread(FieldStorage::clean, "Added fields cleaner");
 		cleaner.setDaemon(true);
