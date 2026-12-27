@@ -38,6 +38,7 @@ Still, no check is perfect. **Back up worlds you care about**, especially before
 
 ## What you need
 
+- Windows or Linux on a 64-bit Intel or AMD processor, or any Mac
 - Minecraft 1.21.1 – 26.4.1
 - Fabric Loader 0.20.1 or newer
 - [Fabric API](https://modrinth.com/mod/fabric-api)
