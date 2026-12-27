@@ -1,15 +1,12 @@
 module;
 
 #include <iterator>
-#include <stdexcept>
-#include <string>
 #include <jni.h>
 #include <jvmti.h>
 
 module modinjector.core;
 
 import modinjector.class_hooks;
-import modinjector.environment;
 import modinjector.errors;
 import modinjector.fields;
 import modinjector.handles;
@@ -17,22 +14,9 @@ import modinjector.opened_classes;
 import modinjector.redefinition;
 import modinjector.virtual_methods;
 
-void CheckException(const char *message) {
-    if (!env->ExceptionCheck()) return;
-    env->ExceptionDescribe();
-    env->ExceptionClear();
-    throw std::runtime_error(message);
-}
-
-jclass LoadOwnClass(const char *name) {
-    jclass result = LoadClass(name);
-    if (!result) throw std::runtime_error(std::string("There is no class ") + name);
-    return result;
-}
-
-static void RegisterNatives() {
+static void RegisterNatives(JNIEnv *env) {
     JNINativeMethod natives[] = {
-        {(char *) "redefineClasses", (char *) "([Ljava/lang/Class;[[B)[Ljava/lang/String;", (void *) Guard<RedefineClasses>::Call},
+        {(char *) "redefineClasses", (char *) "([Ljava/lang/Class;[[B)V", (void *) Guard<RedefineClasses>::Call},
         {(char *) "loadedBytes", (char *) "(Ljava/lang/Class;)[B", (void *) Guard<ClassBytes>::Call},
         {(char *) "setField", (char *) "(Ljava/lang/reflect/Field;Ljava/lang/Object;Ljava/lang/Object;)V", (void *) Guard<SetField>::Call},
         {(char *) "deoptimizeReaders", (char *) "([Ljava/lang/String;)V", (void *) Guard<DeoptimizeReaders>::Call},
@@ -44,13 +28,15 @@ static void RegisterNatives() {
         {(char *) "watchClasses", (char *) "([Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;)V", (void *) Guard<WatchClasses>::Call},
         {(char *) "watchField", (char *) "(Ljava/lang/String;Ljava/lang/String;)V", (void *) Guard<WatchField>::Call},
     };
-    if (env->RegisterNatives(LoadOwnClass("modinjector.Natives"), natives, std::size(natives)) != JNI_OK) {
-        CheckException("Failed to register natives");
-        throw std::runtime_error("Failed to register natives");
-    }
+    LocalRef<jclass> clazz(env, env->FindClass("modinjector/Natives")); // the class loader of the class that has called System.load
+    CheckJava(env);
+    env->RegisterNatives(clazz, natives, std::size(natives));
+    CheckJava(env);
 }
 
-void ConnectCore() {
-    RegisterNatives();
-    EnableHooks(LoadOwnClass("modinjector.redirect.GameRewriter"));
+void ConnectCore(JNIEnv *env) {
+    RegisterNatives(env);
+    LocalRef<jclass> rewriter(env, env->FindClass("modinjector/redirect/GameRewriter"));
+    CheckJava(env);
+    EnableHooks(env, rewriter);
 }

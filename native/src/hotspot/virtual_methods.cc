@@ -24,10 +24,6 @@ static std::recursive_mutex patchLock; // guards everything below
 static std::vector<VirtualPatch> virtualPatches; // superclasses first
 static std::vector<jclass> patchHolders, patchedClasses;
 
-bool Contains(JNIEnv *env, const std::vector<jclass> &classes, jclass clazz) {
-    return std::ranges::any_of(classes, [&](jclass other) { return env->IsSameObject(other, clazz); });
-}
-
 // JVM looks for a method in three places: vtable, itable and the list of inherited default methods
 static void ApplyPatches(JNIEnv *env, jclass clazz) {
     static const auto vtable = VmSize("InstanceKlass"), vtableLength = VmField("Klass", "_vtable_len"), itableLength = VmField("InstanceKlass", "_itable_len");

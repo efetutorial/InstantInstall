@@ -7,17 +7,19 @@ import java.util.Comparator;
 import java.util.List;
 
 import modinjector.bytecode.ClassTools;
+import modinjector.game.Names;
 import modinjector.mixin.ConstructorHooks;
 import modinjector.mixin.Injectors;
 import net.minecraft.client.Minecraft;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import modinjector.game.Names;
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
@@ -42,14 +44,28 @@ final class MixinInspector {
 	/** Their objects live in the open world. The next world gets new ones, made by constructors that mixins have changed already. */
 	private static final List<Class<?>> WORLD_OBJECTS = List.of(BlockEntity.class, Entity.class, Level.class, MinecraftServer.class);
 
+	/** What the methods that save and load objects of the world get. */
+	private static final String SAVED_DATA = Type.getDescriptor(CompoundTag.class);
+
 	private MixinInspector() {}
 
 	static Support inspect(byte[] bytecode) {
-		ClassNode node = new ClassNode();
-		new ClassReader(bytecode).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG);
-		if (changes(node, "<init>")) new ClassReader(bytecode).accept(node = new ClassNode(), ClassReader.SKIP_DEBUG); // the code matters too
-		ClassNode mixin = node;
+		ClassNode signatures = read(bytecode, ClassReader.SKIP_CODE);
+		ClassNode mixin = changes(signatures, "<init>") ? read(bytecode, 0) : signatures; // the code of such hooks matters too
 		return targets(mixin).stream().map(target -> inspect(mixin, target)).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME);
+	}
+
+	/** Whether the class is a mixin with hooks in the methods that save or load entities and blocks. */
+	static boolean changesSaves(byte[] bytecode) {
+		ClassNode node = read(bytecode, ClassReader.SKIP_CODE);
+		return !targets(node).isEmpty() && node.methods.stream().filter(method -> (method.access & Opcodes.ACC_ABSTRACT) == 0)
+				.anyMatch(method -> method.desc.contains(SAVED_DATA));
+	}
+
+	private static ClassNode read(byte[] bytecode, int flags) {
+		ClassNode node = new ClassNode();
+		new ClassReader(bytecode).accept(node, flags | ClassReader.SKIP_DEBUG);
+		return node;
 	}
 
 	private static Support inspect(ClassNode mixin, String target) {
