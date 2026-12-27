@@ -33,13 +33,20 @@ final class Dialogs {
 		ask("dropped", mods.iterator().next().title(), Component.literal(names), agreed, () -> {});
 	}
 
+	/** @param refused - called before agreed too */
 	static void ask(String question, String subject, Component details, Runnable agreed, Runnable refused) {
 		String key = "hotload." + question;
 		Screen previous = minecraft.gui.screen();
 		minecraft.gui.setScreen(new ConfirmScreen(isAgreed -> {
 			minecraft.gui.setScreen(previous);
-			(isAgreed ? agreed : refused).run();
-		}, Component.translatable(key + ".title", subject), Component.translatable(key + ".message", details), Component.translatable(key + ".yes"), CommonComponents.GUI_CANCEL));
+			if (isAgreed) agreed.run();
+		}, Component.translatable(key + ".title", subject), Component.translatable(key + ".message", details),
+				Component.translatable(key + ".yes"), CommonComponents.GUI_CANCEL) {
+			@Override
+			public void removed() { // the game can show something else too, such as the screen of death
+				refused.run();
+			}
+		});
 	}
 
 	static void show(String problem, Project project, List<Conflict> conflicts) {
