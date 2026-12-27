@@ -44,6 +44,7 @@ import static modinjector.bytecode.Redefinitions.redefineClass;
 import static modinjector.bytecode.Reflection.get;
 import static modinjector.bytecode.Reflection.invoke;
 import static modinjector.mixin.MethodOverrides.overrideInherited;
+import static modinjector.mixin.MethodOverrides.withoutJumps;
 import static modinjector.mixin.MixinApplier.handlersOf;
 import static modinjector.mixin.MixinApplier.postApply;
 
@@ -146,6 +147,7 @@ public final class MixinConfigs {
 			List<String> names = new ArrayList<>();
 			for (String target : mixinTargets(node)) {
 				try {
+					if (ModClasses.isLeftover(target)) throw new ClassNotFoundException(target);
 					found.add(findClass(target));
 					names.add(target);
 				} catch (ClassNotFoundException | NoClassDefFoundError e) {
@@ -208,7 +210,11 @@ public final class MixinConfigs {
 		invoke(processor, "prepareConfigs", MixinEnvironment.getCurrentEnvironment(), get(processor, "extensions"));
 
 		Map<Class<?>, byte[]> bytesAfter = new HashMap<>();
-		for (Class<?> klass : changed) bytesAfter.put(klass, bytesAfterMixins(klass.getName()));
+		for (Class<?> klass : changed) {
+			byte[] clean = targets.contains(klass) ? null : withoutJumps(klass);
+			if (clean == null) bytesAfter.put(klass, bytesAfterMixins(klass.getName()));
+			else redefineClass(klass, clean);
+		}
 
 		List<Class<?>> keys = new ArrayList<>(bytesAfter.keySet()); // parents before children
 		keys.sort(Comparator.comparingInt(klass -> supertypes(klass, new HashSet<>()).size()));
@@ -216,7 +222,7 @@ public final class MixinConfigs {
 		for (Class<?> aClass : keys) {
 			byte[] before = classBytes(aClass);
 			Class<?> oldHandlers = handlersOf(Type.getInternalName(aClass));
-			redefineClass(aClass, postApply(readClass(before), readClass(bytesAfter.get(aClass))));
+			redefineClass(aClass, postApply(readClass(before), OwnChanges.repeat(aClass, readClass(bytesAfter.get(aClass)))));
 			if (handlersOf(Type.getInternalName(aClass)) != oldHandlers) overrideInherited(aClass); // the same - no mod changes the class anymore
 		}
 		Initializers.runTails();

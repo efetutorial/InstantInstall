@@ -4,7 +4,9 @@ import java.util.Optional;
 import java.util.Set;
 
 import instantinstall.settings.Setting;
+import modinjector.bytecode.Redefinitions;
 import modinjector.game.Callbacks;
+import modinjector.game.ResourceReload;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
@@ -35,6 +37,10 @@ public final class CrashGuard {
 
 	private static synchronized boolean handle(Throwable error, long start) {
 		if (start <= lastTurnedOff) return true; // the mod was still on then
+		if (ResourceReload.isRunning() || Redefinitions.isCollecting()) { // it would wait for the loading, which waits for the next frame
+			logger.warn("A frame is skipped because a mod is not ready yet: {}", error.toString());
+			return true;
+		}
 		Optional<String> culprit = Setting.TURN_OFF_CRASHING_MODS.isOn() ? NativeCore.culprit(error) : Optional.empty();
 		if (culprit.isEmpty()) return false;
 		logger.error("{} is turned off because of a crash", culprit.get(), error);
@@ -46,7 +52,7 @@ public final class CrashGuard {
 	private static void turnOff(String mod) {
 		Set<String> mods = ModSwitch.idsIn(Set.of(mod));
 		NativeCore.turnOffBroken(mods);
-		String name = FabricLoader.getInstance().getModContainer(mod).orElseThrow().getMetadata().getName();
+		String name = FabricLoader.getInstance().getModContainer(mod).map(container -> container.getMetadata().getName()).orElse(mod); // it is gone if it was still loading
 		Minecraft minecraft = Minecraft.getInstance();
 		minecraft.execute(() -> {
 			if (minecraft.gui.screen() != null && Callbacks.isFrom(mods, minecraft.gui.screen())) minecraft.gui.setScreen(null);
