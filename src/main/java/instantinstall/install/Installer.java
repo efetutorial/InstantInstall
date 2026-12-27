@@ -48,7 +48,7 @@ public final class Installer {
 
 	public enum State {
 
-		AVAILABLE, WORKING, INSTALLED, OUTDATED, UP_TO_DATE, TURNED_OFF, REMOVED, AFTER_RESTART, FAILED;
+		AVAILABLE, WAITING, WORKING, INSTALLED, OUTDATED, UP_TO_DATE, TURNED_OFF, REMOVED, AFTER_RESTART, FAILED;
 
 		/** Whether the main button of the mod does something. */
 		public boolean isActive() {
@@ -91,6 +91,7 @@ public final class Installer {
 	private Installer() {}
 
 	public static State state(Project project) {
+		if (waiting.contains(project)) return State.WAITING;
 		State state = states.get(project.key());
 		if (state != null) return state;
 		Library.Entry entry = Library.get(project);

@@ -11,6 +11,7 @@
   "instant-install.sorting.updated": "Just updated",
   "instant-install.author": "by %s",
   "instant-install.state.available": "Install",
+  "instant-install.state.waiting": "Waiting...",
   "instant-install.state.working": "Working...",
   "instant-install.state.after_restart": "After restart",
   "instant-install.state.failed": "Try again",
