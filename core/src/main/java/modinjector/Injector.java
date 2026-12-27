@@ -108,6 +108,7 @@ public final class Injector {
 				applyToMods();
 				EventReplay events = new EventReplay();
 				boolean hasNewEntries = register(mods); // mixins are enabled last, otherwise the game would call them before the mod is ready
+				attempt(() -> ConstructorHooks.run(ids));
 				applyRedefinitions();
 				ModClasses.activate(replaced, folder);
 				attempt(() -> Callbacks.turnOn(ids)); // they may have failed to load before
@@ -135,7 +136,6 @@ public final class Injector {
 		for (Class<?> target : changed) expose(target);
 		Object client = Game.client();
 		((Executor) client).execute(() -> attempt(() -> SoundRestart.run(client, ids)));
-		((Executor) client).execute(() -> attempt(() -> ConstructorHooks.run(client, ids)));
 		events.run();
 		ResourceReload.run(mods, hasNewEntries);
 	}
