@@ -35,20 +35,23 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 
 	public static ModFile read(String name, byte[] content) throws IOException {
 		Map<String, byte[]> files = ModReader.readJar(content);
-		byte[] json = files.get("fabric.mod.json");
-		if (json == null) throw new IOException(name + " is not a Fabric mod");
-		LoaderModMetadata metadata;
-		try {
-			metadata = ModReader.readMetadata(json, name);
-		} catch (ParseMetadataException e) {
-			throw new IOException(name + " has broken metadata", e);
-		}
+		LoaderModMetadata metadata = readMetadata(files.get("fabric.mod.json"), name);
 		List<ModFile> nested = new ArrayList<>();
 		for (NestedJarEntry jar : metadata.getJars()) {
 			byte[] file = files.get(jar.getFile());
 			if (file != null) nested.add(read(jar.getFile(), file));
 		}
 		return new ModFile(name, content, metadata, nested, inspect(metadata, nested, files), changesSaves(files));
+	}
+
+	/** @param json - null if the jar has no metadata */
+	public static LoaderModMetadata readMetadata(byte[] json, String name) throws IOException {
+		if (json == null) throw new IOException(name + " is not a Fabric mod");
+		try {
+			return ModReader.readMetadata(json, name);
+		} catch (ParseMetadataException e) {
+			throw new IOException(name + " has broken metadata", e);
+		}
 	}
 
 	/**

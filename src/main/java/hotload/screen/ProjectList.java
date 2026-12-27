@@ -51,8 +51,9 @@ final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
 		Row(Project project) {
 			this.project = project;
 			String downloads = NumberFormat.getCompactNumberInstance(Locale.ENGLISH, NumberFormat.Style.SHORT).format(project.downloads());
-			details = project.author() == null ? Component.translatable("hotload.downloads", downloads)
-					: Component.translatable("hotload.author", project.author(), downloads);
+			Component fact = project.isLocal() ? Component.translatable("hotload.version", project.version())
+					: Component.translatable("hotload.downloads", downloads);
+			details = project.author() == null ? fact : Component.translatable("hotload.author", project.author(), fact);
 			button = Button.builder(Component.empty(), pressed -> act()).width(BUTTON_WIDTH).build();
 		}
 

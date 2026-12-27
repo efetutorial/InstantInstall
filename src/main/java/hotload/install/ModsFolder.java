@@ -16,9 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.ZipFile;
 
 import hotload.inspection.ModFile;
-import modinjector.mods.ModReader;
 import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.loader.impl.metadata.ParseMetadataException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -58,7 +56,7 @@ public final class ModsFolder {
 	}
 
 	/** The jars by ids of their mods. */
-	static Map<String, Path> byId(List<Path> jars) throws IOException {
+	static Map<String, Path> byId(List<Path> jars) {
 		Map<String, Path> result = new HashMap<>();
 		for (Path jar : jars) {
 			String id = idOf(jar);
@@ -113,12 +111,11 @@ public final class ModsFolder {
 		return ModFile.read(enabled(jar).getFileName().toString(), Files.readAllBytes(jar));
 	}
 
-	/** Id of the mod in the jar, null if there is none. */
-	static String idOf(Path jar) throws IOException {
+	/** Id of the mod in the jar, null if it is not a mod or damaged. */
+	static String idOf(Path jar) {
 		try (ZipFile zip = new ZipFile(jar.toFile())) {
-			var metadata = zip.getEntry("fabric.mod.json");
-			return metadata == null ? null : ModReader.readMetadata(zip.getInputStream(metadata).readAllBytes(), jar.toString()).getId();
-		} catch (ParseMetadataException e) {
+			return LocalMods.readMetadata(zip).getId();
+		} catch (IOException e) {
 			return null;
 		}
 	}

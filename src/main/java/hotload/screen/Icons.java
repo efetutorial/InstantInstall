@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
@@ -34,13 +35,14 @@ final class Icons {
 	static FaviconTexture get(Project project) {
 		return textures.computeIfAbsent(project.id(), id -> {
 			FaviconTexture texture = FaviconTexture.forServer(Minecraft.getInstance().getTextureManager(), "hotload/" + id);
-			if (project.iconUrl() != null && !project.iconUrl().isEmpty()) load(project, texture);
+			if (project.icon() != null) load(project, CompletableFuture.completedFuture(project.icon()), texture);
+			else if (project.iconUrl() != null && !project.iconUrl().isEmpty()) load(project, Modrinth.download(project.iconUrl()), texture);
 			return texture;
 		});
 	}
 
-	private static void load(Project project, FaviconTexture texture) {
-		Modrinth.download(project.iconUrl()).thenApply(Icons::decode).thenAcceptAsync(image -> {
+	private static void load(Project project, CompletableFuture<byte[]> file, FaviconTexture texture) {
+		file.thenApplyAsync(Icons::decode).thenAcceptAsync(image -> {
 			if (textures.get(project.id()) == texture) texture.upload(image);
 			else image.close(); // the screen is closed
 		}, Minecraft.getInstance()).exceptionally(error -> {

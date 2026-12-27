@@ -17,7 +17,6 @@ import hotload.inspection.Compatibility;
 import hotload.inspection.Compatibility.Conflict;
 import hotload.inspection.ModFile;
 import hotload.inspection.Support;
-import hotload.modrinth.Modrinth;
 import hotload.modrinth.Project;
 import hotload.screen.InstallerScreen;
 import hotload.settings.Setting;
@@ -90,12 +89,12 @@ public final class Installer {
 	}
 
 	public static CompletableFuture<List<Project>> installed() {
-		return Library.refresh().thenCompose(nothing -> Modrinth.projects(Library.projects()));
+		return Library.refresh().thenCompose(nothing -> Library.projects());
 	}
 
 	/** Called when the player is about to do something with the mod. */
 	public static void prepare(Project project) {
-		if (state(project) != State.UP_TO_DATE) Downloader.find(project);
+		if (state(project) != State.UP_TO_DATE && !project.isLocal()) Downloader.find(project);
 	}
 
 	public static void remove(Project project) {
