@@ -1,16 +1,14 @@
 package instantinstall.inspection;
 
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 
 import modinjector.bytecode.ClassTools;
+import modinjector.game.Game;
 import modinjector.game.Names;
 import modinjector.mixin.ConstructorHooks;
 import modinjector.mixin.Injectors;
-import net.minecraft.client.Minecraft;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.repository.PackRepository;
@@ -76,7 +74,7 @@ final class MixinInspector {
 		boolean changesConstructor = changes(mixin, "<init>"), changesInitializer = changes(mixin, "<clinit>");
 		if (type.isEnum() && (changesConstructor || changesInitializer || createsObjects(mixin))) return Support.RESTART; // all constants exist already
 		if (changesInitializer && ClassTools.isInitialized(type)) return Support.RESTART; // it never runs again
-		if (changesConstructor && isCreatedOnce(type) && !(type == Minecraft.class && runsLate(mixin))) return Support.RESTART;
+		if (changesConstructor && isCreatedOnce(type) && !runsLate(mixin)) return Support.RESTART;
 		if (addsEntityData(mixin)) return Support.RESTART; // its number may belong to the data of a subclass already
 
 		boolean changesObjects = changesConstructor && WORLD_OBJECTS.stream().anyMatch(object -> object.isAssignableFrom(type));
@@ -91,8 +89,11 @@ final class MixinInspector {
 	/** The game itself and its parts that live as long as it does, like the settings or the renderer. */
 	private static boolean isCreatedOnce(Class<?> type) {
 		if (type == PackRepository.class) return false; // every world has its own one too
-		return type == Minecraft.class || Arrays.stream(Minecraft.class.getDeclaredFields())
-				.anyMatch(field -> Modifier.isFinal(field.getModifiers()) && field.getType() == type && !type.isInterface());
+		try {
+			return Game.parts().stream().anyMatch(part -> part.getClass() == type);
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException(e);
+		}
 	}
 
 	private static boolean addsEntityData(ClassNode mixin) {

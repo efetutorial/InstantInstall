@@ -1,5 +1,12 @@
 package modinjector.game;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
 import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.bytecode.Reflection.invoke;
 
@@ -8,6 +15,29 @@ public final class Game {
 
 	public static Object client() throws ReflectiveOperationException {
 		return invoke(findClass("net/minecraft/client/Minecraft"), "getInstance");
+	}
+
+	/** The client and everything that is made with it at the start and stays until the end, like the renderer, the HUD or the chat. */
+	public static List<Object> parts() throws ReflectiveOperationException {
+		Object client = client();
+		List<Object> parts = new ArrayList<>(List.of(client));
+		for (int i = 0; i < parts.size(); i++) { // parts of the parts are added on the way
+			Object owner = parts.get(i);
+			for (Field field : owner.getClass().getDeclaredFields()) {
+				if (Modifier.isStatic(field.getModifiers()) || !Modifier.isFinal(field.getModifiers()) || field.getType().isPrimitive()) continue;
+				field.setAccessible(true);
+				Object part = field.get(owner);
+				if (part == null || parts.stream().anyMatch(known -> known == part)) continue;
+				if (part.getClass().getClassLoader() != client.getClass().getClassLoader()) continue; // mods can't change classes of Java
+				if (owner == client || needs(part.getClass(), client.getClass())) parts.add(part);
+			}
+		}
+		return parts;
+	}
+
+	/** Whether objects of the class are made for the client, others can be made for anything. */
+	private static boolean needs(Class<?> part, Class<?> client) {
+		return Arrays.stream(part.getDeclaredConstructors()).map(Constructor::getParameterTypes).anyMatch(types -> List.of(types).contains(client));
 	}
 
 	/** The running server, or null: also while it is still starting. */
