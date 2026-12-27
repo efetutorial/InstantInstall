@@ -141,7 +141,7 @@ public final class Injector {
 		Object client = Game.client();
 		((Executor) client).execute(() -> attempt(() -> SoundRestart.run(client, ids)));
 		events.run();
-		ResourceReload.run(mods, hasNewEntries);
+		ResourceReload.run(mods, changed, hasNewEntries);
 	}
 
 	private static void start() throws Exception {
