@@ -6,9 +6,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
-import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
 
 import modinjector.game.Game;
 import modinjector.mods.ModClasses;
@@ -38,9 +35,6 @@ public final class ConstructorHooks {
 
 	/** From MixinExtras, which the injector is compiled without. */
 	private static final String MODIFY_VALUE = "Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;";
-
-	/** The render thread can be waiting for the injector itself, so it must not be waited for forever. */
-	private static final int TIMEOUT_SECONDS = 10;
 
 	/** Whether the method waits for something that has happened already and needs nothing that is gone. */
 	public static boolean canRunLate(MethodNode hook) {
@@ -87,16 +81,9 @@ public final class ConstructorHooks {
 		List<Callable<?>> calls = new ArrayList<>();
 		for (Object part : Game.parts()) collect(part, mods, calls);
 		if (calls.isEmpty()) return;
-		FutureTask<Void> task = new FutureTask<>(() -> {
+		Game.runBetweenFrames(() -> {
 			for (Callable<?> call : calls) call.call();
-			return null;
 		});
-		((Executor) Game.client()).execute(task);
-		try {
-			task.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
-		} finally {
-			task.cancel(false); // too late, the mod is not loaded
-		}
 	}
 
 	private static void collect(Object object, Collection<String> mods, List<Callable<?>> calls) throws ReflectiveOperationException {

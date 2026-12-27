@@ -6,12 +6,20 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+
+import modinjector.bytecode.ClassTools;
 
 import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.bytecode.Reflection.invoke;
 
 /** The running game. */
 public final class Game {
+
+	/** The render thread can be waiting for the injector itself, so it must not be waited for forever. */
+	private static final int TIMEOUT_SECONDS = 10;
 
 	public static Object client() throws ReflectiveOperationException {
 		return invoke(findClass("net/minecraft/client/Minecraft"), "getInstance");
@@ -51,6 +59,29 @@ public final class Game {
 	public static Object server() throws ReflectiveOperationException {
 		Object server = invoke(client(), "getSingleplayerServer");
 		return server != null && (boolean) invoke(server, "isReady") ? server : null;
+	}
+
+	public interface Task {
+		void run() throws Throwable;
+	}
+
+	/**
+	 * Runs the task in the render thread between two frames and waits for it. Otherwise a mod could see only the beginning or only the end of a frame.
+	 */
+	public static void runBetweenFrames(Task task) throws Exception {
+		FutureTask<?> future = new FutureTask<>(() -> {
+			try {
+				task.run();
+			} catch (Throwable e) {
+				throw ClassTools.<RuntimeException>sneaky(e);
+			}
+		}, null);
+		((Executor) client()).execute(future);
+		try {
+			future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		} finally {
+			future.cancel(false); // too late, nothing may change after a failure
+		}
 	}
 
 	public interface Action {
