@@ -3,7 +3,7 @@ package modinjector.game;
 import java.util.Collection;
 import java.util.Map;
 
-import static modinjector.game.Game.invoke;
+import static modinjector.bytecode.Reflection.invoke;
 import static modinjector.mixin.Injectors.changes;
 import static modinjector.mixin.MixinConfigs.mixinsOf;
 

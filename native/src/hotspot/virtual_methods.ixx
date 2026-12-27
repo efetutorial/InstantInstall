@@ -7,7 +7,6 @@ module;
 export module modinjector.virtual_methods;
 
 export {
-    bool Contains(JNIEnv *env, const std::vector<jclass> &classes, jclass clazz);
     bool IsPatched(JNIEnv *env, jclass clazz);
     bool IsPatchHolder(JNIEnv *env, jclass clazz);
     void RestorePatches(JNIEnv *env, const std::vector<jclass> &classes); // a redefinition rebuilds the tables of a class
