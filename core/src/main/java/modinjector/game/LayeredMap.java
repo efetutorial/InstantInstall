@@ -6,17 +6,18 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 /** Adds entries to a map that other threads are reading: the original stays untouched. */
 public final class LayeredMap<K, V> extends AbstractMap<K, V> {
 
 	public volatile Map<K, V> base;
-	public final Map<K, V> added = new ConcurrentHashMap<>();
+	public final Map<K, V> added;
 
-	public LayeredMap(Map<K, V> base) {
+	/** @param added - an empty map that compares keys like the original */
+	public LayeredMap(Map<K, V> base, Map<K, V> added) {
 		this.base = base;
+		this.added = added;
 	}
 
 	@Override
