@@ -1,10 +1,13 @@
 package hotload.install;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import hotload.inspection.Compatibility.Conflict;
+import hotload.install.Installer.State;
 import hotload.modrinth.Project;
 import net.fabricmc.loader.api.metadata.ModDependency;
 import net.fabricmc.loader.api.metadata.ModMetadata;
@@ -34,9 +37,19 @@ final class Dialogs {
 	}
 
 	static void show(String problem, Project project, List<Conflict> conflicts) {
+		show(Component.translatable("hotload." + problem + ".title", project.title()), describe(conflicts));
+	}
+
+	static void showUpdates(Map<State, List<Project>> results) {
+		MutableComponent message = Component.empty();
+		results.forEach((state, projects) -> message.append(Component.translatable("hotload.updates." + state.name().toLowerCase(Locale.ROOT),
+				projects.stream().map(Project::title).collect(Collectors.joining(", ")))).append("\n"));
+		show(Component.translatable("hotload.updates.title"), message);
+	}
+
+	private static void show(Component title, Component message) {
 		Screen previous = minecraft.gui.screen();
-		Component title = Component.translatable("hotload." + problem + ".title", project.title());
-		minecraft.gui.setScreen(new AlertScreen(() -> minecraft.gui.setScreen(previous), title, describe(conflicts)));
+		minecraft.gui.setScreen(new AlertScreen(() -> minecraft.gui.setScreen(previous), title, message));
 	}
 
 	private static Component describe(List<Conflict> conflicts) {

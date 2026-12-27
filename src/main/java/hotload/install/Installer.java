@@ -11,6 +11,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import hotload.inspection.Compatibility;
 import hotload.inspection.Compatibility.Conflict;
@@ -140,6 +141,20 @@ public final class Installer {
 	public static void install(Project project) {
 		boolean isUpdate = Library.updateFor(project).isPresent();
 		run(project, () -> Downloader.download(project, isUpdate), files -> check(project, files, isUpdate));
+	}
+
+	/** Updates outdated mods one after another and shows the results. A mod with a conflict or a question stays as it is. */
+	public static void updateAll(List<Project> projects) {
+		List<Project> outdated = projects.stream().filter(project -> state(project) == State.OUTDATED).toList();
+		CompletableFuture<?>[] updates = outdated.stream().map(project -> run(project, () -> {
+			List<ModFile> files = Downloader.download(project, true);
+			boolean hasQuestion = files.size() > 1 && Setting.ASK_ABOUT_LIBRARIES.isOn();
+			return hasQuestion || !Compatibility.afterRestart(files).isEmpty() ? State.OUTDATED : ModSwitch.update(files);
+		}, state -> states.put(project.id(), state))).toArray(CompletableFuture[]::new);
+		CompletableFuture.allOf(updates).thenCompose(nothing -> refresh()).whenCompleteAsync((nothing, error) -> {
+			Dialogs.showUpdates(outdated.stream().collect(Collectors.groupingBy(Installer::state)));
+			for (Project project : outdated) if (state(project).isInFolder()) states.remove(project.id()); // the library knows more
+		}, minecraft);
 	}
 
 	private static void check(Project project, List<ModFile> files, boolean isUpdate) {

@@ -6,6 +6,7 @@ import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
 import hotload.install.Installer;
+import hotload.install.Installer.State;
 import hotload.modrinth.Modrinth;
 import hotload.modrinth.Project;
 import hotload.modrinth.Sorting;
@@ -29,7 +30,7 @@ public final class InstallerScreen extends Screen {
 	private static final int FOOTER_SPACING = 8;
 	private static final int FOOTER_BUTTON_WIDTH = 100; // three of them fit into the narrowest window, 320
 	private static final int SEARCH_WIDTH = 200;
-	private static final int SORTING_WIDTH = 110;
+	private static final int SORTING_WIDTH = 110; // also of the button that takes its place
 	private static final int SEARCH_DELAY_TICKS = 6; // 0.3 s, so that not every letter is a request
 
 	private final Screen parent;
@@ -41,6 +42,7 @@ public final class InstallerScreen extends Screen {
 	private int ticksToSearch = 1;
 	private int searches;
 	private ProjectList list;
+	private Button updateAll;
 
 	public InstallerScreen(Screen parent) {
 		super(Component.translatable("hotload.title"));
@@ -59,7 +61,9 @@ public final class InstallerScreen extends Screen {
 		search.setHint(Component.translatable("hotload.search").withColor(CommonColors.GRAY));
 		search.setValue(query);
 		search.setResponder(this::searchLater);
-		filters.addChild(CycleButton.builder(Sorting::label, sorting)
+		updateAll = Button.builder(Component.translatable("hotload.update_all"), button -> Installer.updateAll(projects)).width(SORTING_WIDTH).build();
+		if (showsInstalled) filters.addChild(updateAll);
+		else filters.addChild(CycleButton.builder(Sorting::label, sorting)
 				.withValues(Sorting.values())
 				.create(0, 0, SORTING_WIDTH, Button.DEFAULT_HEIGHT, Component.translatable("hotload.sorting"), (button, value) -> {
 					sorting = value;
@@ -71,6 +75,7 @@ public final class InstallerScreen extends Screen {
 		footer.addChild(CycleButton.booleanBuilder(Component.translatable("hotload.show.installed"), Component.translatable("hotload.show.all"), showsInstalled)
 				.create(0, 0, FOOTER_BUTTON_WIDTH, Button.DEFAULT_HEIGHT, Component.translatable("hotload.show"), (button, value) -> {
 					showsInstalled = value;
+					rebuildWidgets();
 					search();
 				}));
 		footer.addChild(Button.builder(Component.translatable("hotload.settings"), button -> minecraft.gui.setScreen(new SettingsScreen(this))).width(FOOTER_BUTTON_WIDTH).build());
@@ -89,6 +94,7 @@ public final class InstallerScreen extends Screen {
 
 	@Override
 	public void tick() {
+		updateAll.active = projects.stream().anyMatch(project -> Installer.state(project) == State.OUTDATED);
 		if (ticksToSearch > 0 && --ticksToSearch == 0) search();
 	}
 
