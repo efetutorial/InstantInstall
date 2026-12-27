@@ -28,8 +28,9 @@ public final class InstallerScreen extends Screen {
 
 	private static final int HEADER_HEIGHT = 48;
 	private static final int HEADER_SPACING = 4;
-	private static final int FOOTER_SPACING = 8;
-	private static final int FOOTER_BUTTON_WIDTH = 100; // three of them fit into the narrowest window, 320
+	private static final int FOOTER_SPACING = 4;
+	private static final int FOOTER_BUTTON_WIDTH = 68; // three of them and the wide one fit into the narrowest window, 320
+	private static final int SHOW_WIDTH = 100;
 	private static final int SEARCH_WIDTH = 200;
 	private static final int SORTING_WIDTH = 110;
 	private static final int SEARCH_DELAY_TICKS = 6; // 0.3 s, so that not every letter is a request
@@ -76,12 +77,14 @@ public final class InstallerScreen extends Screen {
 		list.show(projects);
 		LinearLayout footer = layout.addToFooter(LinearLayout.horizontal().spacing(FOOTER_SPACING));
 		footer.addChild(CycleButton.booleanBuilder(Component.translatable("hotload.show.installed"), Component.translatable("hotload.show.all"), showsInstalled)
-				.create(0, 0, FOOTER_BUTTON_WIDTH, Button.DEFAULT_HEIGHT, Component.translatable("hotload.show"), (button, value) -> {
+				.create(0, 0, SHOW_WIDTH, Button.DEFAULT_HEIGHT, Component.translatable("hotload.show"), (button, value) -> {
 					showsInstalled = value;
 					installed = null; // look again
 					rebuildWidgets();
 					search();
 				}));
+		footer.addChild(Button.builder(Component.translatable("hotload.profiles"), button -> minecraft.gui.setScreen(new ProfilesScreen(this)))
+				.width(FOOTER_BUTTON_WIDTH).build());
 		footer.addChild(Button.builder(Component.translatable("hotload.settings"), button -> minecraft.gui.setScreen(new SettingsScreen(this)))
 				.width(FOOTER_BUTTON_WIDTH).build());
 		footer.addChild(Button.builder(CommonComponents.GUI_DONE, button -> onClose()).width(FOOTER_BUTTON_WIDTH).build());

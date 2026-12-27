@@ -280,13 +280,7 @@ public final class Installer {
 
 	private static <T> CompletableFuture<T> run(Project project, Callable<T> work, Consumer<T> next) {
 		states.put(project.id(), State.WORKING);
-		return CompletableFuture.supplyAsync(() -> {
-			try {
-				return work.call();
-			} catch (Throwable e) {
-				throw new CompletionException(e);
-			}
-		}, worker).whenCompleteAsync((result, error) -> {
+		return inBackground(work).whenCompleteAsync((result, error) -> {
 			if (error == null) {
 				next.accept(result);
 				return;
@@ -296,8 +290,18 @@ public final class Installer {
 		}, minecraft);
 	}
 
+	static <T> CompletableFuture<T> inBackground(Callable<T> work) {
+		return CompletableFuture.supplyAsync(() -> {
+			try {
+				return work.call();
+			} catch (Throwable e) {
+				throw new CompletionException(e);
+			}
+		}, worker);
+	}
+
 	private static void ask(String question, Project project, String details, Runnable action) {
-		Dialogs.ask(question, project, details, action, () -> states.remove(project.id()));
+		Dialogs.ask(question, project.title(), Component.literal(details), action, () -> states.remove(project.id()));
 	}
 
 	private static void keep(Project project, ModSwitch.Plan plan) {

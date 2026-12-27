@@ -30,16 +30,16 @@ final class Dialogs {
 
 	static void askAboutDropped(Collection<Project> mods, Runnable agreed) {
 		String names = mods.stream().map(mod -> mod.title() + " " + mod.version()).collect(Collectors.joining(", "));
-		ask("dropped", mods.iterator().next(), names, agreed, () -> {});
+		ask("dropped", mods.iterator().next().title(), Component.literal(names), agreed, () -> {});
 	}
 
-	static void ask(String question, Project project, String details, Runnable agreed, Runnable refused) {
+	static void ask(String question, String subject, Component details, Runnable agreed, Runnable refused) {
 		String key = "hotload." + question;
 		Screen previous = minecraft.gui.screen();
 		minecraft.gui.setScreen(new ConfirmScreen(isAgreed -> {
 			minecraft.gui.setScreen(previous);
 			(isAgreed ? agreed : refused).run();
-		}, Component.translatable(key + ".title", project.title()), Component.translatable(key + ".message", details), Component.translatable(key + ".yes"), CommonComponents.GUI_CANCEL));
+		}, Component.translatable(key + ".title", subject), Component.translatable(key + ".message", details), Component.translatable(key + ".yes"), CommonComponents.GUI_CANCEL));
 	}
 
 	static void show(String problem, Project project, List<Conflict> conflicts) {
@@ -57,7 +57,7 @@ final class Dialogs {
 		show(Component.translatable("hotload.refused.title"), Component.translatable("hotload.refused.message", String.join(", ", files)));
 	}
 
-	private static void show(Component title, Component message) {
+	static void show(Component title, Component message) {
 		Screen previous = minecraft.gui.screen();
 		minecraft.gui.setScreen(new AlertScreen(() -> minecraft.gui.setScreen(previous), title, message));
 	}
