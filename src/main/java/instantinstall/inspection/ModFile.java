@@ -111,11 +111,14 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 	}
 
 	private static Support inspect(LoaderModMetadata metadata, List<ModFile> nested, Map<String, byte[]> files) {
+		Support known = knownMods.get(metadata.getId()); // tried in a game, rules can be too strict or miss something
+		Support own = known != null ? known : inspect(metadata, files);
+		return nested.stream().filter(mod -> !mod.isLoaded()).map(ModFile::support).reduce(own, BinaryOperator.maxBy(Comparator.naturalOrder()));
+	}
+
+	private static Support inspect(LoaderModMetadata metadata, Map<String, byte[]> files) {
 		if (extendsEnums(files.get(metadata.getClassTweaker()))) return Support.RESTART;
-		Stream<Support> ofNested = nested.stream().filter(mod -> !mod.isLoaded()).map(ModFile::support);
-		Stream<Support> ofFiles = files.entrySet().stream().map(file -> inspect(file.getKey(), file.getValue()));
-		Support known = knownMods.getOrDefault(metadata.getId(), Support.ANY_TIME);
-		return Stream.concat(ofNested, ofFiles).reduce(known, BinaryOperator.maxBy(Comparator.naturalOrder()));
+		return files.entrySet().stream().map(file -> inspect(file.getKey(), file.getValue())).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME);
 	}
 
 	private static Support inspect(String path, byte[] content) {
