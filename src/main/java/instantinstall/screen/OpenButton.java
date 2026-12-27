@@ -23,7 +23,7 @@ public final class OpenButton {
 
 	private OpenButton() {}
 
-	/** The button is on the right of the first one, which is wide in both menus. */
+	/** The button is on the right of the first one, after buttons that other mods have put there. */
 	public static void addTo(Screen screen) {
 		if (!(screen instanceof TitleScreen || screen instanceof PauseScreen)) return;
 		List<AbstractWidget> widgets = Screens.getButtons(screen);
@@ -33,6 +33,7 @@ public final class OpenButton {
 					.size(Button.DEFAULT_HEIGHT, Button.DEFAULT_HEIGHT).sprite(ICON, ICON_SIZE, ICON_SIZE).build();
 			button.setTooltip(Tooltip.create(title));
 			button.setPosition(first.getRight() + GAP, first.getY());
+			while (widgets.stream().anyMatch(widget -> widget.getRectangle().overlaps(button.getRectangle()))) button.setX(button.getRight() + GAP);
 			widgets.add(button);
 		});
 	}
