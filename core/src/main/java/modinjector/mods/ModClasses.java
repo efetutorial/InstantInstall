@@ -23,7 +23,7 @@ public final class ModClasses {
 	/** Class -> id of its mod, also of mods that failed to load: they may have added listeners. */
 	private static final Map<String, String> owners = new ConcurrentHashMap<>();
 	/** Owner of classes of a version that does not work: of an old one, or of a new one that is not ready. */
-	public static final String INACTIVE = "";
+	public static final String INACTIVE = "(inactive)";
 	/** Id of an updated mod -> {@link ClassRenamer#folderOf the folder} of its classes that work. */
 	private static final Map<String, String> activeFolders = new ConcurrentHashMap<>();
 	/** File -> id of the mod. */

@@ -35,12 +35,10 @@ public final class Callbacks {
 	private static final String EVENTS = "net/fabricmc/fabric/impl/base/event/EventFactoryImpl";
 	private static final String HUD_LAYER = "net/fabricmc/fabric/impl/client/rendering/hud/HudLayer$1"; // the only implementation
 
-	private static final String GAME = "minecraft";
-
 	private static final Set<String> off = ConcurrentHashMap.newKeySet();
 	/** Mods that are off because of an error. */
 	private static final Set<String> broken = ConcurrentHashMap.newKeySet();
-	/** Layer of the HUD -> id of its mod. They are drawn in every frame, and looking it up is slow. */
+	/** Layer of the HUD -> id of its mod, an empty string for parts of the game. They are drawn in every frame, and looking it up is slow. */
 	private static final Map<Object, String> layers = new ConcurrentHashMap<>();
 	private static boolean isPrepared;
 
@@ -135,8 +133,8 @@ public final class Callbacks {
 	}
 
 	private static String ownerOf(Object layer) throws ReflectiveOperationException {
-		if (invoke(invoke(layer, "id"), "getNamespace").equals(GAME)) return GAME;
+		if (invoke(invoke(layer, "id"), "getNamespace").equals("minecraft")) return "";
 		Object element = invoke(layer, "element", (Object) null); // the argument is the original element, only parts of the game have it
-		return Objects.requireNonNullElse(ModClasses.owner(element.getClass()), GAME);
+		return Objects.requireNonNullElse(ModClasses.owner(element.getClass()), "");
 	}
 }

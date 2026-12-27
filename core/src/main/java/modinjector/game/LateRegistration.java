@@ -1,6 +1,5 @@
 package modinjector.game;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
@@ -27,7 +26,7 @@ import static modinjector.bytecode.Reflection.get;
 import static modinjector.bytecode.Reflection.invoke;
 import static modinjector.game.Game.attempt;
 
-/** Fabric API refuses to register some things after the game has started or under a name that is taken. Here it learns to add them to the running game. */
+/** Fabric API refuses to register some things after the game has started or when their names are taken. Here it learns to do it. */
 public final class LateRegistration {
 
 	private static final String KEYS = "net/fabricmc/fabric/impl/client/keymapping/KeyMappingRegistryImpl";
@@ -71,16 +70,14 @@ public final class LateRegistration {
 		Object options = get(Game.client(), "options"), old = null;
 		Object[] keys = (Object[]) get(options, "keyMappings");
 		String name = (String) invoke(key, "getName");
-		for (Object other : keys) if (other != key && invoke(other, "getName").equals(name)) old = other;
-		if (old != null) keys = without(old, keys);
+		for (int i = 0; i < keys.length; i++) {
+			if (keys[i] == key || !invoke(keys[i], "getName").equals(name)) continue;
+			old = keys[i]; // of the previous version of the mod
+			keys[i] = key;
+			registeredKeys().remove(old);
+		}
 		setField(field(options.getClass(), "keyMappings"), options, invoke(findClass(KEYS), "process", (Object) keys));
 		SavedKeys.add(name, key, old);
-	}
-
-	/** A new version of a mod registers its keys again instead of the old ones. */
-	private static Object[] without(Object old, Object[] keys) throws ReflectiveOperationException {
-		registeredKeys().remove(old);
-		return Arrays.stream(keys).filter(key -> key != old).toArray(size -> Arrays.copyOf(keys, size));
 	}
 
 	@SuppressWarnings("unchecked")
@@ -91,7 +88,7 @@ public final class LateRegistration {
 	/** If the mod fails, its keys disappear. A key replaces the old one with its name already when it is created. */
 	public static void rememberKeys() throws ReflectiveOperationException {
 		if (Game.client() == null) return;
-		Object options = get(Game.client(), "options"), keys = get(options, "keyMappings");
+		Object options = get(Game.client(), "options"), keys = ((Object[]) get(options, "keyMappings")).clone();
 		Rollback.add(Rollback.snapshot((Map<?, ?>) get(findClass(KEY), "ALL")));
 		Rollback.add(Rollback.snapshot(registeredKeys()));
 		Rollback.add(() -> attempt(() -> {
