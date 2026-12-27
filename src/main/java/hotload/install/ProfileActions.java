@@ -32,9 +32,10 @@ public final class ProfileActions {
 			Component changes = profile.changes();
 			if (changes.getSiblings().isEmpty()) Dialogs.show(Component.translatable("hotload.profiles.same"), changes);
 			else Dialogs.ask("switch", name, changes, () -> run(() -> {
+				Installer.forgetRestarts();
 				profile.run();
 				return profile;
-			}, done -> Installer.refresh()), () -> {});
+			}, done -> {}), () -> {});
 		});
 	}
 
@@ -44,6 +45,7 @@ public final class ProfileActions {
 		minecraft.gui.setScreen(new GenericMessageScreen(Component.translatable("hotload.state.working")));
 		Installer.inBackground(work).whenCompleteAsync((result, error) -> {
 			minecraft.gui.setScreen(previous);
+			Installer.refresh(); // even if only a part has worked
 			if (error == null) {
 				next.accept(result);
 				return;
