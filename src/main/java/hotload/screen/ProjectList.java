@@ -4,49 +4,41 @@ import java.text.NumberFormat;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import com.mojang.realmsclient.Unit;
-import hotload.install.Installer;
-import hotload.install.Progress;
+import com.google.common.collect.Lists;
 import hotload.modrinth.Project;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.ContainerObjectSelectionList;
-import net.minecraft.client.gui.components.MultiLineTextWidget;
-import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.events.GuiEventListener;
-import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.narration.NarratableEntry;
-import net.minecraft.network.chat.CommonComponents;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.util.CommonColors;
 
 final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
 
 	private static final int MAX_ROW_WIDTH = 360;
-	private static final int ROW_HEIGHT = 50;
+	private static final int CARDS_MARGIN = 8; // the scrollbar fits into it
+	private static final int MIN_CARD_WIDTH = 150;
 	private static final int SIDE_SPACE = 20; // for the scrollbar in a narrow window
-	private static final int GAP = 6;
-	private static final int LINE_SPACING = 3;
-	private static final int DESCRIPTION_LINES = 2;
+	private static final int GAP = 4;
 
-	private final Pictures icons;
+	private final Pictures pictures;
 
-	ProjectList(Minecraft minecraft, int width, int height, int y, Pictures icons) {
-		super(minecraft, width, height, y, ROW_HEIGHT);
-		this.icons = icons;
+	ProjectList(Minecraft minecraft, int width, int height, int y, Pictures pictures) {
+		super(minecraft, width, height, y, Card.HEIGHT + 2 * Row.CONTENT_PADDING);
+		this.pictures = pictures;
 	}
 
 	/** @param areInstalled - whether the player looks at own mods and may want to turn them off */
 	void show(List<Project> projects, boolean areInstalled) {
-		replaceEntries(projects.stream().map(project -> new Row(project, areInstalled)).toList());
+		replaceEntries(Lists.partition(projects, columns()).stream().map(row -> new Row(row, areInstalled)).toList());
 		setScrollAmount(0);
 	}
 
+	/** Of a page in the middle of the screen. */
 	static int rowWidth(int screenWidth) {
 		return Math.min(MAX_ROW_WIDTH, screenWidth - 2 * SIDE_SPACE);
 	}
@@ -65,88 +57,55 @@ final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
 
 	@Override
 	public int getRowWidth() {
-		return rowWidth(width);
+		return width - 2 * CARDS_MARGIN;
 	}
 
+	@Override
+	protected int scrollBarX() {
+		return getRight() - SCROLLBAR_WIDTH;
+	}
+
+	private int columns() {
+		return Math.max(1, (getRowWidth() + GAP) / (MIN_CARD_WIDTH + GAP));
+	}
+
+	/** Cards next to each other with their buttons. */
 	final class Row extends ContainerObjectSelectionList.Entry<Row> {
 
-		private final Summary summary;
-		private final ActionButton action;
+		private final List<Card> cards;
+		private final List<ActionButton> actions;
+		private final List<AbstractWidget> widgets = new ArrayList<>();
 
-		Row(Project project, boolean isInstalled) {
-			action = new ActionButton(project, isInstalled);
-			summary = new Summary(project, getRowWidth() - 2 * CONTENT_PADDING - GAP - ActionButton.WIDTH);
+		Row(List<Project> projects, boolean areInstalled) {
+			int width = (getRowWidth() - 2 * CONTENT_PADDING + GAP) / columns() - GAP;
+			cards = projects.stream().map(project -> new Card(project, width, pictures)).toList();
+			actions = projects.stream().map(project -> new ActionButton(project, areInstalled)).toList();
+			widgets.addAll(actions); // the first one below the mouse is clicked
+			widgets.addAll(cards);
 		}
 
 		@Override
 		public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float partialTick) {
-			summary.setPosition(getContentX(), getContentY());
-			summary.extractRenderState(graphics, mouseX, mouseY, partialTick);
-			action.setPosition(getContentRight() - action.getWidth(), getContentYMiddle() - action.getHeight() / 2);
-			action.extractRenderState(graphics, mouseX, mouseY, partialTick);
+			int x = getContentX();
+			for (int i = 0; i < cards.size(); i++) {
+				Card card = cards.get(i);
+				ActionButton action = actions.get(i);
+				card.setPosition(x, getContentY());
+				card.extractRenderState(graphics, mouseX, mouseY, partialTick);
+				action.setPosition(card.getRight() - Card.PADDING - action.getWidth(), card.getBottom() - Card.PADDING - action.getHeight());
+				action.extractRenderState(graphics, mouseX, mouseY, partialTick);
+				x += card.getWidth() + GAP;
+			}
 		}
 
 		@Override
 		public List<? extends GuiEventListener> children() {
-			return List.of(summary, action);
+			return widgets;
 		}
 
 		@Override
 		public List<? extends NarratableEntry> narratables() {
-			return List.of(summary, action);
-		}
-	}
-
-	/** Opens the page of the mod. */
-	private final class Summary extends Button {
-
-		private static final int PADDING = 2;
-
-		private final Project project;
-		private final StringWidget details;
-		private final LinearLayout layout = LinearLayout.horizontal().spacing(GAP);
-
-		Summary(Project project, int width) {
-			super(0, 0, width, ROW_HEIGHT - 2 * Row.CONTENT_PADDING, Component.literal(project.title()),
-					button -> minecraft.gui.setScreen(new ProjectScreen(minecraft.gui.screen(), project)),
-					title -> title.get().append(CommonComponents.NARRATION_SEPARATOR).append(project.description()));
-			this.project = project;
-			Icon icon = layout.addChild(new Icon(project, icons));
-			int textWidth = width - 2 * PADDING - icon.getWidth() - GAP;
-			LinearLayout text = layout.addChild(LinearLayout.vertical().spacing(LINE_SPACING));
-			text.addChild(new StringWidget(title(), minecraft.font).setMaxWidth(textWidth));
-			text.addChild(new MultiLineTextWidget(Component.literal(project.description()).withColor(CommonColors.LIGHTER_GRAY), minecraft.font)
-					.setMaxWidth(textWidth).setMaxRows(DESCRIPTION_LINES));
-			details = text.addChild(new StringWidget(details(), minecraft.font).setMaxWidth(textWidth));
-			layout.arrangeElements();
-		}
-
-		private Component title() {
-			MutableComponent title = Component.literal(project.title());
-			if (project.author() == null) return title;
-			return title.append(" ").append(Component.translatable("hotload.author", project.author()).withColor(CommonColors.LIGHT_GRAY));
-		}
-
-		private Component details() {
-			Component text = Installer.progress(project).map(Summary::describe).orElseGet(() -> switch (Installer.state(project)) {
-				case TURNED_OFF -> Component.translatable("hotload.turned_off");
-				case FAILED -> Component.translatable("hotload.failed");
-				default -> project.isLocal() ? Component.translatable("hotload.version", project.version())
-						: Component.translatable("hotload.details", count(project.downloads()), date(project));
-			});
-			return text.copy().withColor(CommonColors.LIGHT_GRAY);
-		}
-
-		private static Component describe(Progress progress) {
-			return Component.translatable("hotload.downloading", Unit.humanReadable(progress.downloaded().sum()), Unit.humanReadable(progress.size()));
-		}
-
-		@Override
-		protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-			if (isHoveredOrFocused()) graphics.outline(getX(), getY(), getWidth(), getHeight(), isFocused() ? CommonColors.WHITE : CommonColors.GRAY);
-			details.setMessage(details());
-			layout.setPosition(getX() + PADDING, getY() + PADDING);
-			layout.visitWidgets(widget -> widget.extractRenderState(graphics, mouseX, mouseY, partialTick));
+			return widgets;
 		}
 	}
 }
