@@ -15,6 +15,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 import instantinstall.inspection.ModFile;
+import instantinstall.modrinth.Kind;
 import instantinstall.modrinth.Project;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.metadata.Person;
@@ -69,7 +70,7 @@ final class LocalMods {
 	/** The dropped file or the one in the mods folder. */
 	static ModFile file(Project project) throws IOException {
 		ModFile file = dropped.get(project.id());
-		return file == null ? ModsFolder.read(Library.get(project.id()).jar()) : file;
+		return file == null ? ModsFolder.read(Library.get(project).file()) : file;
 	}
 
 	static void forget(Project project) {
@@ -96,7 +97,7 @@ final class LocalMods {
 			String authors = mod.getAuthors().stream().map(Person::getName).collect(Collectors.joining(", "));
 			String icon = mod.getIconPath(ICON_SIZE).orElse(null);
 			return new Project(
-					"local:" + mod.getId(), mod.getId(), clean(mod.getName()), authors.isEmpty() ? null : clean(authors), clean(mod.getDescription()),
+					Kind.MOD, "local:" + mod.getId(), mod.getId(), clean(mod.getName()), authors.isEmpty() ? null : clean(authors), clean(mod.getDescription()),
 					0, null, null, null, null, clean(mod.getVersion().getFriendlyString()), icon == null ? null : read(zip, icon)
 			);
 		}
@@ -107,7 +108,7 @@ final class LocalMods {
 	}
 
 	/** @return null if there is no such file */
-	private static byte[] read(ZipFile zip, String name) throws IOException {
+	static byte[] read(ZipFile zip, String name) throws IOException {
 		ZipEntry entry = zip.getEntry(name);
 		return entry == null ? null : zip.getInputStream(entry).readNBytes(MAX_ENTRY_SIZE);
 	}
