@@ -1,7 +1,6 @@
 package instantinstall.inspection;
 
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.List;
 
 import modinjector.bytecode.ClassTools;
@@ -23,6 +22,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
@@ -57,7 +57,7 @@ public final class MixinInspector {
 	static Support inspect(byte[] bytecode) {
 		ClassNode signatures = read(bytecode, ClassReader.SKIP_CODE);
 		ClassNode mixin = changes(signatures, "<init>") ? read(bytecode, 0) : signatures; // the code of such hooks matters too
-		return targets(mixin).stream().map(target -> inspect(mixin, target)).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME);
+		return targets(mixin).stream().map(target -> inspect(mixin, target)).reduce(Support.ANY_TIME, Support::and);
 	}
 
 	/** Whether the game keeps something that only works with the mods: objects of the open world or constants. */
@@ -98,11 +98,12 @@ public final class MixinInspector {
 
 		boolean changesConstructor = changes(mixin, "<init>"), changesInitializer = changes(mixin, "<clinit>");
 		if (type.isEnum() && (changesConstructor || changesInitializer || createsObjects(mixin))) return Support.RESTART; // all constants exist already
-		if (changesInitializer && ClassTools.isInitialized(type)) return Support.RESTART; // it never runs again
-		if (changesConstructor && isCreatedOnce(type) && !runsLate(mixin)) return Support.RESTART;
 		if (addsEntityData(mixin)) return Support.RESTART; // its number may belong to the data of a subclass already
 
-		return changesConstructor && isWorldObject(type) || isWorldClass(target) ? Support.WORLD_CLOSED : Support.ANY_TIME;
+		Support support = changesConstructor && isWorldObject(type) || isWorldClass(target) ? Support.WORLD_CLOSED : Support.ANY_TIME;
+		if (changesInitializer && ClassTools.isInitialized(type)) support = support.and(late(mixin, "<clinit>"));
+		if (changesConstructor && isCreatedOnce(type)) support = support.and(late(mixin, "<init>"));
+		return support;
 	}
 
 	private static boolean changesWorld(ClassNode mixin, String target) {
@@ -126,9 +127,14 @@ public final class MixinInspector {
 				|| values(annotation, "method").stream().anyMatch(method -> !Names.toMojang(method.toString().split("\\(")[0]).equals(DELETE_WORLD)));
 	}
 
-	/** Whether the injector can call everything that the mixin adds to the constructor after loading. */
-	private static boolean runsLate(ClassNode mixin) {
-		return mixin.methods.stream().filter(method -> Injectors.changes(method, "<init>")).allMatch(ConstructorHooks::canRunLate);
+	/** For hooks of a method that has run already and never will again. */
+	private static Support late(ClassNode mixin, String method) {
+		return mixin.methods.stream().filter(hook -> Injectors.changes(hook, method)).map(MixinInspector::late).reduce(Support.ANY_TIME, Support::and);
+	}
+
+	private static Support late(MethodNode hook) {
+		if (ConstructorHooks.canRunLate(hook)) return Support.ANY_TIME;
+		return ConstructorHooks.changesValue(hook) ? Support.UNCERTAIN : Support.RESTART;
 	}
 
 	/** The game itself and its parts that live as long as it does, like the settings or the renderer. */
