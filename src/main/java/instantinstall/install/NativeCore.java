@@ -26,7 +26,7 @@ final class NativeCore {
 	private static final Set<String> running = Collections.synchronizedSet(new LinkedHashSet<>());
 	/** Ids of the mods that the player has turned off in this game. */
 	private static final Set<String> off = ConcurrentHashMap.newKeySet();
-	/** Ids of the mods that were turned off because of a crash and come back after a restart. */
+	/** Ids of the mods that were turned off because of a crash and are still off. */
 	private static final Set<String> crashed = ConcurrentHashMap.newKeySet();
 	private static boolean isReady;
 
@@ -77,13 +77,14 @@ final class NativeCore {
 		running.addAll(found); // they may crash the game now
 		Injector.switchMods(leaving, found);
 		found.forEach(off::remove);
+		found.forEach(crashed::remove);
 		running.removeAll(leaving);
 		off.addAll(leaving);
 	}
 
 	/** The installed mod to blame for the error, maybe because of a mod inside of it. If no code of mods is near, it is the last installed one: the game worked before it. */
 	static Optional<String> culprit(Throwable error) {
-		List<String> mods = List.copyOf(running);
+		List<String> mods = List.copyOf(running).stream().filter(FabricLoader.getInstance()::isModLoaded).toList(); // not every nested mod fits
 		if (mods.isEmpty()) return Optional.empty();
 		return Optional.of(ModSwitch.jarOf(Objects.requireNonNullElse(Injector.culprit(error, mods), mods.getLast())));
 	}
