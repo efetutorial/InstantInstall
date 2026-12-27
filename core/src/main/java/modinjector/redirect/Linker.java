@@ -11,7 +11,6 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -39,7 +38,7 @@ import static modinjector.redirect.FinalFields.setter;
 
 public final class Linker {
 
-	private static final Map<String, Map<Object, Object>> proxies = new HashMap<>();
+	private static final Map<String, Map<Object, Object>> proxies = new ConcurrentHashMap<>();
 	private static final Map<Object, Object> proxyOwners = new MapMaker().weakKeys().makeMap();
 	/** targetClass -> methods called through a wrapper, in the form (Object self, Object[] args)Object. */
 	private static final Map<String, Map<Method, MethodHandle>> addedMethods = new ConcurrentHashMap<>();
@@ -179,10 +178,7 @@ public final class Linker {
 				throw new IllegalStateException(e);
 			}
 			// the wrapper holds the object, so the wrapper is kept by a weak reference
-			Map<Object, Object> cache;
-			synchronized (proxies) {
-				cache = proxies.computeIfAbsent(Type.getInternalName(type), k -> new MapMaker().weakKeys().weakValues().makeMap());
-			}
+			Map<Object, Object> cache = proxies.computeIfAbsent(Type.getInternalName(type), k -> new MapMaker().weakKeys().weakValues().makeMap());
 			return cache.computeIfAbsent(self, k -> {
 				Map<Method, MethodHandle> methods = addedMethods.computeIfAbsent(target, t -> new ConcurrentHashMap<>());
 				InvocationHandler handler = (proxy, method, args) -> invokeAdded(self, target, methods, proxy, method, args);

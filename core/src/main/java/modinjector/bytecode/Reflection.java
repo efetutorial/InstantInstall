@@ -1,6 +1,6 @@
 package modinjector.bytecode;
 
-import java.lang.reflect.Array;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -59,7 +59,7 @@ public final class Reflection {
 	private static boolean accepts(Class<?>[] parameters, Object[] arguments) {
 		if (parameters.length != arguments.length) return false;
 		for (int i = 0; i < parameters.length; i++) {
-			Class<?> type = parameters[i].isPrimitive() ? Array.get(Array.newInstance(parameters[i], 1), 0).getClass() : parameters[i];
+			Class<?> type = MethodType.methodType(parameters[i]).wrap().returnType(); // Integer for int
 			if (arguments[i] == null ? parameters[i].isPrimitive() : !type.isInstance(arguments[i])) return false;
 		}
 		return true;
