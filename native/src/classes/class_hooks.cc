@@ -23,9 +23,9 @@ import modinjector.errors;
 import modinjector.handles;
 import modinjector.opened_classes;
 import modinjector.redefinition;
+import modinjector.strings;
 import modinjector.virtual_methods;
 
-thread_local std::vector<jbyte> *capturedClass = nullptr;
 static thread_local bool rewriting = false;
 static std::vector<std::string> watchedNames, watchedMentions; // guarded by watchLock; mentions are whole constants or types in descriptors
 static std::vector<std::pair<std::string, std::string>> watchedFields;
@@ -92,7 +92,7 @@ static void JNICALL CompiledMethodHook(jvmtiEnv *, jmethodID method, jint, const
     }
 }
 
-void EnableHooks(jclass rewriter) {
+void EnableHooks(JNIEnv *env, jclass rewriter) {
     rewriteMethod = env->GetStaticMethodID(rewriter, "rewrite", "([B)[B");
     CheckJava(env);
     rewriterClass = (jclass) env->NewGlobalRef(rewriter);

@@ -11,7 +11,6 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -34,13 +33,12 @@ import static modinjector.bytecode.ClassTools.supertypes;
 import static modinjector.mixin.AddedFields.linkAddedField;
 import static modinjector.mixin.MethodOverrides.linkSuper;
 import static modinjector.mixin.MixinApplier.handlersOf;
-import static modinjector.mods.AccessWideners.hiddenOwner;
-import static modinjector.mods.ModReader.isMixin;
+import static modinjector.redirect.AccessWideners.hiddenOwner;
 import static modinjector.redirect.FinalFields.setter;
 
 public final class Linker {
 
-	private static final Map<String, Map<Object, Object>> proxies = new HashMap<>();
+	private static final Map<String, Map<Object, Object>> proxies = new ConcurrentHashMap<>();
 	private static final Map<Object, Object> proxyOwners = new MapMaker().weakKeys().makeMap();
 	/** targetClass -> methods called through a wrapper, in the form (Object self, Object[] args)Object. */
 	private static final Map<String, Map<Method, MethodHandle>> addedMethods = new ConcurrentHashMap<>();
@@ -63,7 +61,7 @@ public final class Linker {
 		return new ConstantCallSite(result.asType(type));
 	}
 
-	public static int findEarlierLabel(Object[] labels, int found, Object value, int start) {
+	private static int findEarlierLabel(Object[] labels, int found, Object value, int start) {
 		if (value == null) return found;
 		for (int i = start; i < found && i < labels.length; i++) {
 			if (!(labels[i] instanceof Class<?> type) || !AddedInterfaces.isWrapped(Type.getInternalName(type))) continue;
@@ -180,10 +178,7 @@ public final class Linker {
 				throw new IllegalStateException(e);
 			}
 			// the wrapper holds the object, so the wrapper is kept by a weak reference
-			Map<Object, Object> cache;
-			synchronized (proxies) {
-				cache = proxies.computeIfAbsent(Type.getInternalName(type), k -> new MapMaker().weakKeys().weakValues().makeMap());
-			}
+			Map<Object, Object> cache = proxies.computeIfAbsent(Type.getInternalName(type), k -> new MapMaker().weakKeys().weakValues().makeMap());
 			return cache.computeIfAbsent(self, k -> {
 				Map<Method, MethodHandle> methods = addedMethods.computeIfAbsent(target, t -> new ConcurrentHashMap<>());
 				InvocationHandler handler = (proxy, method, args) -> invokeAdded(self, target, methods, proxy, method, args);
@@ -195,7 +190,7 @@ public final class Linker {
 		return null;
 	}
 
-	public static Object invokeAdded(Object self, String target, Map<Method, MethodHandle> methods,
+	private static Object invokeAdded(Object self, String target, Map<Method, MethodHandle> methods,
 			Object proxy, Method method, Object[] args) throws Throwable {
 		MethodHandle handle = methods.get(method);
 		if (handle == null) {
@@ -246,7 +241,7 @@ public final class Linker {
 		return null;
 	}
 
-	public static MethodHandle isInstance(List<String> classes) throws ReflectiveOperationException {
+	private static MethodHandle isInstance(List<String> classes) throws ReflectiveOperationException {
 		MethodType testType = MethodType.methodType(boolean.class, Object.class);
 		MethodHandle isInstance = MethodHandles.lookup().findVirtual(Class.class, "isInstance", testType);
 		MethodHandle yes = MethodHandles.dropArguments(MethodHandles.constant(boolean.class, true), 0, Object.class);
@@ -258,7 +253,7 @@ public final class Linker {
 	}
 
 	/** How a descriptor looks in the loaded classes of mods, see {@link CodeRedirector#patchModClass}. */
-	public static String patchedDesc(String desc) {
+	private static String patchedDesc(String desc) {
 		Map<String, String> types = TypeNames.replacements();
 		SimpleRemapper remapper = new SimpleRemapper(types);
 		return desc.startsWith("(") ? remapper.mapMethodDesc(desc) : remapper.mapDesc(desc);
@@ -280,7 +275,7 @@ public final class Linker {
 		throw new AbstractMethodError(message);
 	}
 
-	public static MethodHandle linkAccessor(MethodType type, int opcode, String owner, String name, String desc) throws ReflectiveOperationException {
+	private static MethodHandle linkAccessor(MethodType type, int opcode, String owner, String name, String desc) throws ReflectiveOperationException {
 		boolean isStatic = opcode == Opcodes.INVOKESTATIC;
 		boolean isMixin = ModClasses.isMixin(owner);
 		MethodType method = MethodType.fromMethodDescriptorString(desc, classLoader);

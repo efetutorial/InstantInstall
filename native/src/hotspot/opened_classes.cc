@@ -27,6 +27,7 @@ import modinjector.field_stream;
 import modinjector.handles;
 import modinjector.hotspot;
 import modinjector.platform;
+import modinjector.strings;
 
 std::recursive_mutex classesLock;
 std::deque<OpenedClass> openedClasses;
