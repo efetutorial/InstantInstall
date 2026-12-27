@@ -81,6 +81,7 @@ final class NativeCore {
 
 	private static void loadLibrary() throws IOException {
 		String system = System.getProperty("os.name").split(" ")[0].toLowerCase(Locale.ROOT); // "Windows 11", "Mac OS X"
+		if (System.getenv("ANDROID_ROOT") != null) system = "android"; // Java calls it Linux, but its C library is another one
 		String name = System.mapLibraryName("modinjector_core");
 		String path = "/natives/" + system + "-" + System.getProperty("os.arch") + "/" + name;
 		try (InputStream library = NativeCore.class.getResourceAsStream(path)) {
