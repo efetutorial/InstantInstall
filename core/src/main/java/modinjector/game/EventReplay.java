@@ -9,10 +9,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
+import java.util.stream.Stream;
+
+import org.objectweb.asm.Type;
 
 import static modinjector.bytecode.ClassTools.findClass;
-import static modinjector.game.Game.get;
-import static modinjector.game.Game.invoke;
+import static modinjector.bytecode.Reflection.get;
+import static modinjector.bytecode.Reflection.invoke;
+import static modinjector.game.Game.attempt;
 
 /** A mod loaded in the middle of the game has missed "game started" and "world joined", so its listeners get them after loading. */
 public final class EventReplay {
@@ -47,45 +51,40 @@ public final class EventReplay {
 
 	/** Remembers listeners of other mods. */
 	public EventReplay() throws ReflectiveOperationException {
-		for (String event : EVENTS) known.put(event, listeners(event));
-		if (Game.client() != null) for (String event : CLIENT_EVENTS) known.put(event, listeners(event));
+		for (String event : EVENTS) known.put(event, handlers(event));
+		for (String event : CLIENT_EVENTS) known.put(event, handlers(event));
 	}
 
-	private static Object[] listeners(String event) {
-		try {
-			int dot = event.lastIndexOf('.');
-			return ((Object[]) get(get(findClass(event.substring(0, dot)), event.substring(dot + 1)), "handlers")).clone();
-		} catch (ReflectiveOperationException | LinkageError e) {
-			return null; // no such module of Fabric API
-		}
+	/** The array where Fabric API keeps listeners. */
+	private static Object[] handlers(String event) throws ReflectiveOperationException {
+		int dot = event.lastIndexOf('.');
+		return (Object[]) get(get(findClass(event.substring(0, dot)), event.substring(dot + 1)), "handlers");
 	}
 
 	public void run() throws ReflectiveOperationException {
-		known.forEach((event, old) -> {
-			if (old == null) return;
-			List<Object> result = new ArrayList<>(Arrays.asList(listeners(event)));
-			for (Object listener : old) result.remove(listener);
-			if (!result.isEmpty()) added.put(event, result);
-		});
+		for (Map.Entry<String, Object[]> event : known.entrySet()) {
+			List<Object> result = new ArrayList<>(Arrays.asList(handlers(event.getKey())));
+			for (Object listener : event.getValue()) result.remove(listener);
+			if (!result.isEmpty()) added.put(event.getKey(), result);
+		}
 		if (added.isEmpty()) return;
 		Object client = Game.client(), server = Game.server();
-		if (server != null) ((Executor) server).execute(() -> attempt(() -> replayServer(server, client != null)));
-		if (client != null) ((Executor) client).execute(() -> attempt(() -> replayClient(client)));
+		if (server != null) ((Executor) server).execute(() -> attempt(() -> replayServer(server)));
+		((Executor) client).execute(() -> attempt(() -> replayClient(client)));
 	}
 
-	private void replayServer(Object server, boolean isIntegrated) throws ReflectiveOperationException {
-		List<Object> players = new ArrayList<>((List<?>) invoke(invoke(server, "getPlayerList"), "getPlayers"));
+	private void replayServer(Object server) throws ReflectiveOperationException {
+		List<Object> players = copy(invoke(invoke(server, "getPlayerList"), "getPlayers"));
 		if (added.containsKey(COMMANDS + ".EVENT")) {
 			Object commands = invoke(server, "getCommands");
-			Object selection = get(findClass("net/minecraft/commands/Commands$CommandSelection"), isIntegrated ? "INTEGRATED" : "DEDICATED");
+			Object selection = get(findClass("net/minecraft/commands/Commands$CommandSelection"), "INTEGRATED");
 			fire(COMMANDS + ".EVENT", invoke(commands, "getDispatcher"),
 					context(invoke(server, "registryAccess"), invoke(get(server, "worldData"), "enabledFeatures")),
 					selection);
 			for (Object player : players) invoke(commands, "sendCommands", player);
 		}
 		fire(LIFECYCLE + "ServerLifecycleEvents.SERVER_STARTING", server);
-		List<Object> levels = new ArrayList<>();
-		((Iterable<?>) invoke(server, "getAllLevels")).forEach(levels::add);
+		List<Object> levels = copy(invoke(server, "getAllLevels"));
 		for (Object level : levels) fire(LIFECYCLE + "ServerWorldEvents.LOAD", server, level);
 		fire(LIFECYCLE + "ServerLifecycleEvents.SERVER_STARTED", server);
 		if (added.containsKey(LIFECYCLE + "ServerEntityEvents.ENTITY_LOAD")) {
@@ -139,8 +138,7 @@ public final class EventReplay {
 
 	private void fire(String event, Object... arguments) throws ReflectiveOperationException {
 		if (!added.containsKey(event)) return;
-		int dot = event.lastIndexOf('.');
-		Class<?> type = ((Object[]) get(get(findClass(event.substring(0, dot)), event.substring(dot + 1)), "handlers")).getClass().getComponentType();
+		Class<?> type = handlers(event).getClass().getComponentType();
 		for (Method method : type.getMethods()) {
 			if (!Modifier.isAbstract(method.getModifiers())) continue;
 			method.setAccessible(true);
@@ -155,16 +153,10 @@ public final class EventReplay {
 		}
 	}
 
-	public interface Action {
-		void run() throws ReflectiveOperationException;
-	}
-
-	public static void attempt(Action action) {
-		try {
-			action.run();
-		} catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-			System.out.println("[Injector] Part of the mod may not work until the world is opened again: " + e);
-			e.printStackTrace();
-		}
+	/** Whether it listens to events that tell about the world. */
+	static boolean isReplayed(Object listener) {
+		List<String> types = Arrays.stream(listener.getClass().getInterfaces()).map(Type::getInternalName).toList();
+		return Stream.of(EVENTS, CLIENT_EVENTS).flatMap(Arrays::stream).map(event -> event.substring(0, event.lastIndexOf('.')))
+				.anyMatch(owner -> types.stream().anyMatch(type -> type.startsWith(owner))); // interfaces of listeners are inside of the class with the event
 	}
 }

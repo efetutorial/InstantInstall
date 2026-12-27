@@ -1,5 +1,10 @@
 package modinjector.game;
 
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Executor;
+
+import modinjector.Rollback;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -15,39 +20,35 @@ import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.toByteArray;
 import static modinjector.bytecode.Redefinitions.classBytes;
 import static modinjector.bytecode.Redefinitions.redefineClass;
-import static modinjector.game.Game.field;
-import static modinjector.game.Game.get;
-import static modinjector.game.Game.invoke;
+import static modinjector.bytecode.Reflection.field;
+import static modinjector.bytecode.Reflection.get;
+import static modinjector.bytecode.Reflection.invoke;
+import static modinjector.game.Game.attempt;
 
-/** Fabric API refuses to register keys after the game has started. Here it learns to add them to the running game. */
+/** Fabric API refuses to register some things after the game has started or when their names are taken. Here it learns to do it. */
 public final class LateRegistration {
 
 	private static final String KEYS = "net/fabricmc/fabric/impl/client/keybinding/KeyBindingRegistryImpl";
+	private static final String KEY = "net/minecraft/client/KeyMapping";
 
-	public static void allow() {
+	public static void allow() throws ClassNotFoundException {
 		allow(KEYS, "registerKeyBinding", "addKey");
+		allow("net/fabricmc/fabric/impl/client/rendering/hud/HudElementRegistryImpl", "lambda$validateUnique$5", null);
 	}
 
-	/** @param action - a method of this class that gets the first argument of the registration */
-	private static void allow(String owner, String registration, String action) {
-		Class<?> registry;
-		try {
-			registry = findClass(owner);
-		} catch (ClassNotFoundException e) {
-			return; // no such module of Fabric API
-		}
+	/** @param action - a method of this class that gets the first argument of the registration, null if there is nothing to do */
+	private static void allow(String owner, String registration, String action) throws ClassNotFoundException {
+		Class<?> registry = findClass(owner);
 		ClassNode node = readClass(classBytes(registry));
-		for (MethodNode method : node.methods) if (method.name.equals(registration)) allow(method, action);
+		for (MethodNode method : node.methods) if (Names.toMojang(method.name).equals(registration)) allow(method, action);
 		redefineClass(registry, toByteArray(node, false));
 	}
 
 	private static void allow(MethodNode method, String action) {
-		boolean isAllowed = false;
 		for (AbstractInsnNode insn : method.instructions.toArray()) {
-			if (insn.getOpcode() == Opcodes.ATHROW && !isAllowed) { // "too late" is the first check
+			if (insn.getOpcode() == Opcodes.ATHROW) { // "too late" or "already registered"
 				method.instructions.set(insn, new InsnNode(Opcodes.POP));
-				isAllowed = true;
-			} else if (insn.getOpcode() == Opcodes.ARETURN || insn.getOpcode() == Opcodes.RETURN) {
+			} else if (action != null && (insn.getOpcode() == Opcodes.ARETURN || insn.getOpcode() == Opcodes.RETURN)) {
 				method.instructions.insertBefore(insn, new VarInsnNode(Opcodes.ALOAD, 0));
 				method.instructions.insertBefore(insn, new MethodInsnNode(Opcodes.INVOKESTATIC, Type.getInternalName(LateRegistration.class), action, "(Ljava/lang/Object;)V", false));
 			}
@@ -57,7 +58,32 @@ public final class LateRegistration {
 
 	public static void addKey(Object key) throws ReflectiveOperationException {
 		Object options = get(Game.client(), "options");
-		setField(field(options.getClass(), "keyMappings"), options, invoke(findClass(KEYS), "process", get(options, "keyMappings")));
-		SavedKeys.add((String) invoke(key, "getName"), key);
+		Object[] keys = (Object[]) get(options, "keyMappings");
+		String name = (String) invoke(key, "getName");
+		for (int i = 0; i < keys.length; i++) {
+			if (keys[i] == key || !invoke(keys[i], "getName").equals(name)) continue;
+			Object old = keys[i]; // of the previous version of the mod
+			keys[i] = key;
+			((List<?>) get(findClass(KEYS), "MODDED_KEY_BINDINGS")).remove(old);
+			invoke(key, "setKey", get(old, "key"));
+		}
+		setField(field(options.getClass(), "keyMappings"), options, invoke(findClass(KEYS), "process", (Object) keys));
+		updateButtons();
+	}
+
+	/** If the mod fails, its keys disappear. A key replaces the old one with its name already when it is created. */
+	public static void rememberKeys() throws ReflectiveOperationException {
+		Object options = get(Game.client(), "options"), keys = ((Object[]) get(options, "keyMappings")).clone();
+		Rollback.add(Rollback.snapshot((Map<?, ?>) get(findClass(KEY), "ALL")));
+		Rollback.add(Rollback.snapshot((List<?>) get(findClass(KEYS), "MODDED_KEY_BINDINGS")));
+		Rollback.add(() -> attempt(() -> {
+			setField(field(options.getClass(), "keyMappings"), options, keys);
+			updateButtons();
+		}));
+	}
+
+	/** The game looks for a key by its button in a map, which only the main thread can change. */
+	private static void updateButtons() throws ReflectiveOperationException {
+		((Executor) Game.client()).execute(() -> attempt(() -> invoke(findClass(KEY), "resetMapping")));
 	}
 }

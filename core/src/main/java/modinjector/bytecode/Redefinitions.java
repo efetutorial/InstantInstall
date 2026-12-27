@@ -16,8 +16,6 @@ import static modinjector.Natives.redefineClasses;
 
 public final class Redefinitions {
 
-	// HOOKS
-
 	/** Each rebuild stops the game, so they are collected here while a mod is loading and applied with one call. */
 	private static volatile Map<Class<?>, byte[]> pending;
 	/** Static fields that get null together with the new versions of classes -> their setters. */
@@ -79,12 +77,9 @@ public final class Redefinitions {
 		pending = null;
 	}
 
-	public static void redefine(Map<Class<?>, byte[]> changes) {
+	private static void redefine(Map<Class<?>, byte[]> changes) {
 		Class<?>[] classes = changes.keySet().toArray(new Class<?>[0]);
-		String[] errors = redefineClasses(classes, changes.values().toArray(new byte[0][]));
-		for (int i = 0; i < classes.length; i++) {
-			String result = errors[i] == null ? "Redefined " : "JVM rejected the new version (" + errors[i] + ") of ";
-			System.out.println("[Injector] " + result + classes[i].getName());
-		}
+		redefineClasses(classes, changes.values().toArray(new byte[0][]));
+		for (Class<?> clazz : classes) System.out.println("[Injector] Redefined " + clazz.getName());
 	}
 }

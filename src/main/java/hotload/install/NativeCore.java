@@ -5,8 +5,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -14,15 +12,20 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import hotload.inspection.ModFile;
 import modinjector.Injector;
+import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.metadata.ModMetadata;
 
 /** The injector with its native library, which is loaded for the first mod. */
 final class NativeCore {
 
-	/** Ids of the mods that were installed into this game and still work, the newest one is the last. */
+	/** Ids of the mods that were installed into this game and still work, also of nested ones. The newest one is the last. */
 	private static final Set<String> running = Collections.synchronizedSet(new LinkedHashSet<>());
+	/** Ids of the mods that the player has turned off in this game. */
+	private static final Set<String> off = ConcurrentHashMap.newKeySet();
 	private static boolean isReady;
 
 	private NativeCore() {}
@@ -36,33 +39,55 @@ final class NativeCore {
 
 	/** @return false if the mods can't be loaded, the game is not changed then */
 	static boolean load(List<ModFile> mods) {
-		List<String> ids = mods.stream().map(ModFile::id).toList();
+		return load(mods, Set.of());
+	}
+
+	/** The same, but the last file is a new version of the replaced mods. */
+	static boolean load(List<ModFile> mods, Set<String> replaced) {
+		List<String> ids = mods.stream().flatMap(ModFile::mods).map(ModMetadata::getId)
+				.filter(id -> replaced.contains(id) || !FabricLoader.getInstance().isModLoaded(id)).filter(id -> !running.contains(id)).toList();
 		running.addAll(ids); // they may crash before the loading ends
-		boolean isLoaded = Injector.load(mods.stream().map(ModFile::content).toList());
+		boolean isLoaded = Injector.load(mods.stream().map(ModFile::content).toList(), replaced);
 		if (!isLoaded) ids.forEach(running::remove);
 		return isLoaded;
 	}
 
-	static void turnOff(Collection<String> mods) {
-		List<String> found = mods.stream().filter(running::remove).toList();
-		if (!found.isEmpty()) Injector.turnOff(found);
+	/** Whether the mod was installed into this game and works. */
+	static boolean isRunning(String mod) {
+		return running.contains(mod);
 	}
 
-	/** The mod to blame for the error. If no code of mods is near, it is the last installed one: the game worked before it. */
+	static void turnOffBroken(Set<String> mods) {
+		if (running.removeAll(mods)) Injector.turnOffBroken(mods);
+	}
+
+	/** All at the same moment, because every change stops the game. Mods that are on already stay as they are. */
+	static void switchMods(Set<String> leaving, Set<String> returning) {
+		List<String> found = returning.stream().filter(off::contains).toList();
+		if (leaving.isEmpty() && found.isEmpty()) return;
+		running.addAll(found); // they may crash the game now
+		Injector.switchMods(leaving, found);
+		found.forEach(off::remove);
+		running.removeAll(leaving);
+		off.addAll(leaving);
+	}
+
+	/** The installed mod to blame for the error, maybe because of a mod inside of it. If no code of mods is near, it is the last installed one: the game worked before it. */
 	static Optional<String> culprit(Throwable error) {
 		List<String> mods = List.copyOf(running);
 		if (mods.isEmpty()) return Optional.empty();
-		return Optional.of(Objects.requireNonNullElse(Injector.culprit(error, mods), mods.getLast()));
+		return Optional.of(ModSwitch.jarOf(Objects.requireNonNullElse(Injector.culprit(error, mods), mods.getLast())));
 	}
 
 	private static void loadLibrary() throws IOException {
 		String system = System.getProperty("os.name").split(" ")[0].toLowerCase(Locale.ROOT); // "Windows 11", "Mac OS X"
+		if (System.getenv("ANDROID_ROOT") != null) system = "android"; // Java calls it Linux, but its C library is another one
 		String name = System.mapLibraryName("modinjector_core");
 		String path = "/natives/" + system + "-" + System.getProperty("os.arch") + "/" + name;
 		try (InputStream library = NativeCore.class.getResourceAsStream(path)) {
 			if (library == null) throw new FileNotFoundException("This system is not supported, there is no " + path);
 			Path file = Files.createTempDirectory("modinjector").resolve(name);
-			Files.copy(library, file, StandardCopyOption.REPLACE_EXISTING);
+			Files.copy(library, file);
 			file.getParent().toFile().deleteOnExit(); // files are deleted in the reverse order
 			file.toFile().deleteOnExit();
 			System.load(file.toString());

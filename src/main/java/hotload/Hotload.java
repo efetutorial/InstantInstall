@@ -4,9 +4,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.terraformersmc.modmenu.gui.ModsScreen;
+import hotload.install.Installer;
 import hotload.install.ModsFolder;
 import hotload.screen.InstallerScreen;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -25,6 +27,7 @@ public final class Hotload implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		ModsFolder.deleteCleared();
+		ClientTickEvents.END_CLIENT_TICK.register(minecraft -> Installer.installDropped());
 		ScreenEvents.AFTER_INIT.register((minecraft, screen, width, height) -> {
 			if (screen instanceof ModsScreen) addButton(screen);
 		});
