@@ -16,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.ZipFile;
 
 import instantinstall.inspection.ModFile;
+import instantinstall.modrinth.Kind;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.metadata.ModMetadata;
 import net.fabricmc.loader.impl.util.SystemProperties;
@@ -40,17 +41,18 @@ public final class ModsFolder {
 
 	/** Jars of mods that are on. */
 	static List<Path> jars() throws IOException {
-		return files("*.jar");
+		return files(FOLDER, "*.jar");
 	}
 
 	static List<Path> disabledJars() throws IOException {
-		return files("*.jar" + DISABLED);
+		return files(FOLDER, "*.jar" + DISABLED);
 	}
 
-	private static List<Path> files(String pattern) throws IOException {
+	/** Without those that are deleted when the game closes. */
+	static List<Path> files(Path folder, String pattern) throws IOException {
 		List<Path> result = new ArrayList<>();
-		if (!Files.isDirectory(FOLDER)) return result;
-		try (DirectoryStream<Path> files = Files.newDirectoryStream(FOLDER, pattern)) {
+		if (!Files.isDirectory(folder)) return result;
+		try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, pattern)) {
 			files.forEach(result::add);
 		}
 		result.removeAll(unwanted);
@@ -77,7 +79,7 @@ public final class ModsFolder {
 			Path unfinished = Files.createTempFile(FOLDER, file.id(), ".part"); // Fabric must not find half of a jar
 			try {
 				Files.write(unfinished, file.content());
-				Files.move(unfinished, freeName(file.name()));
+				Files.move(unfinished, freeName(FOLDER, file.name()));
 			} finally {
 				Files.deleteIfExists(unfinished);
 			}
@@ -85,11 +87,11 @@ public final class ModsFolder {
 		}
 	}
 
-	/** Another mod can have a file with the same name, and Windows can't replace jars that are in use. */
-	private static Path freeName(String wanted) {
+	/** Something else can have a file with the same name, and Windows can't replace files that are in use. */
+	static Path freeName(Path folder, String wanted) {
 		String name = Path.of(wanted).getFileName().toString(); // it comes from the network and must not leave the folder
-		Path result = FOLDER.resolve(name);
-		for (int i = 2; Files.exists(result); i++) result = FOLDER.resolve(i + "-" + name);
+		Path result = folder.resolve(name);
+		for (int i = 2; Files.exists(result); i++) result = folder.resolve(i + "-" + name);
 		return result;
 	}
 
@@ -161,9 +163,11 @@ public final class ModsFolder {
 	/** Deletes what {@link #delete} could only clear. */
 	public static void deleteCleared() {
 		try {
-			for (Path jar : jars()) if (Files.size(jar) == EMPTY_JAR.length) Files.deleteIfExists(jar);
+			List<Path> files = jars();
+			files.addAll(Packs.files(Kind.RESOURCEPACK));
+			for (Path file : files) if (Files.size(file) == EMPTY_JAR.length) Files.deleteIfExists(file);
 		} catch (IOException e) {
-			logger.error("Can't clean the mods folder", e);
+			logger.error("Can't delete old files", e);
 		}
 	}
 }

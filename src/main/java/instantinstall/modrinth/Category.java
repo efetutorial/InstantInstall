@@ -5,7 +5,7 @@ import java.util.Locale;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
-/** Kinds of mods. Except the first one they have the names that Modrinth uses. */
+/** Except the first one they have the names that Modrinth uses. */
 public enum Category {
 
 	ALL("item/nether_star"),
@@ -19,7 +19,17 @@ public enum Category {
 	DECORATION("item/painting"),
 	STORAGE("item/chest_minecart"),
 	FOOD("item/cake"),
-	UTILITY("item/spyglass");
+	UTILITY("item/spyglass"),
+
+	VANILLA_LIKE("block/grass_block_side"),
+	REALISTIC("item/ender_eye"),
+	SIMPLISTIC("item/paper"),
+	THEMED("item/pumpkin_pie"),
+	TWEAKS("item/redstone"),
+	COMBAT("item/diamond_sword"),
+	MODELS("item/armor_stand"),
+	GUI("item/item_frame"),
+	AUDIO("item/music_disc_cat");
 
 	private final Identifier icon;
 
@@ -29,7 +39,7 @@ public enum Category {
 	}
 
 	String id() {
-		return name().toLowerCase(Locale.ROOT);
+		return name().toLowerCase(Locale.ROOT).replace('_', '-');
 	}
 
 	public Identifier icon() {

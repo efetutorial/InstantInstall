@@ -1,12 +1,13 @@
 package instantinstall.install;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -16,8 +17,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.stream.Stream;
 
+import com.google.common.hash.Hashing;
+import com.google.common.io.ByteSource;
+import com.google.common.io.MoreFiles;
 import instantinstall.inspection.Compatibility.Conflict;
 import instantinstall.inspection.ModFile;
+import instantinstall.modrinth.Kind;
 import instantinstall.modrinth.Modrinth;
 import instantinstall.modrinth.Project;
 import instantinstall.modrinth.Version;
@@ -36,7 +41,7 @@ final class Downloader {
 	private Downloader() {}
 
 	static Optional<Progress> progress(Project project) {
-		return Optional.ofNullable(progress).filter(last -> last.project().id().equals(project.id()) && last.part() < 1);
+		return Optional.ofNullable(progress).filter(last -> last.project().key().equals(project.key()) && last.part() < 1);
 	}
 
 	/** Starts to look for the mod and everything it requires, so that {@link #download} has less to wait for. */
@@ -90,7 +95,7 @@ final class Downloader {
 	private static List<ModFile> downloadMissing(Project needing, List<String> ids) {
 		List<Version> versions = new ArrayList<>();
 		Set<String> visited = new HashSet<>();
-		for (Project project : Modrinth.projects(ids).join()) {
+		for (Project project : Modrinth.projects(ids, Kind.MOD).join()) {
 			if (visited.add(project.id())) newestOf(Modrinth.versions(project).join()).ifPresent(newest -> collect(newest, versions, visited));
 		}
 		return download(needing, versions).stream().filter(file -> !file.isLoaded() || ids.stream().anyMatch(file::hasId)).toList();
@@ -106,7 +111,7 @@ final class Downloader {
 	/** Adds the version after everything it requires. */
 	private static void collect(Version version, List<Version> versions, Set<String> visited) {
 		List<String> required = version.dependencies().stream().filter(Dependency::isRequired).map(Dependency::projectId).toList();
-		List<CompletableFuture<List<Version>>> dependencies = Modrinth.projects(required).join().stream()
+		List<CompletableFuture<List<Version>>> dependencies = Modrinth.projects(required, Kind.MOD).join().stream()
 				.filter(dependency -> !Installer.isLoaded(dependency) && visited.add(dependency.id()))
 				.map(Modrinth::versions).toList();
 		for (CompletableFuture<List<Version>> dependency : dependencies) {
@@ -117,8 +122,13 @@ final class Downloader {
 	}
 
 	private static CompletableFuture<ModFile> download(File file, LongAdder downloaded) {
-		return Modrinth.download(file.url(), downloaded::add).thenApplyAsync(content -> {
-			if (!sha512(content).equals(file.hashes().get("sha512"))) throw new IllegalStateException(file.filename() + " is damaged");
+		ByteArrayOutputStream received = new ByteArrayOutputStream();
+		return Modrinth.download(file.url(), part -> {
+			received.writeBytes(part);
+			downloaded.add(part.length);
+		}).thenApplyAsync(nothing -> {
+			byte[] content = received.toByteArray();
+			check(file, ByteSource.wrap(content));
 			try {
 				return ModFile.read(file.filename(), content);
 			} catch (IOException e) {
@@ -127,15 +137,44 @@ final class Downloader {
 		});
 	}
 
-	private static Optional<Version> newestOf(List<Version> versions) {
+	/** Puts the newest version of a resource pack into its folder. They can be too big to keep them in memory. */
+	static Path downloadPack(Project project, Version version) throws IOException {
+		File file = version.file();
+		LongAdder downloaded = new LongAdder();
+		progress = new Progress(project, file.size(), downloaded);
+		Path folder = Files.createDirectories(Packs.folder(project.kind()));
+		Path unfinished = Files.createTempFile(folder, "", ".part");
+		try {
+			try (OutputStream target = Files.newOutputStream(unfinished)) {
+				Modrinth.download(file.url(), part -> {
+					try {
+						target.write(part);
+					} catch (IOException e) {
+						throw new UncheckedIOException(e);
+					}
+					downloaded.add(part.length);
+				}).join();
+			}
+			check(file, MoreFiles.asByteSource(unfinished));
+			return Files.move(unfinished, ModsFolder.freeName(folder, file.filename()));
+		} finally {
+			Files.deleteIfExists(unfinished);
+		}
+	}
+
+	private static void check(File file, ByteSource content) {
+		if (!sha512(content).equals(file.hashes().get("sha512"))) throw new IllegalStateException(file.filename() + " is damaged");
+	}
+
+	static Optional<Version> newestOf(List<Version> versions) {
 		return versions.stream().filter(Version::isRelease).findFirst().or(() -> versions.stream().findFirst());
 	}
 
-	static String sha512(byte[] content) {
+	static String sha512(ByteSource content) {
 		try {
-			return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-512").digest(content));
-		} catch (NoSuchAlgorithmException e) {
-			throw new AssertionError(e); // every JDK has it
+			return content.hash(Hashing.sha512()).toString();
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
 		}
 	}
 }
