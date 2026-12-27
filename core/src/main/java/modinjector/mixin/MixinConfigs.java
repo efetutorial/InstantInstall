@@ -20,6 +20,7 @@ import modinjector.Rollback;
 import modinjector.mods.ModClasses;
 import modinjector.mods.ModReader.ConfigFile;
 import modinjector.mods.ModResources;
+import net.fabricmc.loader.api.FabricLoader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AnnotationNode;
@@ -101,9 +102,19 @@ public final class MixinConfigs {
 		return changed;
 	}
 
+	/** The mixins that are off now. */
+	public static Set<ClassNode> mixinsWithoutHooks() {
+		return MixinHooks.off();
+	}
+
 	private static List<?> configsOf(Collection<String> mods) throws ReflectiveOperationException {
-		return mixinConfigs().stream()
-				.filter(config -> mods.contains(String.valueOf((Object) ((IMixinConfig) config).getDecoration(FabricUtil.KEY_MOD_ID)))).toList();
+		return mixinConfigs().stream().filter(config -> isFrom(mods, (IMixinConfig) config)).toList();
+	}
+
+	/** Fabric marks configs with ids of their mods, but not those that a mod has added by itself. */
+	private static boolean isFrom(Collection<String> mods, IMixinConfig config) {
+		if (config.hasDecoration(FabricUtil.KEY_MOD_ID)) return mods.contains(config.<String>getDecoration(FabricUtil.KEY_MOD_ID));
+		return mods.stream().flatMap(mod -> FabricLoader.getInstance().getModContainer(mod).stream()).anyMatch(mod -> mod.findPath(config.getName()).isPresent());
 	}
 
 	/** Loads classes that the game has not used yet: they get the added members of mixins only while being loaded. */
