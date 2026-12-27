@@ -52,9 +52,13 @@ final class MixinInspector {
 		return targets(mixin).stream().map(target -> inspect(mixin, target)).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME);
 	}
 
-	/** Whether the class is a mixin with hooks in the methods that save or load entities and blocks. */
-	static boolean changesSaves(byte[] bytecode) {
+	/** Whether the open world depends on the class: it is a mixin into what keeps the world, or into methods that save or load its objects. */
+	static boolean changesWorld(byte[] bytecode) {
 		ClassNode node = read(bytecode, ClassReader.SKIP_CODE);
+		return addsEntityData(node) || changesSaves(node) || targets(node).stream().anyMatch(target -> changesWorld(node, target));
+	}
+
+	private static boolean changesSaves(ClassNode node) {
 		return !targets(node).isEmpty() && node.methods.stream().filter(method -> (method.access & Opcodes.ACC_ABSTRACT) == 0)
 				.anyMatch(method -> SAVED_DATA.stream().anyMatch(method.desc::contains));
 	}
@@ -75,8 +79,13 @@ final class MixinInspector {
 		if (changesConstructor && isCreatedOnce(type) && !runsLate(mixin)) return Support.RESTART;
 		if (addsEntityData(mixin)) return Support.RESTART; // its number may belong to the data of a subclass already
 
-		boolean changesObjects = changesConstructor && WORLD_OBJECTS.stream().anyMatch(object -> object.isAssignableFrom(type));
-		return changesObjects || WORLD_CLASSES.stream().anyMatch(Names.toMojang(target)::startsWith) ? Support.WORLD_CLOSED : Support.ANY_TIME;
+		return changesWorld(mixin, target) ? Support.WORLD_CLOSED : Support.ANY_TIME;
+	}
+
+	private static boolean changesWorld(ClassNode mixin, String target) {
+		Class<?> type = find(target);
+		boolean changesObjects = type != null && changes(mixin, "<init>") && WORLD_OBJECTS.stream().anyMatch(object -> object.isAssignableFrom(type));
+		return changesObjects || WORLD_CLASSES.stream().anyMatch(Names.toMojang(target)::startsWith);
 	}
 
 	/** Whether the injector can call everything that the mixin adds to the constructor after loading. */

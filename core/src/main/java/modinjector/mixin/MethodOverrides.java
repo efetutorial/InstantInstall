@@ -86,6 +86,14 @@ public final class MethodOverrides {
 		return !forcedOverrides.isEmpty();
 	}
 
+	static Runnable snapshot() {
+		Runnable originalsNow = Rollback.snapshot(originals), overridesNow = Rollback.snapshot(overrides);
+		return () -> {
+			originalsNow.run();
+			overridesNow.run();
+		};
+	}
+
 	/** Called before target is rebuilt: its methods lose the jumps. */
 	public static void forgetOriginals(Class<?> target) {
 		String prefix = Type.getInternalName(target) + ".";
