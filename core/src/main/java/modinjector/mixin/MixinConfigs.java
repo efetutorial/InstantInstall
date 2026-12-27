@@ -222,7 +222,7 @@ public final class MixinConfigs {
 		for (Class<?> aClass : keys) {
 			byte[] before = classBytes(aClass);
 			Class<?> oldHandlers = handlersOf(Type.getInternalName(aClass));
-			redefineClass(aClass, postApply(readClass(before), readClass(bytesAfter.get(aClass))));
+			redefineClass(aClass, postApply(readClass(before), OwnChanges.repeat(aClass, readClass(bytesAfter.get(aClass)))));
 			if (handlersOf(Type.getInternalName(aClass)) != oldHandlers) overrideInherited(aClass); // the same - no mod changes the class anymore
 		}
 		Initializers.runTails();

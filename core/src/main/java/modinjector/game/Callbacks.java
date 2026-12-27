@@ -9,23 +9,18 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
-import java.util.function.Consumer;
 
+import modinjector.mixin.OwnChanges;
 import modinjector.mods.ModClasses;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
-import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
 import static modinjector.bytecode.ClassTools.findClass;
-import static modinjector.bytecode.ClassTools.readClass;
-import static modinjector.bytecode.ClassTools.toByteArray;
-import static modinjector.bytecode.Redefinitions.classBytes;
-import static modinjector.bytecode.Redefinitions.redefineClass;
 import static modinjector.bytecode.Reflection.get;
 import static modinjector.bytecode.Reflection.invoke;
 
@@ -81,16 +76,9 @@ public final class Callbacks {
 
 	public static void prepare() throws ClassNotFoundException {
 		if (isPrepared) return;
-		change(EVENT, Callbacks::filterListeners);
-		change(HUD_LAYER, Callbacks::hideLayer);
+		OwnChanges.add(EVENT, node -> node.methods.forEach(Callbacks::filterListeners));
+		OwnChanges.add(HUD_LAYER, node -> node.methods.forEach(Callbacks::hideLayer));
 		isPrepared = true;
-	}
-
-	private static void change(String owner, Consumer<MethodNode> change) throws ClassNotFoundException {
-		Class<?> clazz = findClass(owner);
-		ClassNode node = readClass(classBytes(clazz));
-		node.methods.forEach(change);
-		redefineClass(clazz, toByteArray(node, false));
 	}
 
 	private static void filterListeners(MethodNode method) {
