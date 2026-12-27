@@ -17,6 +17,8 @@ import java.util.zip.ZipFile;
 
 import hotload.inspection.ModFile;
 import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.metadata.ModMetadata;
+import net.fabricmc.loader.impl.util.SystemProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,7 +26,7 @@ import org.slf4j.LoggerFactory;
 public final class ModsFolder {
 
 	private static final Logger logger = LoggerFactory.getLogger("Hotload");
-	private static final Path FOLDER = FabricLoader.getInstance().getGameDir().resolve("mods");
+	private static final Path FOLDER = Path.of(System.getProperty(SystemProperties.MODS_FOLDER, FabricLoader.getInstance().getGameDir().resolve("mods").toString()));
 
 	/** An archive without files, it is only the "end of central directory record": its signature and zeros. */
 	private static final byte[] EMPTY_JAR = Arrays.copyOf(new byte[] {'P', 'K', 5, 6}, ZipFile.ENDHDR);
@@ -69,18 +71,26 @@ public final class ModsFolder {
 	static void save(List<ModFile> files) throws IOException {
 		Files.createDirectories(FOLDER);
 		for (ModFile file : files) {
-			Path target = FOLDER.resolve(Path.of(file.name()).getFileName()); // the name comes from the network, it must not leave the folder
+			List<Path> old = new ArrayList<>(jars());
+			old.addAll(disabledJars());
+			old.removeIf(jar -> !file.id().equals(idOf(jar)));
 			Path unfinished = Files.createTempFile(FOLDER, file.id(), ".part"); // Fabric must not find half of a jar
 			try {
 				Files.write(unfinished, file.content());
-				for (Path jar : jars()) if (!jar.equals(target) && file.id().equals(idOf(jar))) delete(jar);
-				Files.move(unfinished, target, StandardCopyOption.REPLACE_EXISTING);
+				Files.move(unfinished, freeName(file.name()));
 			} finally {
 				Files.deleteIfExists(unfinished);
 			}
-			unwanted.remove(target);
-			for (Path jar : disabledJars()) if (file.id().equals(idOf(jar))) Files.delete(jar);
+			for (Path jar : old) delete(jar);
 		}
+	}
+
+	/** Another mod can have a file with the same name, and Windows can't replace jars that are in use. */
+	private static Path freeName(String wanted) {
+		String name = Path.of(wanted).getFileName().toString(); // it comes from the network and must not leave the folder
+		Path result = FOLDER.resolve(name);
+		for (int i = 2; Files.exists(result); i++) result = FOLDER.resolve(i + "-" + name);
+		return result;
 	}
 
 	/** Fabric loads only files that end with .jar. */
@@ -117,10 +127,16 @@ public final class ModsFolder {
 
 	/** Id of the mod in the jar, null if it is not a mod or damaged. */
 	static String idOf(Path jar) {
-		try (ZipFile zip = new ZipFile(jar.toFile())) {
-			return LocalMods.readMetadata(zip).getId();
+		try {
+			return metadata(jar).getId();
 		} catch (IOException e) {
 			return null;
+		}
+	}
+
+	static ModMetadata metadata(Path jar) throws IOException {
+		try (ZipFile zip = new ZipFile(jar.toFile())) {
+			return LocalMods.readMetadata(zip);
 		}
 	}
 
