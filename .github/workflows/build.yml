@@ -92,6 +92,6 @@ jobs:
       - run: ./gradlew build -Pnatives=natives
       - uses: actions/upload-artifact@v7
         with:
-          name: hotload
+          name: instant-install
           path: build/libs/*.jar
           if-no-files-found: error
