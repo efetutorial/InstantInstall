@@ -1,10 +1,13 @@
 package modinjector.mixin;
 
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 
+import modinjector.game.Game;
 import modinjector.mods.ModClasses;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
@@ -19,6 +22,7 @@ import static modinjector.bytecode.ClassTools.findTarget;
 import static modinjector.bytecode.Methods.withSelf;
 import static modinjector.bytecode.Reflection.get;
 import static modinjector.bytecode.Reflection.invoke;
+import static modinjector.game.Game.attempt;
 import static modinjector.mixin.Injectors.annotations;
 import static modinjector.mixin.Injectors.changes;
 import static modinjector.mixin.Injectors.values;
@@ -70,8 +74,12 @@ public final class ConstructorHooks {
 		return false;
 	}
 
-	/** Calls hooks of the mods. */
-	public static void run(Object object, Collection<String> mods) throws ReflectiveOperationException {
+	/** Calls hooks of the mods for everything that the game has created at its start. */
+	public static void run(Collection<String> mods) throws ReflectiveOperationException {
+		for (Object part : Game.parts()) run(part, mods);
+	}
+
+	private static void run(Object object, Collection<String> mods) throws ReflectiveOperationException {
 		String target = Type.getInternalName(object.getClass());
 		Class<?> handlers = MixinApplier.handlersOf(target);
 		if (handlers == null) return;
@@ -98,6 +106,10 @@ public final class ConstructorHooks {
 		Object[] arguments = new Object[hook.getParameterCount()];
 		arguments[0] = object;
 		arguments[1] = argument;
-		hook.invoke(null, arguments);
+		try {
+			hook.invoke(null, arguments);
+		} catch (InvocationTargetException e) { // it may need the render thread, as in the constructor
+			((Executor) Game.client()).execute(() -> attempt(() -> hook.invoke(null, arguments)));
+		}
 	}
 }
