@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import instantinstall.settings.Setting;
+import modinjector.bytecode.Redefinitions;
 import modinjector.game.Callbacks;
 import modinjector.game.ResourceReload;
 import net.fabricmc.loader.api.FabricLoader;
@@ -36,8 +37,8 @@ public final class CrashGuard {
 
 	private static synchronized boolean handle(Throwable error, long start) {
 		if (start <= lastTurnedOff) return true; // the mod was still on then
-		if (ResourceReload.isRunning()) {
-			logger.warn("A frame is skipped because a new mod still waits for its files: {}", error.toString());
+		if (ResourceReload.isRunning() || Redefinitions.isCollecting()) { // it would wait for the loading, which waits for the next frame
+			logger.warn("A frame is skipped because a mod is not ready yet: {}", error.toString());
 			return true;
 		}
 		Optional<String> culprit = Setting.TURN_OFF_CRASHING_MODS.isOn() ? NativeCore.culprit(error) : Optional.empty();
