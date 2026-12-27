@@ -6,7 +6,7 @@ val minecraft = providers.gradleProperty("minecraft").get()
 val java = providers.gradleProperty("java").get()
 val fabricApi = providers.gradleProperty("fabricApi").get()
 
-version = "1.0.2+$minecraft"
+version = "1.0.2.1+$minecraft"
 
 val core = configurations.create("core") { isTransitive = false }
 
