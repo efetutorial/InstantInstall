@@ -6,27 +6,30 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BinaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import modinjector.mods.ModReader;
 import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.metadata.ModMetadata;
 import net.fabricmc.loader.impl.metadata.LoaderModMetadata;
 import net.fabricmc.loader.impl.metadata.NestedJarEntry;
 import net.fabricmc.loader.impl.metadata.ParseMetadataException;
 
 /** A downloaded jar. */
-public record ModFile(String name, byte[] content, LoaderModMetadata metadata, List<ModFile> nested, Support support) {
+public record ModFile(String name, byte[] content, LoaderModMetadata metadata, List<ModFile> nested, Support support, boolean changesSaves) {
+
+	/** Of a jar and of all that is in it. No mod is close to it, and the game usually has only 2-4 GB of memory. */
+	public static final long MAX_SIZE = 512 * 1024 * 1024;
 
 	private static final Gson gson = new Gson();
 	private static final Map<String, Support> knownMods = readKnownMods();
@@ -37,21 +40,51 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 	);
 
 	public static ModFile read(String name, byte[] content) throws IOException {
-		Map<String, byte[]> files = unzip(content);
-		byte[] json = files.get("fabric.mod.json");
-		if (json == null) throw new IOException(name + " is not a Fabric mod");
-		LoaderModMetadata metadata;
-		try {
-			metadata = ModReader.readMetadata(json, name);
-		} catch (ParseMetadataException e) {
-			throw new IOException(name + " has broken metadata", e);
-		}
+		checkSize(name, content);
+		return read(name, content, ModReader.readJar(content));
+	}
+
+	private static ModFile read(String name, byte[] content, Map<String, byte[]> files) throws IOException {
+		LoaderModMetadata metadata = readMetadata(files.get("fabric.mod.json"), name);
 		List<ModFile> nested = new ArrayList<>();
 		for (NestedJarEntry jar : metadata.getJars()) {
 			byte[] file = files.get(jar.getFile());
-			if (file != null) nested.add(read(jar.getFile(), file));
+			if (file == null) continue;
+			Map<String, byte[]> inside = ModReader.readJar(file);
+			if (inside.containsKey("fabric.mod.json")) nested.add(read(jar.getFile(), file, inside)); // Fabric ignores the others too
 		}
-		return new ModFile(name, content, metadata, nested, inspect(metadata, nested, files));
+		return new ModFile(name, content, metadata, nested, inspect(metadata, nested, files), changesSaves(files));
+	}
+
+	/** A small archive can unpack to more than fits into the memory. */
+	private static void checkSize(String name, byte[] jar) throws IOException {
+		long size = 0;
+		try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(jar))) {
+			while (zip.getNextEntry() != null) {
+				size += zip.skip(MAX_SIZE - size);
+				if (size == MAX_SIZE) throw new IOException(name + " is too big");
+			}
+		}
+	}
+
+	/** @param json - null if the jar has no metadata */
+	public static LoaderModMetadata readMetadata(byte[] json, String name) throws IOException {
+		if (json == null) throw new IOException(name + " is not a Fabric mod");
+		try {
+			return ModReader.readMetadata(json, name);
+		} catch (ParseMetadataException e) {
+			throw new IOException(name + " has broken metadata", e);
+		}
+	}
+
+	/**
+	 * Whether a running game can go on without the mods from this file: it has to be able to take them back, and the world must not lose data.
+	 *
+	 * @param ids - other mods inside the file stay
+	 */
+	public boolean isSwitchable(Set<String> ids) {
+		if (ids.contains(id()) && (support != Support.ANY_TIME || changesSaves)) return false;
+		return nested.stream().allMatch(mod -> mod.isSwitchable(ids));
 	}
 
 	public String id() {
@@ -66,8 +99,14 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 		return Compatibility.hasId(metadata, id);
 	}
 
+	/** Fabric does not start with another mod that has the id of the game or of Java. */
+	public boolean replacesGame() {
+		return FabricLoader.getInstance().getAllMods().stream().map(ModContainer::getMetadata).filter(mod -> mod.getType().equals("builtin"))
+				.anyMatch(game -> mods().anyMatch(mod -> Compatibility.hasId(mod, game.getId())));
+	}
+
 	/** This mod and the ones inside its jar. */
-	Stream<ModMetadata> mods() {
+	public Stream<ModMetadata> mods() {
 		return Stream.concat(Stream.of(metadata), nested.stream().flatMap(ModFile::mods));
 	}
 
@@ -84,17 +123,13 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 		return path.endsWith(".class") ? MixinInspector.inspect(content) : Support.ANY_TIME;
 	}
 
+	private static boolean changesSaves(Map<String, byte[]> files) {
+		return files.entrySet().stream().anyMatch(file -> file.getKey().endsWith(".class") && MixinInspector.changesSaves(file.getValue()));
+	}
+
 	/** Constants of a loaded enum can't be changed. */
 	private static boolean extendsEnums(byte[] accessWidener) {
 		return accessWidener != null && new String(accessWidener, StandardCharsets.UTF_8).contains("extend-enum");
-	}
-
-	private static Map<String, byte[]> unzip(byte[] jar) throws IOException {
-		Map<String, byte[]> files = new HashMap<>();
-		try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(jar))) {
-			for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) files.put(entry.getName(), zip.readAllBytes());
-		}
-		return files;
 	}
 
 	private static Map<String, Support> readKnownMods() {

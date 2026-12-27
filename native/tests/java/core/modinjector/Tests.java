@@ -23,7 +23,8 @@ public final class Tests {
 
 	interface Test { void run() throws Throwable; }
 
-	public static void run() throws Throwable {
+	public static void run(String library) throws Throwable {
+		System.load(library);
 		run("trustedLookup", Tests::testLookup);
 		run("setField", Tests::testSetField);
 		run("openClass", Tests::testOpenClass);
@@ -183,20 +184,18 @@ public final class Tests {
 	}
 
 	static void checkRedefined(Class<?> clazz, byte[] bytes) {
-		String error = Natives.redefineClasses(new Class<?>[] {clazz}, new byte[][] {bytes})[0];
-		check(error == null, clazz + ": " + error);
+		Natives.redefineClasses(new Class<?>[] {clazz}, new byte[][] {bytes});
 	}
 
 	static void testRedefine() throws Exception {
 		checkEquals("before", Subjects.Redefined.text());
 		byte[] changed = GameRewriter.replace(Natives.loadedBytes(Subjects.Redefined.class), "before", "edited");
-		// a bad class must not affect the others
-		String[] errors = Natives.redefineClasses(new Class<?>[] {Subjects.Point.class, Subjects.Redefined.class, Subjects.Hot.class}, new byte[][] {{1, 2, 3}, changed, fileOf(Subjects.Hot.class)});
-		check(errors[0] != null && errors[0].startsWith("JVMTI_ERROR"), "no error for a bad class: " + errors[0]);
-		check(errors[1] == null && errors[2] == null, "good classes are rejected");
+		Class<?>[] classes = {Subjects.Redefined.class, Subjects.Point.class};
+		checkThrows(IllegalStateException.class, () -> Natives.redefineClasses(classes, new byte[][] {changed, {1, 2, 3}}));
+		checkEquals("before", Subjects.Redefined.text()); // a bad class stops the others too
+		Natives.redefineClasses(classes, new byte[][] {changed, fileOf(Subjects.Point.class)});
 		checkEquals("edited", Subjects.Redefined.text());
 		check(new String(Natives.loadedBytes(Subjects.Redefined.class), StandardCharsets.ISO_8859_1).contains("edited"), "loadedBytes returns the old version");
-		checkEquals(0, Natives.redefineClasses(new Class<?>[0], new byte[0][]).length);
 	}
 
 	static void testWatch() {
@@ -232,7 +231,7 @@ public final class Tests {
 		Class<?> sealed = Subjects.ShutSealed.class;
 		List<Callable<?>> actions = List.of(
 			() -> Natives.loadedBytes(sealed),
-			() -> Natives.redefineClasses(new Class<?>[] {Subjects.Hot.class, sealed}, new byte[][] {hot, fileOf(sealed)}),
+			() -> { Natives.redefineClasses(new Class<?>[] {Subjects.Hot.class, sealed}, new byte[][] {hot, fileOf(sealed)}); return null; },
 			() -> {
 				Object late = define("game.Subjects$LateChild", child).getDeclaredConstructor().newInstance();
 				checkEquals("patched", ((Subjects.Child) late).name());
