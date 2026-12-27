@@ -84,7 +84,7 @@ public final class InstallerScreen extends Screen {
 			}));
 		}
 		list = layout.addToContents(new ProjectList(minecraft, width, layout.getContentHeight(), layout.getHeaderHeight(), icons));
-		list.show(projects);
+		list.show(projects, showsInstalled);
 		LinearLayout footer = layout.addToFooter(LinearLayout.horizontal().spacing(FOOTER_SPACING));
 		footer.addChild(Button.builder(Component.translatable("hotload.profiles"), button -> minecraft.gui.setScreen(new ProfilesScreen(this)))
 				.width(BUTTON_WIDTH).build());
@@ -149,7 +149,7 @@ public final class InstallerScreen extends Screen {
 	private void show(List<Project> found, Component statusWhenEmpty) {
 		projects = found;
 		status = statusWhenEmpty;
-		list.show(found);
+		list.show(found, showsInstalled);
 	}
 
 	@Override

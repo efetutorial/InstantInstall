@@ -17,24 +17,31 @@ final class ActionButton extends Button.Plain {
 	private static final int BORDER = 1; // of the picture of a button
 
 	private final Project project;
+	private final boolean turnsOff;
 
-	ActionButton(Project project) {
+	/** @param turnsOff - whether it turns off a mod that needs nothing else */
+	ActionButton(Project project, boolean turnsOff) {
 		super(0, 0, WIDTH, DEFAULT_HEIGHT, Component.empty(), button -> act(project), DEFAULT_NARRATION);
 		this.project = project;
+		this.turnsOff = turnsOff;
 		update();
 	}
 
 	private static void act(Project project) {
-		if (Installer.state(project) == State.TURNED_OFF) Installer.turnOn(project);
-		else Installer.install(project);
+		switch (Installer.state(project)) {
+			case TURNED_OFF -> Installer.turnOn(project);
+			case UP_TO_DATE -> Installer.turnOff(project);
+			default -> Installer.install(project);
+		}
 	}
 
 	private void update() {
 		State state = Installer.state(project);
-		active = state.isActive();
+		boolean canTurnOff = turnsOff && state == State.UP_TO_DATE;
+		active = state.isActive() || canTurnOff;
 		setMessage(Installer.progress(project)
 				.map(progress -> Component.translatable("hotload.percent", (int) (progress.part() * 100)))
-				.orElseGet(() -> Component.translatable("hotload.state." + state.name().toLowerCase(Locale.ROOT))));
+				.orElseGet(() -> Component.translatable(canTurnOff ? "hotload.manage.turn_off" : "hotload.state." + state.name().toLowerCase(Locale.ROOT))));
 	}
 
 	@Override

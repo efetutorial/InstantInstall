@@ -41,8 +41,9 @@ final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
 		this.icons = icons;
 	}
 
-	void show(List<Project> projects) {
-		replaceEntries(projects.stream().map(Row::new).toList());
+	/** @param areInstalled - whether the player looks at own mods and may want to turn them off */
+	void show(List<Project> projects, boolean areInstalled) {
+		replaceEntries(projects.stream().map(project -> new Row(project, areInstalled)).toList());
 		setScrollAmount(0);
 	}
 
@@ -72,8 +73,8 @@ final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
 		private final Summary summary;
 		private final ActionButton action;
 
-		Row(Project project) {
-			action = new ActionButton(project);
+		Row(Project project, boolean isInstalled) {
+			action = new ActionButton(project, isInstalled);
 			summary = new Summary(project, getRowWidth() - 2 * CONTENT_PADDING - GAP - ActionButton.WIDTH);
 		}
 

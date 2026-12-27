@@ -76,7 +76,7 @@ final class ProjectScreen extends Screen {
 		content = layout.addToContents(new ScrollableLayout(minecraft, content(ProjectList.rowWidth(width)), layout.getContentHeight()));
 		content.setMinHeight(layout.getContentHeight());
 		LinearLayout footer = layout.addToFooter(LinearLayout.horizontal().spacing(GAP));
-		footer.addChild(new ActionButton(project));
+		footer.addChild(new ActionButton(project, false));
 		turnOff = footer.addChild(button("hotload.manage.turn_off", () -> Installer.turnOff(project)));
 		remove = footer.addChild(button("hotload.manage.remove", () -> Installer.remove(project)));
 		footer.addChild(Button.builder(CommonComponents.GUI_BACK, button -> onClose()).width(ActionButton.WIDTH).build());
