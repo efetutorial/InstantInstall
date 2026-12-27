@@ -5,7 +5,6 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -73,9 +72,7 @@ public final class ModsFolder {
 	static void save(List<ModFile> files) throws IOException {
 		Files.createDirectories(FOLDER);
 		for (ModFile file : files) {
-			List<Path> old = new ArrayList<>(jars());
-			old.addAll(disabledJars());
-			old.removeIf(jar -> !file.id().equals(idOf(jar)));
+			List<Path> old = ofMod(file.id());
 			Path unfinished = Files.createTempFile(FOLDER, file.id(), ".part"); // Fabric must not find half of a jar
 			try {
 				Files.write(unfinished, file.content());
@@ -87,20 +84,29 @@ public final class ModsFolder {
 		}
 	}
 
-	/** Something else can have a file with the same name, and Windows can't replace files that are in use. */
+	/** All versions of the mod, on or off. */
+	private static List<Path> ofMod(String id) throws IOException {
+		List<Path> result = jars();
+		result.addAll(disabledJars());
+		result.removeIf(jar -> !id.equals(idOf(jar)));
+		return result;
+	}
+
+	/** Something else can have a file with the same name, also one that is off, and Windows can't replace files that are in use. */
 	static Path freeName(Path folder, String wanted) {
 		String name = Path.of(wanted).getFileName().toString(); // it comes from the network and must not leave the folder
 		Path result = folder.resolve(name);
-		for (int i = 2; Files.exists(result); i++) result = folder.resolve(i + "-" + name);
+		for (int i = 2; Files.exists(result) || Files.exists(disabled(result)); i++) result = folder.resolve(i + "-" + name);
 		return result;
 	}
 
 	/** Fabric loads only files that end with .jar. */
 	static void disable(Set<String> ids) throws IOException {
-		Map<String, Path> jars = byId(jars());
-		jars.keySet().retainAll(ids);
-		for (Path jar : jars.values()) {
-			Files.copy(jar, Path.of(jar + DISABLED), StandardCopyOption.REPLACE_EXISTING);
+		for (Path jar : jars()) {
+			String id = idOf(jar);
+			if (id == null || !ids.contains(id)) continue;
+			Path target = disabled(jar);
+			Files.copy(jar, Files.exists(target) ? disabled(freeName(FOLDER, jar.toString())) : target);
 			delete(jar);
 		}
 	}
@@ -110,9 +116,13 @@ public final class ModsFolder {
 		disabled.keySet().retainAll(ids);
 		for (Path file : disabled.values()) {
 			Path jar = enabled(file);
-			if (!unwanted.remove(jar)) Files.copy(file, jar); // otherwise the jar is still there
-			Files.delete(file);
+			if (unwanted.remove(jar)) Files.delete(file); // the jar is still there
+			else Files.move(file, Files.exists(jar) ? freeName(FOLDER, jar.toString()) : jar);
 		}
+	}
+
+	private static Path disabled(Path jar) {
+		return Path.of(jar + DISABLED);
 	}
 
 	/** Where the jar is when the mod is on. */
@@ -140,6 +150,10 @@ public final class ModsFolder {
 		try (ZipFile zip = new ZipFile(jar.toFile())) {
 			return LocalMods.readMetadata(zip);
 		}
+	}
+
+	static void remove(String id) throws IOException {
+		for (Path jar : ofMod(id)) delete(jar);
 	}
 
 	static void delete(Path jar) throws IOException {

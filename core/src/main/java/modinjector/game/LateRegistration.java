@@ -44,6 +44,7 @@ public final class LateRegistration {
 	private static void allow(String owner, String registration, String action) throws ClassNotFoundException {
 		Class<?> registry = findClass(owner);
 		ClassNode node = readClass(classBytes(registry));
+		if (node.methods.stream().noneMatch(method -> method.name.equals(registration))) System.out.println("[Injector] No " + registration + " in " + owner);
 		for (MethodNode method : node.methods) if (method.name.equals(registration)) allow(method, action);
 		redefineClass(registry, toByteArray(node, false));
 	}
