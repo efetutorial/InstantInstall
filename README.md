@@ -1,6 +1,6 @@
 # Instant Install
 
-**Install Fabric mods without leaving the game.**
+**Install Fabric mods, resource packs and shaders without leaving the game.**
 
 You are in your world and want a zoom mod. Normally you would save, quit, open a browser, download a file, find the `mods` folder and start Minecraft again. With Instant Install you open its list of mods, type "zoom", press **Install**, and keep playing. The mod already works.
 
@@ -19,6 +19,7 @@ That's all. If it needs other mods, Instant Install offers to install them too. 
 ## What else it can do
 
 - **Manage your mods.** Press **Installed** to see only the mods you have. Update them or turn them off and on there, or click one to remove it.
+- **Change how the game looks.** Choose **Resource packs** or **Shaders** instead of **Mods** next to the search. They are on as soon as they are downloaded, and one click turns them off. Shaders need [Iris](https://modrinth.com/mod/iris): Instant Install offers to download it, then you restart the game once.
 - **Install files you already have.** Drop jars from your computer on the list of mods. Instant Install shows you what they are and asks before it installs them.
 - **Switch between sets of mods.** Press **Profiles** and save the mods that are on now under a name, such as "Building" or "PvP". One click brings them back later. Instant Install tells you first what goes on, what goes off and what has to wait for a restart.
 

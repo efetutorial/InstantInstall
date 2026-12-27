@@ -13,7 +13,7 @@ public final class InstantInstall implements ClientModInitializer, ModMenuApi {
 	@Override
 	public void onInitializeClient() {
 		ModsFolder.deleteCleared();
-		ClientTickEvents.END_CLIENT_TICK.register(minecraft -> Installer.installDropped());
+		ClientTickEvents.END_CLIENT_TICK.register(minecraft -> Installer.installWaiting());
 	}
 
 	/** Mod Menu opens the installer like settings of any other mod. */
