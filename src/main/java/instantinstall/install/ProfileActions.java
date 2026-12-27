@@ -31,11 +31,13 @@ public final class ProfileActions {
 		run(() -> new ProfileSwitch(Profiles.mods(name)), profile -> {
 			Component changes = profile.changes();
 			if (changes.getSiblings().isEmpty()) Dialogs.show(Component.translatable("instant-install.profiles.same"), changes);
-			else Dialogs.ask("switch", name, changes, () -> run(() -> {
+			else Dialogs.ask("switch", name, changes, () -> {
 				Installer.forgetRestarts();
-				profile.run();
-				return profile;
-			}, done -> {}), () -> {});
+				run(() -> {
+					profile.run();
+					return profile;
+				}, done -> {});
+			}, () -> {});
 		});
 	}
 
