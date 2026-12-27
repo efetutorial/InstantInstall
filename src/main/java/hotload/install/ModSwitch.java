@@ -3,6 +3,7 @@ package hotload.install;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.LinkedHashSet;
@@ -115,8 +116,31 @@ final class ModSwitch {
 		return Compatibility.now(files, replaced).isEmpty() && Installer.neededBy(files).stream().noneMatch(ModClasses::isRenamed);
 	}
 
+	/** Conflicts of the files with the other mods that Fabric will find at the next start. Loaded mods that they need are turned on. */
+	static List<Conflict> afterRestart(List<ModFile> files) throws IOException {
+		Set<String> needed = withNeeds(Installer.neededBy(files)).stream().map(ModSwitch::jarOf).collect(Collectors.toSet());
+		Map<String, Path> jars = ModsFolder.byId(ModsFolder.disabledJars());
+		jars.keySet().retainAll(needed);
+		jars.putAll(ModsFolder.byId(ModsFolder.jars()));
+		files.forEach(file -> jars.remove(file.id()));
+
+		List<ModMetadata> added = files.stream().flatMap(ModFile::mods).toList();
+		List<ModMetadata> all = new ArrayList<>(added);
+		for (String id : jars.keySet()) all.addAll(contents(id, jars.get(id)));
+		Set<String> found = files.stream().map(ModFile::id).collect(Collectors.toSet());
+		found.addAll(jars.keySet());
+		outside(found).forEach(all::add);
+		return Compatibility.conflicts(added, all);
+	}
+
+	/** Whether the game can find the loaded mod again after a restart. */
+	static boolean isSaved(String id) throws IOException {
+		return Stream.concat(ModsFolder.jars().stream(), ModsFolder.disabledJars().stream()).anyMatch(jar -> jarOf(id).equals(ModsFolder.idOf(jar)))
+				|| outside(Set.of()).anyMatch(mod -> mod.getId().equals(id));
+	}
+
 	private static void leave(Plan plan) {
-		if (plan.isLive()) NativeCore.turnOff(plan.ids());
+		if (plan.isLive()) NativeCore.switchMods(plan.ids(), Set.of());
 		leaving.addAll(plan.ids());
 	}
 
@@ -138,8 +162,10 @@ final class ModSwitch {
 
 	/** Loaded mods that are not from the jars and will be there after a restart, like the game itself. */
 	static Stream<ModMetadata> outside(Set<String> jars) {
-		return FabricLoader.getInstance().getAllMods().stream().map(ModContainer::getMetadata)
-				.filter(mod -> !jars.contains(jarOf(mod.getId())) && !leaving.contains(jarOf(mod.getId())));
+		return FabricLoader.getInstance().getAllMods().stream().map(ModContainer::getMetadata).filter(mod -> {
+			String jar = jarOf(mod.getId());
+			return !jars.contains(jar) && !leaving.contains(jar) && !NativeCore.isRunning(jar);
+		});
 	}
 
 	/** The loaded mods and all that they need. */
@@ -173,6 +199,12 @@ final class ModSwitch {
 
 	static Set<String> idsIn(Set<String> jars) {
 		return jars.stream().flatMap(ModSwitch::contents).map(ModMetadata::getId).collect(Collectors.toSet());
+	}
+
+	/** The mods in the jar. The game may have loaded another version of it. */
+	static List<ModMetadata> contents(String id, Path jar) throws IOException {
+		boolean isLoaded = FabricLoader.getInstance().isModLoaded(id) && container(id).getMetadata().getVersion().equals(ModsFolder.metadata(jar).getVersion());
+		return isLoaded ? contents(id).toList() : ModsFolder.read(jar).mods().toList();
 	}
 
 	/** The mod and everything inside of its jar. */

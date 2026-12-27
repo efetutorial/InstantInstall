@@ -34,7 +34,7 @@ final class LocalMods {
 
 	private static final Logger logger = LoggerFactory.getLogger("Hotload");
 
-	/** Files that the player has agreed to install, by the id of the project. They stay for another try. */
+	/** Files that the player has agreed to install, by the id of the project. They stay until they are installed. */
 	private static final Map<String, ModFile> dropped = new ConcurrentHashMap<>();
 
 	private LocalMods() {}
@@ -60,7 +60,7 @@ final class LocalMods {
 			ModFile file = ModFile.read(project.slug() + ".jar", Files.readAllBytes(jar)); // its own name may be taken by another mod
 			if (file.replacesGame()) throw new IOException("It has the id of the game or of Java");
 			mods.put(project, file);
-		} catch (IOException | RuntimeException e) {
+		} catch (IOException | RuntimeException | LinkageError e) { // the last one is from the native library
 			logger.warn("Can't install {}", jar, e);
 			refused.add(jar.toFile().getName());
 		}
@@ -70,6 +70,10 @@ final class LocalMods {
 	static ModFile file(Project project) throws IOException {
 		ModFile file = dropped.get(project.id());
 		return file == null ? ModsFolder.read(Library.get(project.id()).jar()) : file;
+	}
+
+	static void forget(Project project) {
+		dropped.remove(project.id());
 	}
 
 	static boolean isDropped(ModFile file) {

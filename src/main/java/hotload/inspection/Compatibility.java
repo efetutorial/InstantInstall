@@ -30,13 +30,6 @@ public final class Compatibility {
 		return conflicts(added, Stream.concat(loaded.stream(), added.stream()).toList());
 	}
 
-	/** Conflicts that would not let the game start again. */
-	public static List<Conflict> afterRestart(List<ModFile> files) {
-		List<ModMetadata> added = files.stream().flatMap(ModFile::mods).toList();
-		Stream<ModMetadata> kept = loaded().filter(mod -> files.stream().noneMatch(file -> file.id().equals(mod.getId())));
-		return conflicts(added, Stream.concat(kept, added.stream()).toList());
-	}
-
 	/** Loaded mods outside of its jar that need this one. */
 	public static List<Conflict> without(String id, Set<String> alreadyRemoved) {
 		ModContainer removed = FabricLoader.getInstance().getModContainer(id).orElseThrow();

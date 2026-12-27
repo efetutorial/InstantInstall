@@ -52,21 +52,16 @@ final class NativeCore {
 		return isLoaded;
 	}
 
+	/** Whether the mod was installed into this game and works. */
+	static boolean isRunning(String mod) {
+		return running.contains(mod);
+	}
+
 	static void turnOffBroken(Set<String> mods) {
 		if (running.removeAll(mods)) Injector.turnOffBroken(mods);
 	}
 
-	/** Prepared by {@link ModSwitch}. */
-	static void turnOff(Set<String> mods) {
-		switchMods(mods, Set.of());
-	}
-
-	/** Mods that are not off stay as they are. */
-	static void turnOn(Set<String> mods) {
-		switchMods(Set.of(), mods);
-	}
-
-	/** All at the same moment, because every change stops the game. */
+	/** All at the same moment, because every change stops the game. Mods that are on already stay as they are. */
 	static void switchMods(Set<String> leaving, Set<String> returning) {
 		List<String> found = returning.stream().filter(off::contains).toList();
 		if (leaving.isEmpty() && found.isEmpty()) return;

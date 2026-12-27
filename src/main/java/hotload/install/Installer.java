@@ -17,8 +17,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
-import hotload.inspection.Compatibility;
 import hotload.inspection.Compatibility.Conflict;
 import hotload.inspection.ModFile;
 import hotload.inspection.Support;
@@ -51,6 +51,14 @@ public final class Installer {
 
 		public boolean isInFolder() {
 			return this == OUTDATED || this == UP_TO_DATE || this == TURNED_OFF;
+		}
+	}
+
+	/** @param conflicts - see {@link ModSwitch#afterRestart} */
+	private record Download(List<ModFile> files, List<Conflict> conflicts) {
+
+		Download(List<ModFile> files) throws IOException {
+			this(files, ModSwitch.afterRestart(files));
 		}
 	}
 
@@ -89,14 +97,15 @@ public final class Installer {
 	}
 
 	private static String withoutSeparators(String id) {
-		return id.replaceAll("[-_]", "");
+		return id.replace("-", "").replace("_", "");
 	}
 
 	/** Looks what is in the mods folder. */
 	public static CompletableFuture<Void> refresh() {
-		return Library.refresh().whenComplete((nothing, error) -> {
+		return Library.refresh().whenCompleteAsync((nothing, error) -> {
 			if (error != null) logger.warn("Can't find out which mods are installed: {}", error.toString());
-		});
+			states.entrySet().removeIf(state -> state.getValue() == State.INSTALLED && Library.get(state.getKey()) != null); // it knows more
+		}, minecraft);
 	}
 
 	public static CompletableFuture<List<Project>> installed() {
@@ -139,7 +148,7 @@ public final class Installer {
 	public static void turnOn(Project project) {
 		Library.Entry entry = Library.get(project.id());
 		if (!FabricLoader.getInstance().isModLoaded(entry.modId())) { // it was off when the game started
-			run(project, () -> List.of(ModsFolder.read(entry.jar())), files -> check(project, files, false));
+			run(project, () -> new Download(List.of(ModsFolder.read(entry.jar()))), download -> check(project, download, false));
 			return;
 		}
 		run(project, () -> {
@@ -165,7 +174,7 @@ public final class Installer {
 
 	public static void install(Project project) {
 		boolean isUpdate = project.isLocal() ? LocalMods.isOtherVersionLoaded(project) : Library.updateFor(project).isPresent();
-		run(project, () -> Downloader.download(project, isUpdate), files -> check(project, files, isUpdate));
+		run(project, () -> new Download(Downloader.download(project, isUpdate)), download -> check(project, download, isUpdate));
 	}
 
 	/** Updates outdated mods one after another and shows the results. A mod with a conflict or a question stays as it is. */
@@ -174,7 +183,7 @@ public final class Installer {
 		CompletableFuture<?>[] updates = outdated.stream().map(project -> run(project, () -> {
 			List<ModFile> files = Downloader.download(project, true);
 			boolean hasQuestion = files.size() > 1 && Setting.ASK_ABOUT_LIBRARIES.isOn();
-			return hasQuestion || !Compatibility.afterRestart(files).isEmpty() ? State.OUTDATED : ModSwitch.update(files);
+			return hasQuestion || !ModSwitch.afterRestart(files).isEmpty() ? State.OUTDATED : ModSwitch.update(files);
 		}, state -> showUpdate(project, state))).toArray(CompletableFuture[]::new);
 		CompletableFuture.allOf(updates)
 				.whenCompleteAsync((nothing, error) -> Dialogs.showUpdates(outdated.stream().collect(Collectors.groupingBy(Installer::state))), minecraft);
@@ -185,10 +194,10 @@ public final class Installer {
 		if (result.isInFolder()) showChanges(project);
 	}
 
-	private static void check(Project project, List<ModFile> files, boolean isUpdate) {
-		List<Conflict> conflicts = Compatibility.afterRestart(files);
+	private static void check(Project project, Download download, boolean isUpdate) {
+		List<ModFile> files = download.files();
 		List<ModFile> libraries = files.stream().filter(file -> file != files.getLast() && !LocalMods.isDropped(file)).toList();
-		if (!conflicts.isEmpty()) refuse("conflict", project, conflicts); // Fabric would not start the game
+		if (!download.conflicts().isEmpty()) refuse("conflict", project, download.conflicts()); // Fabric would not start the game
 		else if (libraries.isEmpty() || !Setting.ASK_ABOUT_LIBRARIES.isOn()) install(project, files, isUpdate);
 		else ask("libraries", project, Dialogs.names(libraries.stream().map(ModFile::metadata)), () -> install(project, files, isUpdate));
 	}
@@ -198,7 +207,7 @@ public final class Installer {
 			run(project, () -> ModSwitch.update(files), state -> showUpdate(project, state));
 			return;
 		}
-		Support needed = files.stream().map(ModFile::support).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME);
+		Support needed = files.stream().filter(file -> !file.isLoaded()).map(ModFile::support).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME);
 		if (!ModSwitch.fitNow(files, Set.of())) needed = Support.RESTART; // another version of a library is loaded
 		switch (needed) {
 			case ANY_TIME -> load(project, files, isLoaded -> {});
@@ -208,8 +217,8 @@ public final class Installer {
 	}
 
 	/** @param finished - called before the result is shown, with whether the mod works */
-	private static void load(Project project, List<ModFile> files, Consumer<Boolean> finished) {
-		run(project, () -> loadAndSave(files), isLoaded -> {
+	private static CompletableFuture<Boolean> load(Project project, List<ModFile> files, Consumer<Boolean> finished) {
+		return run(project, () -> loadAndSave(files), isLoaded -> {
 			finished.accept(isLoaded);
 			if (isLoaded) showChanges(project);
 			else ask("not_loaded", project, "", () -> save(project, files));
@@ -217,10 +226,11 @@ public final class Installer {
 	}
 
 	private static void showChanges(Project project) {
-		refresh().whenCompleteAsync((nothing, error) -> showInstalled(project), minecraft);
+		refresh().whenComplete((nothing, error) -> showInstalled(project));
 	}
 
 	private static void showInstalled(Project project) {
+		LocalMods.forget(project);
 		if (Library.get(project.id()) == null) states.put(project.id(), State.INSTALLED);
 		else states.remove(project.id()); // the library knows more
 	}
@@ -249,6 +259,9 @@ public final class Installer {
 		load(project, files, isLoaded -> {
 			minecraft.gui.setScreen(previous);
 			if (isLoaded) loaded.run();
+		}).exceptionally(error -> { // it may work, but was not saved
+			minecraft.gui.setScreen(previous);
+			return null;
 		});
 	}
 
@@ -260,8 +273,10 @@ public final class Installer {
 	/** @return false if the mods can't be loaded. If only saving fails, throws: they work, but there is nothing to ask about */
 	private static boolean loadAndSave(List<ModFile> files) throws IOException {
 		try {
-			ModSwitch.turnOn(neededBy(files));
-			if (!files.isEmpty() && !NativeCore.load(files)) return false; // empty - everything is loaded already
+			List<ModFile> added = files.stream().filter(file -> !file.isLoaded()).toList(); // others are loaded, but not saved
+			Stream<String> known = files.stream().filter(ModFile::isLoaded).map(ModFile::id);
+			ModSwitch.turnOn(Stream.concat(known, neededBy(files).stream()).toList());
+			if (!added.isEmpty() && !NativeCore.load(added)) return false;
 		} catch (Exception | LinkageError e) {
 			logger.error("Failed to load a mod", e);
 			return false;
@@ -275,7 +290,15 @@ public final class Installer {
 			ModSwitch.turnOn(neededBy(files));
 			ModsFolder.save(files);
 			return State.AFTER_RESTART;
-		}, state -> states.put(project.id(), state));
+		}, state -> {
+			states.put(project.id(), state);
+			LocalMods.forget(project);
+		});
+	}
+
+	/** After a profile was used: other versions of mods may start now. */
+	static void forgetRestarts() {
+		states.values().removeIf(state -> state == State.AFTER_RESTART);
 	}
 
 	private static <T> CompletableFuture<T> run(Project project, Callable<T> work, Consumer<T> next) {

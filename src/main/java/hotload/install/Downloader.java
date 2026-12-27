@@ -16,7 +16,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.stream.Stream;
 
-import hotload.inspection.Compatibility;
 import hotload.inspection.Compatibility.Conflict;
 import hotload.inspection.ModFile;
 import hotload.modrinth.Modrinth;
@@ -52,7 +51,7 @@ final class Downloader {
 	}
 
 	/**
-	 * Files of the mod and of what it needs, without what is loaded already. The mod itself is the last one.
+	 * Files of the mod and of what it needs, without what is there already. The mod itself is the last one.
 	 *
 	 * @param isUpdate - an older version of the mod is loaded
 	 */
@@ -60,7 +59,7 @@ final class Downloader {
 		NativeCore.prepare(); // for the inspection of mods
 		List<ModFile> files = new ArrayList<>(project.isLocal() ? List.of(LocalMods.file(project)) : downloadNewest(project));
 		ModFile updated = isUpdate ? files.getLast() : null;
-		files.removeIf(file -> file != updated && file.isLoaded());
+		for (ModFile file : List.copyOf(files)) if (file != updated && file.isLoaded() && ModSwitch.isSaved(file.id())) files.remove(file);
 		Set<String> requested = new HashSet<>();
 		for (List<String> ids = missing(files); requested.addAll(ids); ids = missing(files)) files.addAll(0, findMissing(project, ids));
 		return files;
@@ -76,8 +75,8 @@ final class Downloader {
 	}
 
 	/** Ids of mods that the files need, but Modrinth does not mention. */
-	private static List<String> missing(List<ModFile> files) {
-		return Compatibility.afterRestart(files).stream().filter(Conflict::isMissing).map(conflict -> conflict.dependency().getModId()).distinct().toList();
+	private static List<String> missing(List<ModFile> files) throws IOException {
+		return ModSwitch.afterRestart(files).stream().filter(Conflict::isMissing).map(conflict -> conflict.dependency().getModId()).distinct().toList();
 	}
 
 	/** Files that the player has dropped are the first choice. */

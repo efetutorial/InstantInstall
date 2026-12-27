@@ -45,7 +45,7 @@ final class ProfileSwitch {
 		Map<String, Path> enabled = ModsFolder.byId(ModsFolder.jars());
 		on = enabled.keySet();
 		jars.putAll(enabled);
-		for (String id : jars.keySet()) contents.put(id, ModsFolder.read(jars.get(id)).mods().toList());
+		for (String id : jars.keySet()) contents.put(id, ModSwitch.contents(id, jars.get(id)));
 
 		skipped = new TreeSet<>(without(profile, jars.keySet()));
 		selected = without(profile, skipped);
