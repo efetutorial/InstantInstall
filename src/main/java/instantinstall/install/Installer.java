@@ -39,6 +39,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.level.storage.LevelStorageSource.LevelStorageAccess;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -285,15 +286,15 @@ public final class Installer {
 		Support needed = files.stream().filter(file -> !file.isLoaded()).map(ModFile::support).reduce(Support.ANY_TIME, Support::and);
 		if (!ModSwitch.fitNow(files, Set.of())) needed = Support.RESTART; // another version of a library is loaded
 		switch (needed) {
-			case ANY_TIME, UNCERTAIN -> load(project, files, isLoaded -> {});
+			case ANY_TIME, UNCERTAIN -> load(project, files, () -> loadAndSave(files), isLoaded -> {});
 			case WORLD_CLOSED -> loadWithoutWorld(project, files);
 			case RESTART -> ask("restart", project, "", () -> save(project, files));
 		}
 	}
 
 	/** @param finished - called before the result is shown, with whether the mod works */
-	private static CompletableFuture<Boolean> load(Project project, List<ModFile> files, Consumer<Boolean> finished) {
-		return run(project, () -> loadAndSave(files), isLoaded -> {
+	private static CompletableFuture<Boolean> load(Project project, List<ModFile> files, Callable<Boolean> work, Consumer<Boolean> finished) {
+		return run(project, work, isLoaded -> {
 			finished.accept(isLoaded);
 			if (isLoaded) showChanges(project);
 			else ask("not_loaded", project, "", () -> save(project, files));
@@ -312,32 +313,49 @@ public final class Installer {
 
 	private static void loadWithoutWorld(Project project, List<ModFile> files) {
 		if (minecraft.level == null && minecraft.getSingleplayerServer() == null) {
-			loadOnEmptyScreen(project, files, () -> {});
+			loadOnEmptyScreen(project, files, null);
 			return;
 		}
-		ask("world_open", project, "", () -> {
-			IntegratedServer server = minecraft.getSingleplayerServer();
-			String world = server == null ? null : server.getWorldPath(LevelResource.ROOT).normalize().getFileName().toString();
+		IntegratedServer server = minecraft.getSingleplayerServer();
+		String world = server == null ? null : server.getWorldPath(LevelResource.ROOT).normalize().getFileName().toString();
+		String backup = Component.translatable("instant-install.world_open." + (backsUp(world) ? "backup" : "no_backup")).getString();
+		ask("world_open", project, backup, () -> {
 			minecraft.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE); // saves it
-			Screen title = new TitleScreen();
-			minecraft.gui.setScreen(new InstallerScreen(title));
-			loadOnEmptyScreen(project, files, () -> {
-				if (world != null && Setting.REOPEN_WORLD.isOn()) minecraft.createWorldOpenFlows().openWorld(world, () -> minecraft.gui.setScreen(title));
-			});
+			minecraft.gui.setScreen(new InstallerScreen(new TitleScreen()));
+			loadOnEmptyScreen(project, files, world);
 		});
 	}
 
-	/** No world can be opened from this screen. */
-	private static void loadOnEmptyScreen(Project project, List<ModFile> files, Runnable loaded) {
+	private static boolean backsUp(String world) {
+		return world != null && Setting.BACK_UP_WORLD.isOn();
+	}
+
+	/**
+	 * No world can be opened from this screen.
+	 *
+	 * @param world - the folder of the world that was open, null if there was none
+	 */
+	private static void loadOnEmptyScreen(Project project, List<ModFile> files, String world) {
 		Screen previous = minecraft.gui.screen();
-		minecraft.gui.setScreen(new GenericMessageScreen(Component.translatable("instant-install.loading", project.title())));
-		load(project, files, isLoaded -> {
+		String message = backsUp(world) ? "instant-install.backing_up" : "instant-install.loading";
+		minecraft.gui.setScreen(new GenericMessageScreen(Component.translatable(message, project.title())));
+		load(project, files, () -> {
+			if (backsUp(world)) backUp(world);
+			return loadAndSave(files);
+		}, isLoaded -> {
 			minecraft.gui.setScreen(previous);
-			if (isLoaded) loaded.run();
+			if (isLoaded && world != null && Setting.REOPEN_WORLD.isOn()) minecraft.createWorldOpenFlows().openWorld(world, () -> minecraft.gui.setScreen(new TitleScreen()));
 		}).exceptionally(error -> { // it may work, but was not saved
 			minecraft.gui.setScreen(previous);
 			return null;
 		});
+	}
+
+	/** Makes the same file as the button of the game. If this fails, the mod is not loaded. */
+	private static void backUp(String world) throws IOException {
+		try (LevelStorageAccess access = minecraft.getLevelSource().createAccess(world)) {
+			access.makeWorldBackup();
+		}
 	}
 
 	/** Mods that are loaded, but may be off. */
