@@ -127,7 +127,7 @@
   "instant-install.link.issues": "Report a problem",
   "instant-install.profiles": "Profiles",
   "instant-install.profiles.title": "Profiles",
-  "instant-install.profiles.help": "A profile remembers which mods are on. Give the mods you use now a name and save them, then switch between profiles with one click.",
+  "instant-install.profiles.help": "A profile remembers which mods are on. Give the mods you use now a name and save them, then switch between profiles here.",
   "instant-install.profiles.name": "Name for the mods that are on now",
   "instant-install.profiles.save": "Save",
   "instant-install.profiles.delete": "Delete",
