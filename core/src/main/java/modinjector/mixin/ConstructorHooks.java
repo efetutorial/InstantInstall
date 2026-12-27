@@ -13,6 +13,7 @@ import org.objectweb.asm.tree.VarInsnNode;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import static modinjector.bytecode.Methods.withSelf;
 import static modinjector.mixin.Injectors.values;
 import static modinjector.mixin.MixinConfigs.mixinsOf;
 
@@ -48,8 +49,9 @@ public final class ConstructorHooks {
 			String mod = ModClasses.owner(mixin.name);
 			for (MethodNode hook : mixin.methods) {
 				if (!canRunLate(hook)) continue;
+				String desc = withSelf(target, hook.desc);
 				for (Method method : handlers.getMethods()) {
-					if (method.getName().startsWith("handler$") && method.getName().endsWith("$" + mod + "$" + hook.name)) call(method, object);
+					if (method.getName().endsWith("$" + mod + "$" + hook.name) && Type.getMethodDescriptor(method).equals(desc)) call(method, object);
 				}
 			}
 		}
