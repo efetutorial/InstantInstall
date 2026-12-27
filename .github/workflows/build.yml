@@ -106,7 +106,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: natives
-          pattern: '!(instant-install-*)'
+          pattern: '{linux,windows,android,mac}-*' # the run may have files of the mod too
           run-id: ${{ env.NATIVES_RUN }}
           github-token: ${{ github.token }}
       - run: ./gradlew build -Pnatives=natives
