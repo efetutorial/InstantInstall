@@ -23,11 +23,7 @@ public final class Compatibility {
 
 	private Compatibility() {}
 
-	/**
-	 * Conflicts in the running game.
-	 *
-	 * @param updated - id of the loaded mod that will be replaced, the others stay as they are. null if there is none
-	 */
+	/** Conflicts in the running game: only the updated mod can be replaced by a newer one, null if there is none. */
 	public static List<Conflict> now(List<ModFile> files, String updated) {
 		List<ModMetadata> loaded = loaded().filter(mod -> !mod.getId().equals(updated)).toList();
 		List<ModMetadata> added = files.stream().flatMap(ModFile::mods).filter(mod -> loaded.stream().noneMatch(other -> hasId(other, mod.getId()))).toList();

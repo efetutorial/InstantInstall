@@ -110,13 +110,14 @@ final class ModSwitch {
 		ModFile updated = files.getLast();
 		boolean isNeeded = !Compatibility.without(updated.id(), Set.of()).isEmpty(); // other mods have links to the old classes
 		boolean isSupported = files.stream().allMatch(file -> file.isSwitchable(Set.of(file.id())));
-		boolean hasSameParts = updated.nested().stream().allMatch(ModSwitch::staysTheSame);
+		boolean hasSameParts = updated.nested().stream().allMatch(nested -> canStay(nested, updated.id()));
 		return !isNeeded && isSupported && hasSameParts && fitNow(files, updated.id()) && plan(updated.id()).isLive();
 	}
 
-	/** Mods inside of the updated one are not replaced. */
-	private static boolean staysTheSame(ModFile nested) {
-		return !nested.isLoaded() || container(nested.id()).getMetadata().getVersion().equals(nested.metadata().getVersion());
+	/** Mods inside of the updated one are not replaced and find its classes only under the old names. */
+	private static boolean canStay(ModFile nested, String updated) {
+		boolean isSame = !nested.isLoaded() || container(nested.id()).getMetadata().getVersion().equals(nested.metadata().getVersion());
+		return isSame && needs(nested.metadata()).noneMatch(updated::equals);
 	}
 
 	/** Whether the files can be loaded next to the running mods. Code of a new mod would not find renamed classes. */

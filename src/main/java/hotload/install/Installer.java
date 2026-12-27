@@ -150,7 +150,7 @@ public final class Installer {
 			boolean hasQuestion = files.size() > 1 && Setting.ASK_ABOUT_LIBRARIES.isOn();
 			return hasQuestion || !Compatibility.afterRestart(files).isEmpty() ? State.OUTDATED : ModSwitch.update(files);
 		}, state -> states.put(project.id(), state))).toArray(CompletableFuture[]::new);
-		CompletableFuture.allOf(updates).thenCompose(nothing -> refresh()).whenCompleteAsync((nothing, error) -> {
+		CompletableFuture.allOf(updates).exceptionally(error -> null).thenCompose(nothing -> refresh()).whenCompleteAsync((nothing, error) -> {
 			Dialogs.showUpdates(outdated.stream().collect(Collectors.groupingBy(Installer::state)));
 			for (Project project : outdated) if (state(project).isInFolder()) states.remove(project.id()); // the library knows more
 		}, minecraft);
@@ -246,7 +246,7 @@ public final class Installer {
 		}, state -> states.put(project.id(), state));
 	}
 
-	private static <T> CompletableFuture<Void> run(Project project, Callable<T> work, Consumer<T> next) {
+	private static <T> CompletableFuture<T> run(Project project, Callable<T> work, Consumer<T> next) {
 		states.put(project.id(), State.WORKING);
 		return CompletableFuture.supplyAsync(() -> {
 			try {
@@ -254,14 +254,13 @@ public final class Installer {
 			} catch (Throwable e) {
 				throw new CompletionException(e);
 			}
-		}, worker).handleAsync((result, error) -> {
+		}, worker).whenCompleteAsync((result, error) -> {
 			if (error == null) {
 				next.accept(result);
-				return null;
+				return;
 			}
 			logger.error("Failed to install {}", project.title(), error);
 			states.put(project.id(), State.FAILED);
-			return null;
 		}, minecraft);
 	}
 
