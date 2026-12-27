@@ -51,16 +51,8 @@ public final class EventReplay {
 
 	/** Remembers listeners of other mods. */
 	public EventReplay() throws ReflectiveOperationException {
-		for (String event : EVENTS) known.put(event, listeners(event));
-		if (Game.client() != null) for (String event : CLIENT_EVENTS) known.put(event, listeners(event));
-	}
-
-	private static Object[] listeners(String event) {
-		try {
-			return handlers(event).clone();
-		} catch (ReflectiveOperationException | LinkageError e) {
-			return null; // no such module of Fabric API
-		}
+		for (String event : EVENTS) known.put(event, handlers(event));
+		for (String event : CLIENT_EVENTS) known.put(event, handlers(event));
 	}
 
 	/** The array where Fabric API keeps listeners. */
@@ -70,23 +62,22 @@ public final class EventReplay {
 	}
 
 	public void run() throws ReflectiveOperationException {
-		known.forEach((event, old) -> {
-			if (old == null) return;
-			List<Object> result = new ArrayList<>(Arrays.asList(listeners(event)));
-			for (Object listener : old) result.remove(listener);
-			if (!result.isEmpty()) added.put(event, result);
-		});
+		for (Map.Entry<String, Object[]> event : known.entrySet()) {
+			List<Object> result = new ArrayList<>(Arrays.asList(handlers(event.getKey())));
+			for (Object listener : event.getValue()) result.remove(listener);
+			if (!result.isEmpty()) added.put(event.getKey(), result);
+		}
 		if (added.isEmpty()) return;
 		Object client = Game.client(), server = Game.server();
-		if (server != null) ((Executor) server).execute(() -> attempt(() -> replayServer(server, client != null)));
-		if (client != null) ((Executor) client).execute(() -> attempt(() -> replayClient(client)));
+		if (server != null) ((Executor) server).execute(() -> attempt(() -> replayServer(server)));
+		((Executor) client).execute(() -> attempt(() -> replayClient(client)));
 	}
 
-	private void replayServer(Object server, boolean isIntegrated) throws ReflectiveOperationException {
+	private void replayServer(Object server) throws ReflectiveOperationException {
 		List<Object> players = copy(invoke(invoke(server, "getPlayerList"), "getPlayers"));
 		if (added.containsKey(COMMANDS + ".EVENT")) {
 			Object commands = invoke(server, "getCommands");
-			Object selection = get(findClass("net/minecraft/commands/Commands$CommandSelection"), isIntegrated ? "INTEGRATED" : "DEDICATED");
+			Object selection = get(findClass("net/minecraft/commands/Commands$CommandSelection"), "INTEGRATED");
 			fire(COMMANDS + ".EVENT", invoke(commands, "getDispatcher"),
 					context(invoke(server, "registryAccess"), invoke(get(server, "worldData"), "enabledFeatures")),
 					selection);

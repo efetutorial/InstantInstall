@@ -28,7 +28,7 @@ public final class ResourceReload {
 		boolean hasData = false, hasAssets = hasNewEntries;
 		for (Map<String, byte[]> files : mods.values()) {
 			for (String name : files.keySet()) {
-				hasData |= name.startsWith("data/") && !name.endsWith("/");
+				hasData |= name.startsWith("data/");
 				hasAssets |= PREPARED.matcher(name).matches();
 			}
 		}

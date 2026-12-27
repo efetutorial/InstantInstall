@@ -1,7 +1,5 @@
 package modinjector;
 
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
@@ -50,6 +48,8 @@ import static modinjector.bytecode.Redefinitions.applyToMods;
 import static modinjector.bytecode.Redefinitions.collect;
 import static modinjector.bytecode.Redefinitions.discard;
 import static modinjector.bytecode.Reflection.field;
+import static modinjector.bytecode.Reflection.get;
+import static modinjector.bytecode.Reflection.invoke;
 import static modinjector.game.Game.attempt;
 import static modinjector.mixin.MethodOverrides.applyForcedOverrides;
 import static modinjector.mixin.MethodOverrides.hasJumps;
@@ -83,7 +83,6 @@ public final class Injector {
 		synchronized (Environment.class) {
 			Runnable rollback = () -> {};
 			Set<String> ids = new HashSet<>();
-			Thread.currentThread().setContextClassLoader(Injector.class.getClassLoader()); // for ServiceLoader
 			try {
 				if (!isStarted) start();
 				Callbacks.prepare();
@@ -100,9 +99,7 @@ public final class Injector {
 				}
 				if (mods.isEmpty()) throw new IllegalStateException("Nothing to load");
 				for (ModCandidateImpl mod : mods.keySet()) ids.add(mod.getId());
-				Method addMod = FabricLoaderImpl.class.getDeclaredMethod("addMod", ModCandidateImpl.class);
-				addMod.setAccessible(true);
-				for (ModCandidateImpl mod : mods.keySet()) addMod.invoke(FabricLoaderImpl.INSTANCE, mod); // mixin plugins already look for their mod
+				for (ModCandidateImpl mod : mods.keySet()) invoke(FabricLoaderImpl.INSTANCE, "addMod", mod); // mixin plugins already look for their mod
 				Set<Class<?>> changed = applyMods(mods, replaced);
 				applyToMods();
 				EventReplay events = new EventReplay();
@@ -133,10 +130,8 @@ public final class Injector {
 		forgetAddedMethods();
 		for (Class<?> target : changed) expose(target);
 		Object client = Game.client();
-		if (client != null) {
-			((Executor) client).execute(() -> attempt(() -> SoundRestart.run(client, ids)));
-			((Executor) client).execute(() -> attempt(() -> ConstructorHooks.run(client, ids)));
-		}
+		((Executor) client).execute(() -> attempt(() -> SoundRestart.run(client, ids)));
+		((Executor) client).execute(() -> attempt(() -> ConstructorHooks.run(client, ids)));
 		events.run();
 		ResourceReload.run(mods, hasNewEntries);
 	}
@@ -146,9 +141,7 @@ public final class Injector {
 			throw new IllegalStateException("Loaded by " + classLoader + ", not by KnotClassLoader");
 		}
 
-		Method addUrlFwd = classLoader.getClass().getMethod("addUrlFwd", URL.class);
-		addUrlFwd.setAccessible(true);
-		addUrlFwd.invoke(classLoader, new URL("memory", "", -1, "/", new ModResources()));
+		invoke(classLoader, "addUrlFwd", new URL("memory", "", -1, "/", new ModResources()));
 
 		Object processor = MixinConfigs.mixinProcessor();
 		field(processor.getClass(), "configs").set(processor, new CopyOnWriteArrayList<>(mixinConfigs())); // other threads load classes meanwhile
@@ -157,26 +150,18 @@ public final class Injector {
 		cleaner.setDaemon(true);
 		cleaner.setPriority(Thread.MIN_PRIORITY);
 		cleaner.start();
-		if (Game.client() != null) LateRegistration.allow();
+		LateRegistration.allow();
 		isStarted = true;
 	}
 
 	/** The returned action restores everything, so that a broken mod does not affect the next ones. */
 	private static Runnable snapshot() throws ReflectiveOperationException {
-		Object storage = loaderField("entrypointStorage");
-		Field entryMap = storage.getClass().getDeclaredField("entryMap");
-		entryMap.setAccessible(true);
-		Map<?, ?> entrypoints = (Map<?, ?>) entryMap.get(storage);
+		FabricLoaderImpl loader = FabricLoaderImpl.INSTANCE;
+		Map<?, ?> entrypoints = (Map<?, ?>) get(get(loader, "entrypointStorage"), "entryMap");
 		return Rollback.snapshot(
-				List.of((Map<?, ?>) loaderField("modMap"), (Map<?, ?>) loaderField("adapterMap"), entrypoints),
-				List.of((List<?>) loaderField("mods"), mixinConfigs())
+				List.of((Map<?, ?>) get(loader, "modMap"), (Map<?, ?>) get(loader, "adapterMap"), entrypoints),
+				List.of((List<?>) get(loader, "mods"), mixinConfigs())
 		);
-	}
-
-	private static Object loaderField(String name) throws ReflectiveOperationException {
-		Field field = FabricLoaderImpl.class.getDeclaredField(name);
-		field.setAccessible(true);
-		return field.get(FabricLoaderImpl.INSTANCE);
 	}
 
 	/** Prepares new versions of game classes, {@link Redefinitions#applyRedefinitions} enables them. */

@@ -71,20 +71,15 @@ public final class Callbacks {
 		return mod != null && mods.contains(mod);
 	}
 
-	public static void prepare() {
+	public static void prepare() throws ClassNotFoundException {
 		if (isPrepared) return;
 		isPrepared = true;
 		change(EVENT, Callbacks::filterListeners);
 		change(HUD_LAYER, Callbacks::hideLayer);
 	}
 
-	private static void change(String owner, Consumer<MethodNode> change) {
-		Class<?> clazz;
-		try {
-			clazz = findClass(owner);
-		} catch (ClassNotFoundException e) {
-			return; // no such module of Fabric API
-		}
+	private static void change(String owner, Consumer<MethodNode> change) throws ClassNotFoundException {
+		Class<?> clazz = findClass(owner);
 		ClassNode node = readClass(classBytes(clazz));
 		node.methods.forEach(change);
 		redefineClass(clazz, toByteArray(node, false));

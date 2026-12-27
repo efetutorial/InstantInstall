@@ -1,8 +1,5 @@
 package modinjector.game;
 
-import net.fabricmc.api.EnvType;
-import net.fabricmc.loader.impl.FabricLoaderImpl;
-
 import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.bytecode.Reflection.invoke;
 
@@ -10,13 +7,12 @@ import static modinjector.bytecode.Reflection.invoke;
 public final class Game {
 
 	public static Object client() throws ReflectiveOperationException {
-		if (FabricLoaderImpl.INSTANCE.getEnvironmentType() != EnvType.CLIENT) return null;
 		return invoke(findClass("net/minecraft/client/Minecraft"), "getInstance");
 	}
 
 	/** The running server, or null: also while it is still starting. */
 	public static Object server() throws ReflectiveOperationException {
-		Object client = client(), server = client == null ? FabricLoaderImpl.INSTANCE.getGameInstance() : invoke(client, "getSingleplayerServer");
+		Object server = invoke(client(), "getSingleplayerServer");
 		return server != null && (boolean) invoke(server, "isReady") ? server : null;
 	}
 
