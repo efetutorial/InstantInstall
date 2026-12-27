@@ -4,7 +4,7 @@
 
 # Instant Install
 
-**Install mods without restarting the game.**
+**Blazingly fast mod installs, without restarting the game.**
 
 Minecraft 1.21.1 – 26.4.1 · Fabric · Windows, Linux and macOS
 
