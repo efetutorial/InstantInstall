@@ -205,32 +205,33 @@ public final class Injector {
 	/**
 	 * The game stops calling the mods: hooks of their mixins, listeners of events and layers of the HUD.
 	 * What they have registered, like blocks, commands and keys, stays until the game is restarted.
-	 *
-	 * @param areBroken - otherwise the mods still get events about the world, to be ready for {@link #turnOn}
 	 */
-	public static void turnOff(Collection<String> mods, boolean areBroken) {
+	public static void turnOffBroken(Collection<String> mods) {
 		synchronized (Environment.class) {
-			switchHooks(mods, false);
-			attempt(() -> Callbacks.turnOff(mods, areBroken));
+			switchHooks(mods, Set.of());
+			attempt(() -> Callbacks.turnOff(mods, true));
 			System.out.println("[Injector] Turned off " + mods);
 		}
 	}
 
-	public static void turnOn(Collection<String> mods) {
+	/** Mods that go off are ready to come back: they still get events about the world. */
+	public static void switchMods(Collection<String> off, Collection<String> on) {
 		synchronized (Environment.class) {
-			switchHooks(mods, true);
-			attempt(() -> Callbacks.turnOn(mods));
-			System.out.println("[Injector] Turned on " + mods);
+			switchHooks(off, on);
+			attempt(() -> Callbacks.turnOff(off, false));
+			attempt(() -> Callbacks.turnOn(on));
+			System.out.println("[Injector] Turned off " + off + ", turned on " + on);
 		}
 	}
 
 	/** All classes change at the same moment. If anything goes wrong before it, nothing changes. */
-	private static void switchHooks(Collection<String> mods, boolean areOn) {
+	private static void switchHooks(Collection<String> off, Collection<String> on) {
 		Runnable rollback = () -> {};
 		try {
 			collect();
 			rollback = snapshot();
-			Set<Class<?>> changed = MixinConfigs.switchHooks(mods, areOn);
+			Set<Class<?>> changed = MixinConfigs.switchHooks(off, false);
+			changed.addAll(MixinConfigs.switchHooks(on, true));
 			addDependentTargets(changed);
 			rebuild(changed, Map.of());
 			applyRedefinitions();
@@ -238,7 +239,8 @@ public final class Injector {
 			for (Class<?> target : changed) expose(target);
 		} catch (Throwable e) {
 			rollback.run();
-			attempt(() -> MixinConfigs.switchHooks(mods, !areOn));
+			attempt(() -> MixinConfigs.switchHooks(off, true));
+			attempt(() -> MixinConfigs.switchHooks(on, false));
 			throw ClassTools.<RuntimeException>sneaky(e);
 		} finally {
 			discard();

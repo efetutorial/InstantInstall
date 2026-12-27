@@ -53,23 +53,28 @@ final class NativeCore {
 	}
 
 	static void turnOffBroken(Set<String> mods) {
-		if (running.removeAll(mods)) Injector.turnOff(mods, true);
+		if (running.removeAll(mods)) Injector.turnOffBroken(mods);
 	}
 
 	/** Prepared by {@link ModSwitch}. */
 	static void turnOff(Set<String> mods) {
-		Injector.turnOff(mods, false);
-		running.removeAll(mods);
-		off.addAll(mods);
+		switchMods(mods, Set.of());
 	}
 
 	/** Mods that are not off stay as they are. */
 	static void turnOn(Set<String> mods) {
-		List<String> found = mods.stream().filter(off::contains).toList();
-		if (found.isEmpty()) return;
+		switchMods(Set.of(), mods);
+	}
+
+	/** All at the same moment, because every change stops the game. */
+	static void switchMods(Set<String> leaving, Set<String> returning) {
+		List<String> found = returning.stream().filter(off::contains).toList();
+		if (leaving.isEmpty() && found.isEmpty()) return;
 		running.addAll(found); // they may crash the game now
-		Injector.turnOn(found);
+		Injector.switchMods(leaving, found);
 		found.forEach(off::remove);
+		running.removeAll(leaving);
+		off.addAll(leaving);
 	}
 
 	/** The installed mod to blame for the error, maybe because of a mod inside of it. If no code of mods is near, it is the last installed one: the game worked before it. */
