@@ -36,6 +36,18 @@ public final class ResourceReload {
 	/** The package with the code of particles. */
 	private static final String PARTICLES = "net/minecraft/client/particle/";
 
+	private static volatile boolean isRunning;
+
+	/** Whether new mods may still lack what they read from their files. */
+	public static boolean isRunning() {
+		return isRunning;
+	}
+
+	/** Called before the first frame with new mods. */
+	public static void expect() {
+		isRunning = true;
+	}
+
 	/** @param changed - classes that the mods change */
 	public static void run(Map<ModCandidateImpl, Map<String, byte[]>> mods, Set<Class<?>> changed, boolean hasNewEntries) throws ReflectiveOperationException {
 		List<String> files = mods.values().stream().flatMap(mod -> mod.keySet().stream()).toList();
@@ -43,7 +55,8 @@ public final class ResourceReload {
 		boolean hasAssets = hasNewEntries || contain(files, PREPARED);
 		Object client = Game.client(), server = Game.server();
 		if (hasData && server != null) ((Executor) server).execute(() -> attempt(() -> reloadData(server)));
-		if (hasAssets && client != null) ((Executor) client).execute(() -> attempt(() -> reloadAssets(client, files, changed)));
+		if (hasAssets) ((Executor) client).execute(() -> attempt(() -> reloadAssets(client, files, changed)));
+		else isRunning = false;
 	}
 
 	private static boolean contain(List<String> files, Pattern pattern) {
@@ -65,6 +78,7 @@ public final class ResourceReload {
 	}
 
 	private static void reloadAssets(Object client, List<String> files, Set<Class<?>> changed) throws ReflectiveOperationException {
+		isRunning = false;
 		if (findClass("net/minecraft/client/gui/screens/LoadingOverlay").isInstance(invoke(client, "getOverlay"))) {
 			invoke(client, "reloadResourcePacks"); // the game is already reloading, it will do this once more
 			return;
@@ -84,7 +98,9 @@ public final class ResourceReload {
 			listeners.clear();
 			listeners.addAll(all);
 		}
+		isRunning = true;
 		((CompletableFuture<?>) invoke(reload, "done")).whenCompleteAsync((result, e) -> {
+			isRunning = false;
 			if (e == null) attempt(ResourceReload::redrawTerrain);
 			report("Models, textures and sounds", e);
 		}, (Executor) client);
