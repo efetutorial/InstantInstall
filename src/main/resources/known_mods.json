@@ -1,5 +1,7 @@
 {
+  "chat_heads": "ANY_TIME",
   "ferritecore": "RESTART",
   "lambdynlights": "WORLD_CLOSED",
-  "lithium": "RESTART"
+  "lithium": "RESTART",
+  "morechathistory": "ANY_TIME"
 }
