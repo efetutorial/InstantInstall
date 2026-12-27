@@ -48,6 +48,40 @@ With most of them. Instant Install checks each mod first and tells you if it nee
 
 No check is perfect, so **back up worlds you care about** before you add blocks or items to them.
 
+## Performance
+
+Most mods are ready in a second or two, and the game stops for less than half a second.
+
+<details>
+<summary>How long 20 popular mods take</summary>
+
+| Mod | Ready after |
+|---|---|
+| [Mouse Tweaks](https://modrinth.com/mod/mouse-tweaks) | 0.3 s |
+| [Clumps](https://modrinth.com/mod/clumps) | 0.3 s |
+| [More Chat History](https://modrinth.com/mod/morechathistory) | 0.4 s |
+| [Controlling](https://modrinth.com/mod/controlling) | 0.4 s |
+| [Continuity](https://modrinth.com/mod/continuity) | 0.5 s |
+| [AppleSkin](https://modrinth.com/mod/appleskin) | 0.5 s |
+| [BetterF3](https://modrinth.com/mod/betterf3) | 0.5 s |
+| [Sound Physics Remastered](https://modrinth.com/mod/sound-physics-remastered) | 0.6 s |
+| [Shulker Box Tooltip](https://modrinth.com/mod/shulkerboxtooltip) | 0.6 s |
+| [Chat Heads](https://modrinth.com/mod/chat-heads) | 1.0 s |
+| [Language Reload](https://modrinth.com/mod/language-reload) | 1.1 s |
+| [Dynamic FPS](https://modrinth.com/mod/dynamic-fps) | 1.2 s |
+| [OptiGUI](https://modrinth.com/mod/optigui) | 1.4 s |
+| [3D Skin Layers](https://modrinth.com/mod/3dskinlayers) | 1.5 s |
+| [Essential](https://modrinth.com/mod/essential) | 1.5 s |
+| [Not Enough Animations](https://modrinth.com/mod/not-enough-animations) | 1.7 s |
+| [Carry On](https://modrinth.com/mod/carry-on) | 1.7 s |
+| [Simple Voice Chat](https://modrinth.com/mod/simple-voice-chat) | 2.1 s |
+| [No Chat Reports](https://modrinth.com/mod/no-chat-reports) | 2.5 s |
+| [ImmediatelyFast](https://modrinth.com/mod/immediatelyfast) | 2.7 s |
+
+Measured once per mod with Instant Install 1.0.2 and Minecraft 26.3 in an open world on a Ryzen 5 5600, each mod alone in a fresh game.
+
+</details>
+
 ## Questions
 
 **Can I also turn off, update or remove mods without a restart?**
