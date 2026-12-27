@@ -54,7 +54,8 @@ final class Card extends Button {
 	}
 
 	private Component details() {
-		Component text = Installer.progress(project).map(Card::describe).orElseGet(() -> switch (Installer.state(project)) {
+		Component text = Installer.progress(project).map(Card::describe).orElseGet(() -> Installer.hasCrashed(project)
+				? Component.translatable("instant-install.crashed") : switch (Installer.state(project)) {
 			case TURNED_OFF -> Component.translatable("instant-install.turned_off");
 			case FAILED -> Component.translatable("instant-install.failed");
 			default -> project.isLocal() ? Component.translatable("instant-install.version", project.version())
