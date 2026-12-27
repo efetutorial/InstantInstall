@@ -2,8 +2,11 @@ package modinjector;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import modinjector.game.Registries;
 import modinjector.mods.TypeNames;
@@ -21,9 +24,24 @@ import net.fabricmc.loader.impl.entrypoint.EntrypointStorage;
 import net.fabricmc.loader.impl.metadata.EntrypointMetadata;
 
 import static modinjector.Environment.classLoader;
+import static modinjector.bytecode.Reflection.get;
+import static modinjector.bytecode.Reflection.invoke;
 import static modinjector.game.Assets.addAssets;
 
 final class ModRegistry {
+
+	/** Fabric forgets the mods, so that their new versions can be registered. */
+	static void remove(Set<String> mods) throws ReflectiveOperationException {
+		Predicate<ModContainerImpl> isRemoved = mod -> mods.contains(mod.getMetadata().getId());
+		FabricLoaderImpl loader = FabricLoaderImpl.INSTANCE;
+		loader.getModsInternal().removeIf(isRemoved);
+		((Map<?, ?>) get(loader, "modMap")).values().removeIf(mod -> isRemoved.test((ModContainerImpl) mod));
+		for (Object entrypoints : ((Map<?, ?>) get(get(loader, "entrypointStorage"), "entryMap")).values()) {
+			for (Object entrypoint : List.copyOf((List<?>) entrypoints)) {
+				if (isRemoved.test((ModContainerImpl) invoke(entrypoint, "getModContainer"))) ((List<?>) entrypoints).remove(entrypoint);
+			}
+		}
+	}
 
 	/**
 	 * Registers mods in Fabric, adds their resources and calls entrypoints.

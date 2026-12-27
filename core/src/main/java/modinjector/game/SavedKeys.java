@@ -23,10 +23,14 @@ public final class SavedKeys {
 	/** Milliseconds between checks for changed buttons. */
 	private static final long SAVE_INTERVAL = 5_000;
 
-	/** Restores the button chosen in one of the previous sessions. */
-	public static void add(String name, Object key) throws ReflectiveOperationException {
+	/**
+	 * Restores the button chosen in one of the previous sessions.
+	 *
+	 * @param old - the same key of the previous version of the mod, its button is newer; null if there is none
+	 */
+	public static void add(String name, Object key, Object old) throws ReflectiveOperationException {
 		if (saved == null) start();
-		String button = saved.getProperty(name);
+		String button = old == null ? saved.getProperty(name) : (String) invoke(old, "saveString");
 		if (button != null) {
 			try {
 				invoke(key, "setKey", invoke(findClass("com/mojang/blaze3d/platform/InputConstants"), "getKey", button));

@@ -70,7 +70,7 @@ final class MixinHooks {
 	}
 
 	/** Whether the mixin overrides a method that its targets inherit. */
-	private static boolean isOverride(MethodNode method, Set<Class<?>> targets) {
+	static boolean isOverride(MethodNode method, Set<Class<?>> targets) {
 		return isOrdinary(method) && (method.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE | Opcodes.ACC_ABSTRACT)) == 0
 				&& targets.stream().allMatch(target -> inherits(target, method));
 	}
@@ -88,7 +88,7 @@ final class MixinHooks {
 	}
 
 	/** The JVM can't remove an overriding method, but without its own code it changes nothing. */
-	private static MethodNode callParent(MethodNode method, String parent) {
+	static MethodNode callParent(MethodNode method, String parent) {
 		MethodNode result = new MethodNode(method.access, method.name, method.desc, method.signature, method.exceptions.toArray(String[]::new));
 		result.visitVarInsn(Opcodes.ALOAD, 0);
 		loadArguments(result, method.desc, 1);

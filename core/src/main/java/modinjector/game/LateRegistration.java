@@ -1,8 +1,14 @@
 package modinjector.game;
 
+import java.lang.reflect.Array;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
 
+import modinjector.Rollback;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -24,18 +30,21 @@ import static modinjector.bytecode.Reflection.get;
 import static modinjector.bytecode.Reflection.invoke;
 import static modinjector.game.Game.attempt;
 
-/** Fabric API refuses to register some things after the game has started. Here it learns to add them to the running game. */
+/** Fabric API refuses to register some things after the game has started or with a name that is taken. Here it learns to add them to the running game. */
 public final class LateRegistration {
 
 	private static final String KEYS = "net/fabricmc/fabric/impl/client/keymapping/KeyMappingRegistryImpl";
+	private static final String KEY = "net/minecraft/client/KeyMapping";
+	private static final String RESOURCES = "net/fabricmc/fabric/impl/resource/";
 	private static final String PICTURES = "net/fabricmc/fabric/impl/client/rendering/PictureInPictureRendererRegistryImpl";
 
 	public static void allow() {
 		allow(KEYS, "registerKeyMapping", "addKey");
+		allow(KEY + "$Category", "register", null);
 		allow(PICTURES, "register", "addPicture");
 	}
 
-	/** @param action - a method of this class that gets the first argument of the registration */
+	/** @param action - a method of this class that gets the first argument of the registration, null if there is nothing to do */
 	private static void allow(String owner, String registration, String action) {
 		Class<?> registry;
 		try {
@@ -49,12 +58,10 @@ public final class LateRegistration {
 	}
 
 	private static void allow(MethodNode method, String action) {
-		boolean isAllowed = false;
 		for (AbstractInsnNode insn : method.instructions.toArray()) {
-			if (insn.getOpcode() == Opcodes.ATHROW && !isAllowed) { // "too late" is the first check
+			if (insn.getOpcode() == Opcodes.ATHROW) { // "too late" or "already registered"
 				method.instructions.set(insn, new InsnNode(Opcodes.POP));
-				isAllowed = true;
-			} else if (insn.getOpcode() == Opcodes.ARETURN || insn.getOpcode() == Opcodes.RETURN) {
+			} else if (action != null && (insn.getOpcode() == Opcodes.ARETURN || insn.getOpcode() == Opcodes.RETURN)) {
 				method.instructions.insertBefore(insn, new VarInsnNode(Opcodes.ALOAD, 0));
 				method.instructions.insertBefore(insn, new MethodInsnNode(Opcodes.INVOKESTATIC, Type.getInternalName(LateRegistration.class), action, "(Ljava/lang/Object;)V", false));
 			}
@@ -63,9 +70,52 @@ public final class LateRegistration {
 	}
 
 	public static void addKey(Object key) throws ReflectiveOperationException {
-		Object options = get(Game.client(), "options");
-		setField(field(options.getClass(), "keyMappings"), options, invoke(findClass(KEYS), "process", get(options, "keyMappings")));
-		SavedKeys.add((String) invoke(key, "getName"), key);
+		Object options = get(Game.client(), "options"), old = null;
+		String name = (String) invoke(key, "getName");
+		List<Object> keys = new ArrayList<>(Arrays.asList((Object[]) get(options, "keyMappings")));
+		for (Object other : keys) if (other != key && invoke(other, "getName").equals(name)) old = other;
+		keys.remove(old);
+		((Collection<?>) get(findClass(KEYS), "MODDED_KEY_BINDINGS")).remove(old);
+		Object rest = keys.toArray((Object[]) Array.newInstance(findClass(KEY), 0));
+		setField(field(options.getClass(), "keyMappings"), options, invoke(findClass(KEYS), "process", rest));
+		SavedKeys.add(name, key, old);
+	}
+
+	/** Old versions of mods lose their resource listeners, so that the new ones can register the same ids. */
+	public static void removeListeners(Collection<String> mods) throws ReflectiveOperationException {
+		for (Map<?, ?> listeners : listeners()) listeners.values().removeIf(listener -> Callbacks.isFrom(mods, listener));
+	}
+
+	private static List<Map<?, ?>> listeners() throws ReflectiveOperationException {
+		List<Map<?, ?>> result = new ArrayList<>();
+		try {
+			for (Object loader : ((Map<?, ?>) get(findClass(RESOURCES + "ResourceLoaderImpl"), "IMPL_MAP")).values()) result.add((Map<?, ?>) get(loader, "addedReloaders"));
+			result.add((Map<?, ?>) get(get(findClass(RESOURCES + "DataResourceLoaderImpl"), "INSTANCE"), "addedReloaderFactories"));
+		} catch (ClassNotFoundException e) {
+			// no such module of Fabric API
+		}
+		return result;
+	}
+
+	/** The returned action brings back everything that a mod has replaced here. */
+	public static Runnable snapshot() throws ReflectiveOperationException {
+		List<Runnable> actions = new ArrayList<>();
+		for (Map<?, ?> listeners : listeners()) actions.add(Rollback.snapshot(listeners));
+		Object client = Game.client();
+		if (client == null) return () -> actions.forEach(Runnable::run);
+		Object options = get(client, "options"), keys = get(options, "keyMappings");
+		actions.add(Assets.snapshot(client));
+		actions.add(Rollback.snapshot((Map<?, ?>) get(findClass(KEY), "ALL")));
+		actions.add(() -> attempt(() -> {
+			setField(field(options.getClass(), "keyMappings"), options, keys);
+			invoke(findClass(KEY), "resetMapping");
+		}));
+		try {
+			actions.add(Rollback.snapshot((Collection<?>) get(findClass(KEYS), "MODDED_KEY_BINDINGS")));
+		} catch (ClassNotFoundException e) {
+			// no such module of Fabric API
+		}
+		return () -> actions.forEach(Runnable::run);
 	}
 
 	public static void addPicture(Object factory) throws ReflectiveOperationException {

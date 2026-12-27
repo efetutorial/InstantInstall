@@ -4,10 +4,10 @@ import java.nio.file.Path;
 import java.security.CodeSource;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 import modinjector.Rollback;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
@@ -23,7 +23,7 @@ public final class ModClasses {
 	/** Class -> id of its mod, also of mods that failed to load: they may have added listeners. */
 	private static final Map<String, String> owners = new ConcurrentHashMap<>();
 	/** File -> id of the mod. */
-	private static final Map<Path, String> startupMods = new HashMap<>();
+	private static final Map<Path, String> startupMods = new ConcurrentHashMap<>();
 
 	static {
 		for (ModContainerImpl mod : FabricLoaderImpl.INSTANCE.getModsInternal()) {
@@ -42,6 +42,33 @@ public final class ModClasses {
 
 	static void setOwner(String name, String modId) {
 		owners.put(name, modId);
+	}
+
+	/**
+	 * Classes that the mods have now get another owner, because a new version of a mod has the same id.
+	 *
+	 * @param reason - why the mods don't own them anymore
+	 * @return the new owners
+	 */
+	public static Set<String> disown(Collection<String> mods, String reason) {
+		Map<String, String> names = mods.stream().collect(Collectors.toMap(id -> id, id -> id + " " + reason)); // ids have no spaces
+		changeOwners(names);
+		return Set.copyOf(names.values());
+	}
+
+	/** Cancels {@link #disown}. */
+	public static void own(Collection<String> mods, String reason) {
+		changeOwners(mods.stream().collect(Collectors.toMap(id -> id + " " + reason, id -> id)));
+	}
+
+	private static void changeOwners(Map<String, String> names) {
+		owners.replaceAll((name, mod) -> names.getOrDefault(mod, mod));
+		startupMods.replaceAll((file, mod) -> names.getOrDefault(mod, mod));
+	}
+
+	/** Whether the owner is a result of {@link #disown}. */
+	public static boolean isFormer(String owner) {
+		return owner != null && owner.contains(" ");
 	}
 
 	/** Id of the mod that the class came from, null if it is not from a loaded mod. */
@@ -74,7 +101,8 @@ public final class ModClasses {
 		return mixins.contains(name);
 	}
 
+	/** Without mixins of versions that were replaced. */
 	public static Set<String> mixins() {
-		return Collections.unmodifiableSet(mixins);
+		return mixins.stream().filter(name -> !isFormer(owner(name))).collect(Collectors.toSet());
 	}
 }

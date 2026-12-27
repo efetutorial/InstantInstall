@@ -42,7 +42,7 @@ final class NativeCore {
 	static boolean load(List<ModFile> mods) {
 		List<String> ids = mods.stream().flatMap(ModFile::mods).map(ModMetadata::getId).filter(id -> !FabricLoader.getInstance().isModLoaded(id)).toList();
 		running.addAll(ids); // they may crash before the loading ends
-		boolean isLoaded = Injector.load(mods.stream().map(ModFile::content).toList());
+		boolean isLoaded = Injector.load(mods.stream().map(ModFile::content).toList(), Set.of());
 		if (!isLoaded) ids.forEach(running::remove);
 		return isLoaded;
 	}

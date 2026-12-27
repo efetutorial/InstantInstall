@@ -45,6 +45,13 @@ final class Initializers {
 		return appliedInitializers.put(owner, cloneMethod(block));
 	}
 
+	/** The class has lost some mixins, what they have added to the static block must not hide the additions of the next ones. */
+	static void remember(ClassNode node) {
+		MethodNode none = new MethodNode(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+		none.visitInsn(Opcodes.RETURN);
+		remember(node.name, node.methods.stream().filter(method -> method.name.equals("<clinit>")).findFirst().orElse(none));
+	}
+
 	/**
 	 * The static block of a loaded class will not run again, so the part added by mixins
 	 * becomes a separate method. null - nothing was added.

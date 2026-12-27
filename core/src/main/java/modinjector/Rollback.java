@@ -54,7 +54,7 @@ public final class Rollback {
 	}
 
 	@SuppressWarnings("unchecked")
-	private static <K, V> Runnable snapshot(Map<K, V> map) {
+	public static <K, V> Runnable snapshot(Map<K, V> map) {
 		Map<K, V> copy = new HashMap<>(map);
 		copy.replaceAll((key, value) -> value instanceof CopyOnWriteArrayList<?> list ? (V) new CopyOnWriteArrayList<>(list)
 				: value instanceof ArrayList<?> list ? (V) new ArrayList<>(list) : value);
@@ -64,7 +64,7 @@ public final class Rollback {
 		};
 	}
 
-	private static <T> Runnable snapshot(Collection<T> collection) {
+	public static <T> Runnable snapshot(Collection<T> collection) {
 		List<T> copy = new ArrayList<>(collection);
 		return () -> {
 			collection.clear();

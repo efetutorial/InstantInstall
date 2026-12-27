@@ -4,6 +4,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import modinjector.bytecode.ClassTools;
@@ -28,6 +30,7 @@ import modinjector.mixin.ConstructorHooks;
 import modinjector.mixin.FieldStorage;
 import modinjector.mixin.MethodOverrides;
 import modinjector.mixin.MixinConfigs;
+import modinjector.mods.ClassRenamer;
 import modinjector.mods.ModClasses;
 import modinjector.mods.ModReader.Code;
 import modinjector.mods.ModReader.ConfigFile;
@@ -68,47 +71,62 @@ import static modinjector.redirect.ReflectionPatcher.exposeAgain;
 public final class Injector {
 
 	private static boolean isStarted;
+	private static int updates;
 
 	/**
 	 * Loads mods that may need each other. The game notices nothing until {@link Redefinitions#applyRedefinitions}.
 	 *
 	 * @param jars - whole mods with their nested jars
+	 * @param replaced - ids of loaded mods, the last jar has their new versions. They work until the new ones do
 	 * @return whether the mods work now, otherwise the game is not changed
 	 */
-	public static boolean load(List<byte[]> jars) {
+	public static boolean load(List<byte[]> jars, Set<String> replaced) {
 		synchronized (Environment.class) {
 			Runnable rollback = () -> {};
-			Set<String> ids = new HashSet<>();
+			Set<String> ids = new HashSet<>(replaced);
+			String update = "updated" + ++updates;
+			Set<String> old = ModClasses.disown(replaced, update);
 			Thread.currentThread().setContextClassLoader(Injector.class.getClassLoader()); // for ServiceLoader
 			try {
 				if (!isStarted) start();
+				if (!replaced.isEmpty()) Callbacks.turnOff(replaced, true); // listeners of the new versions wait for their mixins
 				collect();
-				rollback = snapshot();
+				Runnable registrations = LateRegistration.snapshot(), state = snapshot();
+				rollback = () -> {
+					state.run();
+					registrations.run();
+				};
+				List<byte[]> files = new ArrayList<>(jars);
+				Predicate<String> stays = id -> !replaced.contains(id) && FabricLoaderImpl.INSTANCE.isModLoaded(id);
+				if (!replaced.isEmpty()) files.add(ClassRenamer.rename(files.remove(files.size() - 1), update, stays));
+				Set<Class<?>> released = MixinConfigs.removeMixins(replaced);
+				LateRegistration.removeListeners(old);
+				ModRegistry.remove(replaced);
 
 				Map<ModCandidateImpl, Map<String, byte[]>> mods = new LinkedHashMap<>();
-				for (byte[] jar : jars) readMod(jar, "injected mod", mods);
-				if (mods.isEmpty()) {
-					System.out.println("[Injector] Nothing to load");
-					return false;
-				}
+				for (byte[] jar : files) readMod(jar, "injected mod", mods);
+				if (mods.isEmpty()) throw new IllegalArgumentException("Nothing to load");
 				for (ModCandidateImpl mod : mods.keySet()) ids.add(mod.getId());
-				Callbacks.turnOn(ids); // they may have failed to load before
 				Method addMod = FabricLoaderImpl.class.getDeclaredMethod("addMod", ModCandidateImpl.class);
 				addMod.setAccessible(true);
 				for (ModCandidateImpl mod : mods.keySet()) addMod.invoke(FabricLoaderImpl.INSTANCE, mod); // mixin plugins already look for their mod
-				Set<Class<?>> changed = applyMods(mods);
+				Set<Class<?>> changed = applyMods(mods, released);
 				applyToMods();
 				EventReplay events = new EventReplay();
 				boolean hasNewEntries = register(mods); // mixins are enabled last, otherwise the game would call them before the mod is ready
 				applyRedefinitions();
+				attempt(() -> replaceListeners(old, replaced));
 				attempt(() -> catchUp(mods, ids, changed, events, hasNewEntries));
 				System.out.println("[Injector] Finished");
 				return true;
 			} catch (Throwable throwable) {
 				System.out.println("[Injector] The mod is not loaded, the game is not changed");
 				throwable.printStackTrace();
-				attempt(() -> Callbacks.turnOff(ids, true)); // entrypoints may have added some
+				discard();
 				rollback.run();
+				Set<String> failed = ModClasses.disown(ids, "failed"); // entrypoints may have added listeners
+				ModClasses.own(replaced, update);
+				attempt(() -> replaceListeners(failed, replaced));
 				return false;
 			} finally {
 				discard();
@@ -116,9 +134,15 @@ public final class Injector {
 		}
 	}
 
+	private static void replaceListeners(Set<String> old, Set<String> current) throws ReflectiveOperationException {
+		if (!old.isEmpty()) Callbacks.turnOff(old, true);
+		if (!current.isEmpty()) Callbacks.turnOn(current);
+	}
+
 	/** The mods work already, here they get what they have missed since the start of the game. An error can't undo the loading anymore. */
 	private static void catchUp(Map<ModCandidateImpl, Map<String, byte[]>> mods, Set<String> ids, Set<Class<?>> changed, EventReplay events, boolean hasNewEntries) throws ReflectiveOperationException {
 		patchesApplied();
+		forgetAddedMethods();
 		for (Class<?> target : changed) expose(target);
 		Object client = Game.client();
 		if (client != null) {
@@ -164,14 +188,19 @@ public final class Injector {
 		return field.get(FabricLoaderImpl.INSTANCE);
 	}
 
-	/** Prepares new versions of game classes, {@link Redefinitions#applyRedefinitions} enables them. */
-	public static Set<Class<?>> applyMods(Map<ModCandidateImpl, Map<String, byte[]>> mods) throws Throwable {
+	/**
+	 * Prepares new versions of game classes, {@link Redefinitions#applyRedefinitions} enables them.
+	 *
+	 * @param released - classes that have lost mixins of the replaced mods
+	 */
+	private static Set<Class<?>> applyMods(Map<ModCandidateImpl, Map<String, byte[]>> mods, Set<Class<?>> released) throws Throwable {
 		Code code = new Code();
 		mods.forEach((mod, files) -> sortClasses(mod, files, code));
 
 		List<ClassNode> classes = code.classes().parallelStream().map(ClassTools::readClass).toList();
 		classes.forEach(ModClasses::add);
 		Set<Class<?>> changed = collectMixins(code.mixins());
+		changed.addAll(withParents(released));
 		addDependentTargets(changed);
 		for (Map.Entry<ModCandidateImpl, Map<String, byte[]>> mod : mods.entrySet()) {
 			String accessWidener = mod.getKey().getMetadata().getClassTweaker();
@@ -197,7 +226,6 @@ public final class Injector {
 	/** Applies all known mixins and the new ones to the classes from the beginning. */
 	private static void rebuild(Set<Class<?>> classes, Map<String, ConfigFile> newConfigs) throws Exception {
 		classes.forEach(MethodOverrides::forgetOriginals);
-		forgetAddedMethods();
 		initMixins(newConfigs, classes);
 		applyForcedOverrides(classes);
 	}
@@ -231,14 +259,11 @@ public final class Injector {
 			collect();
 			rollback = snapshot();
 			Set<Class<?>> changed = MixinConfigs.switchHooks(mods, areOn);
-			for (Class<?> target : Set.copyOf(changed)) {
-				for (Class<?> parent : supertypes(target, new LinkedHashSet<>())) {
-					if (parent.getClassLoader() == classLoader && hasJumps(parent)) changed.add(parent);
-				}
-			}
+			changed.addAll(withParents(changed));
 			addDependentTargets(changed);
 			rebuild(changed, Map.of());
 			applyRedefinitions();
+			forgetAddedMethods();
 			for (Class<?> target : changed) expose(target);
 		} catch (Throwable e) {
 			rollback.run();
@@ -247,6 +272,17 @@ public final class Injector {
 		} finally {
 			discard();
 		}
+	}
+
+	/** The classes and their parents with jumps to overrides that mixins have added to the classes. */
+	private static Set<Class<?>> withParents(Set<Class<?>> classes) {
+		Set<Class<?>> result = new HashSet<>(classes);
+		for (Class<?> target : classes) {
+			for (Class<?> parent : supertypes(target, new LinkedHashSet<>())) {
+				if (parent.getClassLoader() == classLoader && hasJumps(parent)) result.add(parent);
+			}
+		}
+		return result;
 	}
 
 	public static boolean isOwned(Object object, Collection<String> mods) {

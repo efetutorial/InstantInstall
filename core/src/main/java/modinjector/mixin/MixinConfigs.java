@@ -79,8 +79,7 @@ public final class MixinConfigs {
 	 */
 	public static Set<Class<?>> switchHooks(Collection<String> mods, boolean isOn) throws ReflectiveOperationException {
 		Set<Class<?>> changed = new HashSet<>();
-		for (Object config : mixinConfigs()) {
-			if (!mods.contains(String.valueOf((Object) ((IMixinConfig) config).getDecoration(FabricUtil.KEY_MOD_ID)))) continue;
+		for (Object config : configsOf(mods)) {
 			for (Object mixin : (List<?>) get(config, "mixins")) {
 				Set<Class<?>> classes = targetsOf((IMixinInfo) mixin);
 				ClassNode node = (ClassNode) get(invoke(mixin, "getState"), "classNode");
@@ -88,6 +87,25 @@ public final class MixinConfigs {
 			}
 		}
 		return changed;
+	}
+
+	/**
+	 * Takes mixins of the mods out of Mixin, because new versions of the mods have their own ones.
+	 *
+	 * @return the classes to rebuild
+	 */
+	public static Set<Class<?>> removeMixins(Collection<String> mods) throws ReflectiveOperationException {
+		Set<Class<?>> changed = new HashSet<>();
+		for (Object config : configsOf(mods)) {
+			for (Object mixin : (List<?>) get(config, "mixins")) changed.addAll(targetsOf((IMixinInfo) mixin));
+			mixinConfigs().remove(config);
+		}
+		for (Class<?> target : changed) Initializers.remember(readClass(bytesAfterMixins(target.getName())));
+		return changed;
+	}
+
+	private static List<?> configsOf(Collection<String> mods) throws ReflectiveOperationException {
+		return mixinConfigs().stream().filter(config -> mods.contains(String.valueOf((Object) ((IMixinConfig) config).getDecoration(FabricUtil.KEY_MOD_ID)))).toList();
 	}
 
 	/** Loads classes that the game has not used yet: they get the added members of mixins only while being loaded. */
