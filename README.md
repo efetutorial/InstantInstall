@@ -31,8 +31,8 @@ You are in your world and want a zoom mod. Open the list, type "zoom", press **I
 ## Getting started
 
 1. Install [Fabric](https://fabricmc.net/use/installer/) (Loader 0.20.1 or newer).
-2. Put Instant Install, [Fabric API](https://modrinth.com/mod/fabric-api) and [Mod Menu](https://modrinth.com/mod/modmenu) into your `mods` folder. Take the file made for your version of Minecraft.
-3. In the game, open **Mods**, select **Instant Install** and press its settings button.
+2. Put Instant Install and [Fabric API](https://modrinth.com/mod/fabric-api) into your `mods` folder. Take the file made for your version of Minecraft.
+3. Press the button with the lightning bolt in the main menu or, while you play, in the pause menu.
 
 Everything you install is saved, so it is still there the next time you play.
 
