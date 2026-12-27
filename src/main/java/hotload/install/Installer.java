@@ -1,9 +1,12 @@
 package hotload.install;
 
+import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -59,6 +62,7 @@ public final class Installer {
 
 	private static final Minecraft minecraft = Minecraft.getInstance();
 	private static final Map<String, State> states = new HashMap<>();
+	private static final Queue<Project> dropped = new ArrayDeque<>();
 
 	private Installer() {}
 
@@ -137,8 +141,23 @@ public final class Installer {
 		}, done -> showChanges(project));
 	}
 
+	/** @param agreed - gets the dropped mods if the player wants to install them */
+	public static void drop(List<Path> jars, Consumer<List<Project>> agreed) {
+		LocalMods.ask(jars, mods -> {
+			dropped.addAll(mods);
+			agreed.accept(mods);
+		});
+	}
+
+	/** Called every tick. Dropped mods are installed one after another, because each of them can have questions or close the world. */
+	public static void installDropped() {
+		Screen screen = minecraft.gui.screen();
+		boolean canAsk = screen == null || screen instanceof InstallerScreen; // others are questions or a world that is being opened
+		if (canAsk && !dropped.isEmpty() && !states.containsValue(State.WORKING)) install(dropped.poll());
+	}
+
 	public static void install(Project project) {
-		boolean isUpdate = Library.updateFor(project).isPresent();
+		boolean isUpdate = project.isLocal() ? LocalMods.isOtherVersionLoaded(project) : Library.updateFor(project).isPresent();
 		run(project, () -> Downloader.download(project, isUpdate), files -> check(project, files, isUpdate));
 	}
 
@@ -161,7 +180,7 @@ public final class Installer {
 
 	private static void check(Project project, List<ModFile> files, boolean isUpdate) {
 		List<Conflict> conflicts = Compatibility.afterRestart(files);
-		List<ModFile> libraries = files.isEmpty() ? files : files.subList(0, files.size() - 1);
+		List<ModFile> libraries = files.stream().filter(file -> file != files.getLast() && !LocalMods.isDropped(file)).toList();
 		if (!conflicts.isEmpty()) refuse("conflict", project, conflicts); // Fabric would not start the game
 		else if (libraries.isEmpty() || !Setting.ASK_ABOUT_LIBRARIES.isOn()) install(project, files, isUpdate);
 		else ask("libraries", project, Dialogs.names(libraries.stream().map(ModFile::metadata)), () -> install(project, files, isUpdate));

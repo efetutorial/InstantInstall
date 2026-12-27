@@ -1,5 +1,6 @@
 package hotload.screen;
 
+import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -113,6 +114,14 @@ public final class InstallerScreen extends Screen {
 		return Installer.installed().thenApply(mods -> mods.stream()
 				.filter(mod -> mod.title().toLowerCase(Locale.ROOT).contains(text))
 				.sorted(Comparator.comparing(Project::title, String.CASE_INSENSITIVE_ORDER)).toList());
+	}
+
+	@Override
+	public void onFilesDrop(List<Path> files) {
+		Installer.drop(files, mods -> {
+			searches++; // a running search must not replace them
+			show(mods, "hotload.nothing_found");
+		});
 	}
 
 	private void show(List<Project> found, String statusWhenEmpty) {

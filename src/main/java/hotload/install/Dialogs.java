@@ -1,5 +1,6 @@
 package hotload.install;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -27,6 +28,11 @@ final class Dialogs {
 
 	private Dialogs() {}
 
+	static void askAboutDropped(Collection<Project> mods, Runnable agreed) {
+		String names = mods.stream().map(mod -> mod.title() + " " + mod.version()).collect(Collectors.joining(", "));
+		ask("dropped", mods.iterator().next(), names, agreed, () -> {});
+	}
+
 	static void ask(String question, Project project, String details, Runnable agreed, Runnable refused) {
 		String key = "hotload." + question;
 		Screen previous = minecraft.gui.screen();
@@ -45,6 +51,10 @@ final class Dialogs {
 		results.forEach((state, projects) -> message.append(Component.translatable("hotload.updates." + state.name().toLowerCase(Locale.ROOT),
 				projects.stream().map(Project::title).collect(Collectors.joining(", ")))).append("\n"));
 		show(Component.translatable("hotload.updates.title"), message);
+	}
+
+	static void showRefused(List<String> files) {
+		show(Component.translatable("hotload.refused.title"), Component.translatable("hotload.refused.message", String.join(", ", files)));
 	}
 
 	private static void show(Component title, Component message) {

@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 import hotload.inspection.Compatibility;
 import hotload.inspection.Compatibility.Conflict;
@@ -49,24 +50,33 @@ final class Downloader {
 	 */
 	static List<ModFile> download(Project project, boolean isUpdate) throws IOException {
 		NativeCore.prepare(); // for the inspection of mods
-		found.computeIfPresent(project.id(), (id, search) -> search.isCompletedExceptionally() ? null : search); // ask again
-		List<Version> versions;
-		try {
-			versions = find(project).join();
-		} finally {
-			found.remove(project.id()); // the next attempt asks again
-		}
-		List<ModFile> files = new ArrayList<>(download(versions));
+		List<ModFile> files = new ArrayList<>(project.isLocal() ? List.of(LocalMods.file(project)) : downloadNewest(project));
 		ModFile updated = isUpdate ? files.getLast() : null;
 		files.removeIf(file -> file != updated && file.isLoaded());
 		Set<String> requested = new HashSet<>();
-		for (List<String> ids = missing(files); requested.addAll(ids); ids = missing(files)) files.addAll(0, downloadMissing(ids));
+		for (List<String> ids = missing(files); requested.addAll(ids); ids = missing(files)) files.addAll(0, findMissing(ids));
 		return files;
+	}
+
+	private static List<ModFile> downloadNewest(Project project) {
+		found.computeIfPresent(project.id(), (id, search) -> search.isCompletedExceptionally() ? null : search); // ask again
+		try {
+			return download(find(project).join());
+		} finally {
+			found.remove(project.id()); // the next attempt asks again
+		}
 	}
 
 	/** Ids of mods that the files need, but Modrinth does not mention. */
 	private static List<String> missing(List<ModFile> files) {
 		return Compatibility.afterRestart(files).stream().filter(Conflict::isMissing).map(conflict -> conflict.dependency().getModId()).distinct().toList();
+	}
+
+	/** Files that the player has dropped are the first choice. */
+	private static List<ModFile> findMissing(List<String> ids) {
+		List<ModFile> dropped = LocalMods.dropped(ids);
+		List<String> others = ids.stream().filter(id -> dropped.stream().noneMatch(file -> file.hasId(id))).toList();
+		return Stream.concat(dropped.stream(), downloadMissing(others).stream()).toList();
 	}
 
 	/** The id of a mod is usually its address on Modrinth too. */
