@@ -41,12 +41,17 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 
 	public static ModFile read(String name, byte[] content) throws IOException {
 		checkSize(name, content);
-		Map<String, byte[]> files = ModReader.readJar(content);
+		return read(name, content, ModReader.readJar(content));
+	}
+
+	private static ModFile read(String name, byte[] content, Map<String, byte[]> files) throws IOException {
 		LoaderModMetadata metadata = readMetadata(files.get("fabric.mod.json"), name);
 		List<ModFile> nested = new ArrayList<>();
 		for (NestedJarEntry jar : metadata.getJars()) {
 			byte[] file = files.get(jar.getFile());
-			if (file != null) nested.add(read(jar.getFile(), file));
+			if (file == null) continue;
+			Map<String, byte[]> inside = ModReader.readJar(file);
+			if (inside.containsKey("fabric.mod.json")) nested.add(read(jar.getFile(), file, inside)); // Fabric ignores the others too
 		}
 		return new ModFile(name, content, metadata, nested, inspect(metadata, nested, files), changesSaves(files));
 	}
