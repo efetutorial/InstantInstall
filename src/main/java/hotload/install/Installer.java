@@ -4,6 +4,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -150,12 +151,15 @@ public final class Installer {
 	}
 
 	private static void install(Project project, List<ModFile> files, boolean isUpdate) {
-		if (isUpdate) { // the old version is loaded
-			save(project, files);
+		if (isUpdate) {
+			run(project, () -> ModSwitch.update(files), state -> {
+				states.put(project.id(), state);
+				if (state == State.UP_TO_DATE) showChanges(project);
+			});
 			return;
 		}
 		Support needed = files.stream().map(ModFile::support).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME);
-		if (!Compatibility.now(files).isEmpty()) needed = Support.RESTART; // an older version of a library is loaded
+		if (!ModSwitch.fitNow(files, Set.of())) needed = Support.RESTART; // another version of a library is loaded
 		switch (needed) {
 			case ANY_TIME -> load(project, files, isLoaded -> {});
 			case WORLD_CLOSED -> loadWithoutWorld(project, files);
@@ -208,15 +212,10 @@ public final class Installer {
 		});
 	}
 
-	/** Mods that are loaded, but may be off. */
-	private static List<String> neededBy(List<ModFile> files) {
-		return files.stream().map(ModFile::metadata).flatMap(ModSwitch::needs).toList();
-	}
-
 	private static boolean loadAndSave(List<ModFile> files) {
 		try {
-			ModSwitch.turnOn(neededBy(files));
-			if (!files.isEmpty() && !NativeCore.load(files)) return false; // empty - everything is loaded already
+			ModSwitch.turnOn(ModSwitch.neededBy(files));
+			if (!files.isEmpty() && !NativeCore.load(files, Set.of())) return false; // empty - everything is loaded already
 			ModsFolder.save(files); // for the next start of the game
 			return true;
 		} catch (Exception | LinkageError e) {
@@ -227,27 +226,28 @@ public final class Installer {
 
 	private static void save(Project project, List<ModFile> files) {
 		run(project, () -> {
-			ModSwitch.turnOn(neededBy(files));
+			ModSwitch.turnOn(ModSwitch.neededBy(files));
 			ModsFolder.save(files);
 			return State.AFTER_RESTART;
 		}, state -> states.put(project.id(), state));
 	}
 
-	private static <T> void run(Project project, Callable<T> work, Consumer<T> next) {
+	private static <T> CompletableFuture<Void> run(Project project, Callable<T> work, Consumer<T> next) {
 		states.put(project.id(), State.WORKING);
-		CompletableFuture.supplyAsync(() -> {
+		return CompletableFuture.supplyAsync(() -> {
 			try {
 				return work.call();
 			} catch (Throwable e) {
 				throw new CompletionException(e);
 			}
-		}, worker).whenCompleteAsync((result, error) -> {
+		}, worker).handleAsync((result, error) -> {
 			if (error == null) {
 				next.accept(result);
-				return;
+				return null;
 			}
 			logger.error("Failed to install {}", project.title(), error);
 			states.put(project.id(), State.FAILED);
+			return null;
 		}, minecraft);
 	}
 

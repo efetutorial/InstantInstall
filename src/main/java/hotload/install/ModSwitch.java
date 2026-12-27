@@ -16,6 +16,10 @@ import java.util.stream.Stream;
 
 import hotload.inspection.Compatibility;
 import hotload.inspection.Compatibility.Conflict;
+import hotload.inspection.ModFile;
+import hotload.inspection.Support;
+import hotload.install.Installer.State;
+import modinjector.game.Callbacks;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.metadata.ModDependency.Kind;
@@ -89,6 +93,40 @@ final class ModSwitch {
 	static void remove(Plan plan, Path jar) throws IOException {
 		leave(plan);
 		ModsFolder.delete(jar);
+	}
+
+	/**
+	 * Replaces a mod with its new version, the last one of the files. The others are new mods that it needs.
+	 *
+	 * @return UP_TO_DATE if the new version works already, otherwise AFTER_RESTART
+	 */
+	static State update(List<ModFile> files) throws IOException {
+		turnOn(neededBy(files));
+		Plan plan = plan(files.getLast().id());
+		boolean isLive = canReplace(plan, files) && NativeCore.load(files, plan.ids());
+		ModsFolder.save(files);
+		return isLive ? State.UP_TO_DATE : State.AFTER_RESTART;
+	}
+
+	/** Code of other mods has links to classes of the old version, so nobody may need it, also of the mods that are off. */
+	private static boolean canReplace(Plan plan, List<ModFile> files) {
+		Set<String> ids = plan.ids();
+		ModFile updated = files.getLast();
+		Set<String> loaded = updated.mods().map(ModMetadata::getId).filter(id -> ids.contains(id) || !FabricLoader.getInstance().isModLoaded(id)).collect(Collectors.toSet());
+		return plan.isPossible() && plan.isLive() && plan.needs().isEmpty() && Callbacks.areOn(ids) && updated.isSwitchable(loaded) && fitNow(files, ids)
+				&& files.stream().allMatch(file -> file == updated || file.support() == Support.ANY_TIME && !file.isLoaded())
+				&& ids.stream().flatMap(id -> Compatibility.without(id, Set.of()).stream()).allMatch(conflict -> ids.contains(conflict.mod().getId()));
+	}
+
+	/** Whether the files can be loaded next to the running mods, without the replaced ones. */
+	static boolean fitNow(List<ModFile> files, Set<String> replaced) {
+		return Compatibility.now(files, replaced).isEmpty()
+				&& neededBy(files).stream().allMatch(id -> replaced.contains(id) || !NativeCore.isUpdated(id));
+	}
+
+	/** Mods that are loaded, but may be off. */
+	static List<String> neededBy(List<ModFile> files) {
+		return files.stream().map(ModFile::metadata).flatMap(ModSwitch::needs).toList();
 	}
 
 	private static void leave(Plan plan) {
