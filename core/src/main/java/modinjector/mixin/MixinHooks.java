@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
@@ -33,12 +34,35 @@ import static modinjector.mixin.Injectors.changes;
  */
 final class MixinHooks {
 
-	/** Mixin without hooks -> all its methods. */
-	private static final Map<ClassNode, List<MethodNode>> complete = new ConcurrentHashMap<>();
+	private record Methods(List<MethodNode> all, List<MethodNode> withoutHooks) {}
 
-	/** @return whether the mixin has hooks */
+	/** Methods of mixins that were turned off at least once. */
+	private static final Map<ClassNode, Methods> known = new ConcurrentHashMap<>();
+
+	/** The mixins that have no hooks now. */
+	static Set<ClassNode> off() {
+		return known.keySet().stream().filter(mixin -> mixin.methods != known.get(mixin).all).collect(Collectors.toSet());
+	}
+
+	/** @return whether the mixin had hooks */
 	static boolean remove(ClassNode mixin, Set<Class<?>> targets) throws ReflectiveOperationException {
-		if (complete.containsKey(mixin)) return false;
+		if (!known.containsKey(mixin)) known.put(mixin, new Methods(mixin.methods, withoutHooks(mixin, targets)));
+		return change(mixin, known.get(mixin).withoutHooks);
+	}
+
+	/** @return whether the hooks were removed */
+	static boolean restore(ClassNode mixin) {
+		return known.containsKey(mixin) && change(mixin, known.get(mixin).all);
+	}
+
+	private static boolean change(ClassNode mixin, List<MethodNode> methods) {
+		if (mixin.methods == methods) return false;
+		mixin.methods = methods;
+		return true;
+	}
+
+	/** The same list if there are no hooks. */
+	private static List<MethodNode> withoutHooks(ClassNode mixin, Set<Class<?>> targets) throws ReflectiveOperationException {
 		Set<String> original = new HashSet<>();
 		for (Class<?> target : targets) for (MethodNode m : classBeforeMixins(target).methods) original.add(m.name + m.desc);
 
@@ -47,17 +71,7 @@ final class MixinHooks {
 			if (isInjector(method) || isOverwrite(method, original)) continue;
 			rest.add(isOverride(method, targets) ? callParent(method, mixin.superName) : method);
 		}
-		if (rest.equals(mixin.methods)) return false;
-		complete.put(mixin, mixin.methods);
-		mixin.methods = rest;
-		return true;
-	}
-
-	/** @return whether the hooks were removed */
-	static boolean restore(ClassNode mixin) {
-		List<MethodNode> methods = complete.remove(mixin);
-		if (methods != null) mixin.methods = methods;
-		return methods != null;
+		return rest.equals(mixin.methods) ? mixin.methods : rest;
 	}
 
 	/** Injectors of static blocks stay: they have worked already and never will again. */

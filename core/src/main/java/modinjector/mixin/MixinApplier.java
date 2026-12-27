@@ -60,6 +60,10 @@ public final class MixinApplier {
 	/** targetClass -> the generated class with moved methods. */
 	private static final Map<String, Class<?>> handlers = Rollback.map();
 
+	static Runnable snapshot() {
+		return Rollback.snapshot(handlers);
+	}
+
 	/** The class with methods that mixins added to targetClass, null if there are none. */
 	public static Class<?> handlersOf(String target) {
 		return handlers.get(target);
