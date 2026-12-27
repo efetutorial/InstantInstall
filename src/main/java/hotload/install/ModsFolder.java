@@ -71,9 +71,13 @@ public final class ModsFolder {
 		for (ModFile file : files) {
 			Path target = FOLDER.resolve(Path.of(file.name()).getFileName()); // the name comes from the network, it must not leave the folder
 			Path unfinished = Files.createTempFile(FOLDER, file.id(), ".part"); // Fabric must not find half of a jar
-			Files.write(unfinished, file.content());
-			for (Path jar : jars()) if (!jar.equals(target) && file.id().equals(idOf(jar))) delete(jar);
-			Files.move(unfinished, target, StandardCopyOption.REPLACE_EXISTING);
+			try {
+				Files.write(unfinished, file.content());
+				for (Path jar : jars()) if (!jar.equals(target) && file.id().equals(idOf(jar))) delete(jar);
+				Files.move(unfinished, target, StandardCopyOption.REPLACE_EXISTING);
+			} finally {
+				Files.deleteIfExists(unfinished);
+			}
 			unwanted.remove(target);
 			for (Path jar : disabledJars()) if (file.id().equals(idOf(jar))) Files.delete(jar);
 		}

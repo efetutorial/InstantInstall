@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -87,7 +86,7 @@ final class NativeCore {
 		try (InputStream library = NativeCore.class.getResourceAsStream(path)) {
 			if (library == null) throw new FileNotFoundException("This system is not supported, there is no " + path);
 			Path file = Files.createTempDirectory("modinjector").resolve(name);
-			Files.copy(library, file, StandardCopyOption.REPLACE_EXISTING);
+			Files.copy(library, file);
 			file.getParent().toFile().deleteOnExit(); // files are deleted in the reverse order
 			file.toFile().deleteOnExit();
 			System.load(file.toString());
