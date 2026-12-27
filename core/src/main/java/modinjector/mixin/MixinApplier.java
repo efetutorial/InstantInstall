@@ -50,8 +50,6 @@ import static modinjector.bytecode.Methods.cloneMethod;
 import static modinjector.bytecode.Methods.declaration;
 import static modinjector.bytecode.Methods.delegate;
 import static modinjector.bytecode.Methods.toStatic;
-import static modinjector.mixin.MixinHooks.callParent;
-import static modinjector.mixin.MixinHooks.isOverride;
 import static modinjector.redirect.CodeRedirector.redirect;
 import static modinjector.redirect.GameRewriter.guardWrappers;
 
@@ -144,7 +142,9 @@ public final class MixinApplier {
 			if (old != null) mn.access = old.access;
 		}
 		Set<Class<?>> target = Set.of(findTarget(after.name));
-		for (MethodNode old : missing.values()) after.methods.add(isOverride(old, target) ? callParent(old, after.superName) : old); // its mixin is gone
+		for (MethodNode old : missing.values()) { // their mixin is gone
+			after.methods.add(MixinHooks.isOverride(old, target) ? MixinHooks.callParent(old, after.superName) : old);
+		}
 		return renamed;
 	}
 

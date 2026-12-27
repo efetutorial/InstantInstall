@@ -51,15 +51,12 @@ import static modinjector.bytecode.Redefinitions.collect;
 import static modinjector.bytecode.Redefinitions.discard;
 import static modinjector.bytecode.Reflection.field;
 import static modinjector.game.Game.attempt;
-import static modinjector.game.LateRegistration.rememberKeys;
 import static modinjector.mixin.MethodOverrides.applyForcedOverrides;
 import static modinjector.mixin.MethodOverrides.hasJumps;
 import static modinjector.mixin.MethodOverrides.overriddenJdkNames;
 import static modinjector.mixin.MixinConfigs.collectMixins;
 import static modinjector.mixin.MixinConfigs.initMixins;
 import static modinjector.mixin.MixinConfigs.mixinConfigs;
-import static modinjector.mixin.MixinConfigs.removeMixins;
-import static modinjector.mods.ClassRenamer.nextFolder;
 import static modinjector.mods.ModReader.readMod;
 import static modinjector.mods.ModReader.sortClasses;
 import static modinjector.redirect.AccessWideners.applyAccessWidener;
@@ -92,9 +89,8 @@ public final class Injector {
 				Callbacks.prepare();
 				collect();
 				rollback = snapshot();
-				rememberKeys();
-				String folder = nextFolder();
-				Set<Class<?>> released = removeMixins(replaced);
+				attempt(LateRegistration::rememberKeys);
+				String folder = ClassRenamer.nextFolder();
 				for (String mod : replaced) ModRegistry.remove(mod);
 
 				Map<ModCandidateImpl, Map<String, byte[]>> mods = new LinkedHashMap<>();
@@ -107,7 +103,7 @@ public final class Injector {
 				Method addMod = FabricLoaderImpl.class.getDeclaredMethod("addMod", ModCandidateImpl.class);
 				addMod.setAccessible(true);
 				for (ModCandidateImpl mod : mods.keySet()) addMod.invoke(FabricLoaderImpl.INSTANCE, mod); // mixin plugins already look for their mod
-				Set<Class<?>> changed = applyMods(mods, released);
+				Set<Class<?>> changed = applyMods(mods, replaced);
 				applyToMods();
 				EventReplay events = new EventReplay();
 				boolean hasNewEntries = register(mods); // mixins are enabled last, otherwise the game would call them before the mod is ready
@@ -183,19 +179,15 @@ public final class Injector {
 		return field.get(FabricLoaderImpl.INSTANCE);
 	}
 
-	/**
-	 * Prepares new versions of game classes, {@link Redefinitions#applyRedefinitions} enables them.
-	 *
-	 * @param released - classes that have lost mixins of old versions
-	 */
-	private static Set<Class<?>> applyMods(Map<ModCandidateImpl, Map<String, byte[]>> mods, Set<Class<?>> released) throws Throwable {
+	/** Prepares new versions of game classes, {@link Redefinitions#applyRedefinitions} enables them. */
+	private static Set<Class<?>> applyMods(Map<ModCandidateImpl, Map<String, byte[]>> mods, Set<String> replaced) throws Throwable {
 		Code code = new Code();
 		mods.forEach((mod, files) -> sortClasses(mod, files, code));
 
 		List<ClassNode> classes = code.classes().parallelStream().map(ClassTools::readClass).toList();
 		classes.forEach(ModClasses::add);
 		Set<Class<?>> changed = collectMixins(code.mixins());
-		changed.addAll(released);
+		changed.addAll(MixinConfigs.removeMixins(replaced));
 		addDependentTargets(changed);
 		for (Map.Entry<ModCandidateImpl, Map<String, byte[]>> mod : mods.entrySet()) {
 			String accessWidener = mod.getKey().getMetadata().getClassTweaker();
