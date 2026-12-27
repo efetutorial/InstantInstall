@@ -1,8 +1,6 @@
 package hotload.modrinth;
 
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -19,6 +17,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.LongConsumer;
 
 import com.google.gson.Gson;
@@ -41,6 +40,7 @@ public final class Modrinth {
 	private static final int SEARCH_LIMIT = 50;
 	private static final int MAX_PICTURE_SIZE = 10 * 1024 * 1024; // Modrinth accepts pictures up to 5 MB, other sites have larger ones
 	private static final Duration TIMEOUT = Duration.ofSeconds(30);
+	private static final Duration DOWNLOAD_TIMEOUT = Duration.ofMinutes(10); // of a whole mod on a slow connection
 	private static final String GAME_VERSION = versionOf("minecraft");
 	private static final String USER_AGENT = "hotload/" + versionOf("hotload");
 
@@ -100,27 +100,21 @@ public final class Modrinth {
 		return send(request(url), BodyHandlers.ofByteArrayConsumer(part -> part.ifPresent(bytes -> {
 			content.writeBytes(bytes);
 			downloaded.accept(bytes.length);
-		}))).thenApply(nothing -> content.toByteArray());
+		})), DOWNLOAD_TIMEOUT).thenApply(nothing -> content.toByteArray());
 	}
 
-	/** The file can be on any site. If it is too large, only its beginning comes. */
+	/** The file can be on any site. */
 	public static CompletableFuture<byte[]> picture(URI address) {
-		return send(request(address), BodyHandlers.ofInputStream()).thenApplyAsync(body -> {
-			try (body) {
-				return body.readNBytes(MAX_PICTURE_SIZE);
-			} catch (IOException e) {
-				throw new UncheckedIOException(e);
-			}
-		});
+		return send(request(address), BodyHandlers.limiting(BodyHandlers.ofByteArray(), MAX_PICTURE_SIZE), TIMEOUT);
 	}
 
 	private static <T> CompletableFuture<T> get(String path, TypeToken<T> type) {
-		return send(request(API + path), BodyHandlers.ofString()).thenApply(json -> gson.fromJson(json, type));
+		return send(request(API + path), BodyHandlers.ofString(), TIMEOUT).thenApply(json -> gson.fromJson(json, type));
 	}
 
 	private static <T> CompletableFuture<T> post(String path, Object body, TypeToken<T> type) {
 		HttpRequest.Builder request = request(API + path).header("Content-Type", "application/json").POST(BodyPublishers.ofString(gson.toJson(body)));
-		return send(request, BodyHandlers.ofString()).thenApply(json -> gson.fromJson(json, type));
+		return send(request, BodyHandlers.ofString(), TIMEOUT).thenApply(json -> gson.fromJson(json, type));
 	}
 
 	private static HttpRequest.Builder request(String url) {
@@ -131,8 +125,9 @@ public final class Modrinth {
 		return HttpRequest.newBuilder(address).header("User-Agent", USER_AGENT).timeout(TIMEOUT);
 	}
 
-	private static <T> CompletableFuture<T> send(HttpRequest.Builder request, BodyHandler<T> handler) {
-		return client.sendAsync(request.build(), handler).thenApply(response -> checked(response).body());
+	/** @param timeout - for the whole answer, the one of the request ends with the headers */
+	private static <T> CompletableFuture<T> send(HttpRequest.Builder request, BodyHandler<T> handler, Duration timeout) {
+		return client.sendAsync(request.build(), handler).orTimeout(timeout.toSeconds(), TimeUnit.SECONDS).thenApply(response -> checked(response).body());
 	}
 
 	private static <T> HttpResponse<T> checked(HttpResponse<T> response) {
