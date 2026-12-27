@@ -108,7 +108,7 @@ public final class Injector {
 				applyToMods();
 				EventReplay events = new EventReplay();
 				boolean hasNewEntries = register(mods); // mixins are enabled last, otherwise the game would call them before the mod is ready
-				attempt(() -> ConstructorHooks.run(ids));
+				ConstructorHooks.run(ids);
 				applyRedefinitions();
 				ModClasses.activate(replaced, folder);
 				attempt(() -> Callbacks.turnOn(ids)); // they may have failed to load before
@@ -152,11 +152,11 @@ public final class Injector {
 		GlobalProperties.put((GlobalProperties.Keys) get(Mixins.class, "CONFIGS_KEY"), new CopyOnWriteArraySet<>(Mixins.getConfigs()));
 		field(FabricLoaderImpl.class, "mods").set(FabricLoaderImpl.INSTANCE, new CopyOnWriteArrayList<>(FabricLoaderImpl.INSTANCE.getAllMods())); // and look at mods
 
+		LateRegistration.allow();
 		Thread cleaner = new Thread(FieldStorage::clean, "Added fields cleaner");
 		cleaner.setDaemon(true);
 		cleaner.setPriority(Thread.MIN_PRIORITY);
 		cleaner.start();
-		LateRegistration.allow();
 		isStarted = true;
 	}
 

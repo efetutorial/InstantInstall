@@ -40,31 +40,33 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 	);
 
 	public static ModFile read(String name, byte[] content) throws IOException {
-		checkSize(name, content);
-		return read(name, content, ModReader.readJar(content));
+		return read(name, content, unpack(name, content, MAX_SIZE), MAX_SIZE);
 	}
 
-	private static ModFile read(String name, byte[] content, Map<String, byte[]> files) throws IOException {
+	/** @param limit - for the size of the files together with those of the nested jars */
+	private static ModFile read(String name, byte[] content, Map<String, byte[]> files, long limit) throws IOException {
+		long left = limit - files.values().stream().mapToLong(file -> file.length).sum();
 		LoaderModMetadata metadata = readMetadata(files.get("fabric.mod.json"), name);
 		List<ModFile> nested = new ArrayList<>();
 		for (NestedJarEntry jar : metadata.getJars()) {
 			byte[] file = files.get(jar.getFile());
 			if (file == null) continue;
-			Map<String, byte[]> inside = ModReader.readJar(file);
-			if (inside.containsKey("fabric.mod.json")) nested.add(read(jar.getFile(), file, inside)); // Fabric ignores the others too
+			Map<String, byte[]> inside = unpack(jar.getFile(), file, left);
+			if (inside.containsKey("fabric.mod.json")) nested.add(read(jar.getFile(), file, inside, left)); // Fabric ignores the others too
 		}
 		return new ModFile(name, content, metadata, nested, inspect(metadata, nested, files), changesSaves(files));
 	}
 
 	/** A small archive can unpack to more than fits into the memory. */
-	private static void checkSize(String name, byte[] jar) throws IOException {
+	private static Map<String, byte[]> unpack(String name, byte[] jar, long limit) throws IOException {
 		long size = 0;
 		try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(jar))) {
 			while (zip.getNextEntry() != null) {
-				size += zip.skip(MAX_SIZE - size);
-				if (size == MAX_SIZE) throw new IOException(name + " is too big");
+				size += zip.skip(limit - size);
+				if (size >= limit) throw new IOException(name + " is too big");
 			}
 		}
+		return ModReader.readJar(jar);
 	}
 
 	/** @param json - null if the jar has no metadata */
