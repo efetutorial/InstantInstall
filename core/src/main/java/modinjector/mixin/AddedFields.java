@@ -33,6 +33,8 @@ public final class AddedFields {
 	/** A method that sets initial values of new fields: (Object self)void. */
 	private record Initializer(String name, MethodHandle handle) {}
 
+	/** Fields added by mixins, owner.name. */
+	private static final Set<String> added = Rollback.set();
 	/** Fields added by mixins: owner.name -> default value. The values themselves are in {@link FieldStorage}. */
 	private static final Map<String, Object> addedDefaults = Rollback.map();
 	/** targetClass -> initializers of new fields. */
@@ -45,6 +47,7 @@ public final class AddedFields {
 
 	static void add(String owner, FieldNode field) {
 		String key = owner + "." + field.name;
+		added.add(key);
 		if ((field.access & Opcodes.ACC_STATIC) == 0) FieldCarriers.addOwner(owner);
 		if (field.value != null) addedDefaults.put(key, field.value);
 		if ((field.access & Opcodes.ACC_VOLATILE) != 0) volatileFields.add(key);
@@ -56,6 +59,13 @@ public final class AddedFields {
 		if (known.stream().anyMatch(initializer -> initializer.name().equals(method.getName()))) return;
 		MethodHandle handle = MethodHandles.lookup().unreflect(method).asType(MethodType.methodType(void.class, Object.class));
 		known.add(new Initializer(method.getName(), handle));
+	}
+
+	/** The class or its parent that has got the field from a mixin, null if there is none. */
+	public static Class<?> ownerOf(Class<?> clazz, String name) {
+		Class<?> owner = clazz;
+		while (owner != null && !added.contains(Type.getInternalName(owner) + "." + name)) owner = owner.getSuperclass();
+		return owner;
 	}
 
 	public static MethodHandle linkAddedField(MethodType type, int opcode, Class<?> owner, String key) throws ReflectiveOperationException {
