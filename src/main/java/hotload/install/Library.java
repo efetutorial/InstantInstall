@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import hotload.modrinth.Modrinth;
@@ -43,6 +44,10 @@ final class Library {
 	/** Those of them that are on Modrinth, by the id of the project there. */
 	private static volatile Map<String, Entry> onModrinth = Map.of();
 
+	private static final AtomicInteger refreshes = new AtomicInteger();
+	/** Number of the refresh that the maps are from. */
+	private static int shown;
+
 	private Library() {}
 
 	/** null - the mod is not in the folder. */
@@ -62,12 +67,20 @@ final class Library {
 	}
 
 	static CompletableFuture<Void> refresh() {
+		int number = refreshes.incrementAndGet();
 		return CompletableFuture.supplyAsync(Library::readFolder).thenCompose(jars -> findOnModrinth(jars).thenAccept(found -> {
 			Map<String, Entry> all = new HashMap<>();
 			jars.values().forEach(entry -> all.put(entry.mod().id(), entry));
-			local = all;
-			onModrinth = found;
+			show(number, all, found);
 		}));
+	}
+
+	/** Refreshes can overtake each other. */
+	private static synchronized void show(int refresh, Map<String, Entry> all, Map<String, Entry> found) {
+		if (refresh < shown) return;
+		shown = refresh;
+		local = all;
+		onModrinth = found;
 	}
 
 	/** @param jars - by their hashes */
