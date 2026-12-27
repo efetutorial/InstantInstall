@@ -23,9 +23,9 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodNode;
 
-import static modinjector.bytecode.ClassTools.loadClasses;
-import static modinjector.bytecode.ClassTools.sneaky;
+import static modinjector.bytecode.ClassTools.loadClass;
 import static modinjector.bytecode.ClassTools.toByteArray;
+import static modinjector.bytecode.Methods.loadArguments;
 import static modinjector.mixin.FieldStorage.values;
 
 public final class AddedFields {
@@ -45,6 +45,7 @@ public final class AddedFields {
 
 	static void add(String owner, FieldNode field) {
 		String key = owner + "." + field.name;
+		if ((field.access & Opcodes.ACC_STATIC) == 0) FieldCarriers.addOwner(owner);
 		if (field.value != null) addedDefaults.put(key, field.value);
 		if ((field.access & Opcodes.ACC_VOLATILE) != 0) volatileFields.add(key);
 	}
@@ -69,20 +70,19 @@ public final class AddedFields {
 		return MethodHandles.explicitCastArguments(handle, type);
 	}
 
-	/** VarHandle of a new field. The JDK has the methods needed for this since version 22. */
+	/** VarHandle of a new field. */
 	public static VarHandle addedVarHandle(Field field, Class<?> owner, String key) throws ReflectiveOperationException {
 		Object template = template(key, field.getType());
 		VarHandle handle = MethodHandles.arrayElementVarHandle(template.getClass());
 		if (Modifier.isStatic(field.getModifiers())) {
-			handle = adapt("insertCoordinates", handle, 0, new Object[] {getCell(key, template, owner), 0});
+			handle = MethodHandles.insertCoordinates(handle, 0, getCell(key, template, owner), 0);
 		} else {
-			handle = adapt("insertCoordinates", handle, 1, new Object[] {0});
 			MethodHandle cell = cellOf(owner, key, template).asType(MethodType.methodType(template.getClass(), owner));
-			handle = adapt("filterCoordinates", handle, 0, new MethodHandle[] {cell});
+			handle = MethodHandles.filterCoordinates(MethodHandles.insertCoordinates(handle, 1, 0), 0, cell);
 		}
 		if (field.getType().isPrimitive() || field.getType() == Object.class) return handle;
 		MethodHandle identity = MethodHandles.identity(Object.class);
-		return adapt("filterValue", handle,
+		return MethodHandles.filterValue(handle,
 				identity.asType(MethodType.methodType(Object.class, field.getType())),
 				identity.asType(MethodType.methodType(field.getType(), Object.class)));
 	}
@@ -99,7 +99,7 @@ public final class AddedFields {
 
 		if (!updaters.containsKey(kind)) {
 			ClassNode node = generateUpdater(kind, expected == null ? "Ljava/lang/Object;" : Type.getDescriptor(expected));
-			loadClasses(new byte[][] {toByteArray(node, true)}, clazz -> updaters.put(kind, clazz));
+			updaters.put(kind, loadClass(toByteArray(node, true)));
 		}
 		VarHandle handle = addedVarHandle(field, owner, Type.getInternalName(owner) + "." + field.getName());
 		return updaters.get(kind).getConstructor(VarHandle.class).newInstance(handle);
@@ -132,22 +132,13 @@ public final class AddedFields {
 		MethodNode body = new MethodNode(Opcodes.ACC_PUBLIC, name, desc, null, null);
 		body.visitVarInsn(Opcodes.ALOAD, 0);
 		body.visitFieldInsn(Opcodes.GETFIELD, node.name, "handle", "Ljava/lang/invoke/VarHandle;");
-		int local = 1;
-		for (Type argument : Type.getArgumentTypes(desc)) {
-			body.visitVarInsn(argument.getOpcode(Opcodes.ILOAD), local);
-			local += argument.getSize();
-		}
+		loadArguments(body, desc, 1);
 		body.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/invoke/VarHandle", target, desc, false);
 		body.visitInsn(Type.getReturnType(desc).getOpcode(Opcodes.IRETURN));
 		node.methods.add(body);
 	}
 
-	public static VarHandle adapt(String name, Object... args) throws ReflectiveOperationException {
-		for (Method m : MethodHandles.class.getMethods()) if (m.getName().equals(name)) return (VarHandle) m.invoke(null, args);
-		throw new UnsupportedOperationException("VarHandle of a field added by a mixin needs Java 22");
-	}
-
-	public static Object template(String key, Class<?> type) {
+	private static Object template(String key, Class<?> type) {
 		return templates.computeIfAbsent(key, k -> {
 			Object cell = Array.newInstance(type.isPrimitive() ? type : Object.class, 1), value = addedDefaults.get(k);
 			if (value == null) return cell;
@@ -163,7 +154,7 @@ public final class AddedFields {
 	}
 
 	/** (Object self) -> cell of the field. */
-	public static MethodHandle cellOf(Class<?> owner, String key, Object template) throws ReflectiveOperationException {
+	private static MethodHandle cellOf(Class<?> owner, String key, Object template) throws ReflectiveOperationException {
 		MethodHandle handle = MethodHandles.lookup().findStatic(AddedFields.class, "getCell",
 				MethodType.methodType(Object.class, String.class, Object.class, Object.class));
 		handle = MethodHandles.insertArguments(handle, 0, key, template);
@@ -177,8 +168,8 @@ public final class AddedFields {
 	}
 
 	/** Runs initializers of new fields on the first access to an object that was created before the injection. */
-	static void initialize(List<Initializer> initializers, Object self) {
-		Map<String, Object> values = values(self);
+	private static void initialize(List<Initializer> initializers, Object self) {
+		FieldValues values = values(self);
 		for (Initializer initializer : initializers) {
 			if (values.get(initializer.name) == Boolean.TRUE) continue;
 			synchronized (values) {
@@ -199,8 +190,8 @@ public final class AddedFields {
 	}
 
 	/** A cell is an array of one element: primitives are not boxed, and a VarHandle has something to work with. */
-	public static Object getCell(String key, Object template, Object self) {
-		Map<String, Object> values = values(self);
+	private static Object getCell(String key, Object template, Object self) {
+		FieldValues values = values(self);
 		Object cell = values.get(key);
 		if (cell != null) return cell;
 
