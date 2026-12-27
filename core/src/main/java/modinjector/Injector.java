@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 
@@ -48,6 +49,7 @@ import static modinjector.bytecode.Redefinitions.applyRedefinitions;
 import static modinjector.bytecode.Redefinitions.applyToMods;
 import static modinjector.bytecode.Redefinitions.collect;
 import static modinjector.bytecode.Redefinitions.discard;
+import static modinjector.bytecode.Reflection.field;
 import static modinjector.game.Game.attempt;
 import static modinjector.game.LateRegistration.rememberKeys;
 import static modinjector.mixin.MethodOverrides.applyForcedOverrides;
@@ -100,10 +102,7 @@ public final class Injector {
 					boolean isUpdate = updated != null && jar == jars.get(jars.size() - 1);
 					readMod(isUpdate ? ClassRenamer.rename(jar, folder) : jar, "injected mod", mods);
 				}
-				if (mods.isEmpty()) {
-					System.out.println("[Injector] Nothing to load");
-					return false;
-				}
+				if (mods.isEmpty()) throw new IllegalStateException("Nothing to load");
 				for (ModCandidateImpl mod : mods.keySet()) ids.add(mod.getId());
 				Method addMod = FabricLoaderImpl.class.getDeclaredMethod("addMod", ModCandidateImpl.class);
 				addMod.setAccessible(true);
@@ -154,6 +153,9 @@ public final class Injector {
 		Method addUrlFwd = classLoader.getClass().getMethod("addUrlFwd", URL.class);
 		addUrlFwd.setAccessible(true);
 		addUrlFwd.invoke(classLoader, new URL("memory", "", -1, "/", new ModResources()));
+
+		Object processor = MixinConfigs.mixinProcessor();
+		field(processor.getClass(), "configs").set(processor, new CopyOnWriteArrayList<>(mixinConfigs())); // other threads load classes meanwhile
 
 		Thread cleaner = new Thread(FieldStorage::clean, "Added fields cleaner");
 		cleaner.setDaemon(true);
