@@ -214,7 +214,7 @@ public final class MixinConfigs {
 		Object mixinConfig = new org.spongepowered.include.com.google.gson.Gson().fromJson(new StringReader(json.toString()), mixinConfigClazz);
 
 		String uniqueName = newName(modId) + "_" + name;
-		ModResources.add(uniqueName, file.content().getBytes(StandardCharsets.UTF_8)); // MixinExtras reads the config again on its own
+		ModResources.add(modId, uniqueName, file.content().getBytes(StandardCharsets.UTF_8)); // MixinExtras reads the config again on its own
 		MixinEnvironment environment = MixinEnvironment.getDefaultEnvironment();
 		if (!(boolean) invoke(mixinConfig, "onLoad", MixinService.getService(), uniqueName, environment, null)
 				|| file.parent() != null && !(boolean) invoke(mixinConfig, "assignParent", handles.get(file.parent()))) {
