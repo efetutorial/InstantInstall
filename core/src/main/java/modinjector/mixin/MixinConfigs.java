@@ -89,10 +89,10 @@ public final class MixinConfigs {
 		return changed;
 	}
 
-	/** Makes Mixin forget the old version of the mod. Returns the classes to rebuild. */
-	public static Set<Class<?>> removeMixins(String mod) throws ReflectiveOperationException {
+	/** Makes Mixin forget old versions of the mods. Returns the classes to rebuild. */
+	public static Set<Class<?>> removeMixins(Set<String> mods) throws ReflectiveOperationException {
 		Set<Class<?>> changed = new HashSet<>();
-		for (Object config : configsOf(Set.of(mod))) {
+		for (Object config : configsOf(mods)) {
 			for (Object mixin : (List<?>) get(config, "mixins")) changed.addAll(targetsOf((IMixinInfo) mixin));
 			mixinConfigs().remove(config);
 		}

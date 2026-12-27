@@ -23,9 +23,9 @@ public final class Compatibility {
 
 	private Compatibility() {}
 
-	/** Conflicts in the running game: only the updated mod can be replaced by a newer one, null if there is none. */
-	public static List<Conflict> now(List<ModFile> files, String updated) {
-		List<ModMetadata> loaded = loaded().filter(mod -> !mod.getId().equals(updated)).toList();
+	/** Conflicts in the running game: only the replaced mods can get other versions. */
+	public static List<Conflict> now(List<ModFile> files, Set<String> replaced) {
+		List<ModMetadata> loaded = loaded().filter(mod -> !replaced.contains(mod.getId())).toList();
 		List<ModMetadata> added = files.stream().flatMap(ModFile::mods).filter(mod -> loaded.stream().noneMatch(other -> hasId(other, mod.getId()))).toList();
 		return conflicts(added, Stream.concat(loaded.stream(), added.stream()).toList());
 	}

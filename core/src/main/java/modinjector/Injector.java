@@ -79,10 +79,10 @@ public final class Injector {
 	 * Loads mods that may need each other. The game notices nothing until {@link Redefinitions#applyRedefinitions}.
 	 *
 	 * @param jars - whole mods with their nested jars
-	 * @param updated - id of the mod that gets a new version, the last jar. null if all mods are new
+	 * @param replaced - ids of loaded mods, the last jar is their new version. Empty if all mods are new
 	 * @return whether the mods work now, otherwise the game is not changed
 	 */
-	public static boolean load(List<byte[]> jars, String updated) {
+	public static boolean load(List<byte[]> jars, Set<String> replaced) {
 		synchronized (Environment.class) {
 			Runnable rollback = () -> {};
 			Set<String> ids = new HashSet<>();
@@ -94,12 +94,12 @@ public final class Injector {
 				rollback = snapshot();
 				rememberKeys();
 				String folder = nextFolder();
-				Set<Class<?>> released = updated == null ? Set.of() : removeMixins(updated);
-				if (updated != null) ModRegistry.remove(updated);
+				Set<Class<?>> released = removeMixins(replaced);
+				for (String mod : replaced) ModRegistry.remove(mod);
 
 				Map<ModCandidateImpl, Map<String, byte[]>> mods = new LinkedHashMap<>();
 				for (byte[] jar : jars) {
-					boolean isUpdate = updated != null && jar == jars.get(jars.size() - 1);
+					boolean isUpdate = !replaced.isEmpty() && jar == jars.get(jars.size() - 1);
 					readMod(isUpdate ? ClassRenamer.rename(jar, folder) : jar, "injected mod", mods);
 				}
 				if (mods.isEmpty()) throw new IllegalStateException("Nothing to load");
@@ -112,7 +112,7 @@ public final class Injector {
 				EventReplay events = new EventReplay();
 				boolean hasNewEntries = register(mods); // mixins are enabled last, otherwise the game would call them before the mod is ready
 				applyRedefinitions();
-				if (updated != null) ModClasses.activate(updated, folder);
+				ModClasses.activate(replaced, folder);
 				attempt(() -> Callbacks.turnOn(ids)); // they may have failed to load before
 				attempt(() -> catchUp(mods, ids, changed, events, hasNewEntries));
 				System.out.println("[Injector] Finished");
@@ -122,7 +122,7 @@ public final class Injector {
 				throwable.printStackTrace();
 				discard();
 				rollback.run();
-				ids.remove(updated); // the old version goes on, listeners of the new one don't work yet
+				ids.removeAll(replaced); // the old versions go on, listeners of the new ones don't work yet
 				attempt(() -> Callbacks.turnOff(ids, true)); // entrypoints may have added some
 				return false;
 			} finally {

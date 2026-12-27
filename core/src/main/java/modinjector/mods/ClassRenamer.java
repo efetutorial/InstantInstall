@@ -11,6 +11,8 @@ import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import net.fabricmc.loader.impl.FabricLoaderImpl;
+import net.fabricmc.loader.impl.metadata.ParseMetadataException;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
@@ -54,17 +56,32 @@ public final class ClassRenamer extends Remapper {
 	}
 
 	/** @return the jar with the new names */
-	public static byte[] rename(byte[] jar, String folder) throws IOException {
+	public static byte[] rename(byte[] jar, String folder) throws IOException, ParseMetadataException {
 		ClassRenamer renamer = new ClassRenamer(folder);
-		Map<String, byte[]> files = ModReader.readJar(jar);
-		files.forEach((name, content) -> {
-			if (isClass(name)) renamer.collect(content);
-		});
+		renamer.collectAll(jar);
+		return renamer.renameAll(jar);
+	}
+
+	private void collectAll(byte[] jar) throws IOException, ParseMetadataException {
+		for (Map.Entry<String, byte[]> file : ModReader.readJar(jar).entrySet()) {
+			if (isClass(file.getKey())) collect(file.getValue());
+			else if (isNewMod(file.getKey(), file.getValue())) collectAll(file.getValue());
+		}
+	}
+
+	private byte[] renameAll(byte[] jar) throws IOException, ParseMetadataException {
 		ByteArrayOutputStream result = new ByteArrayOutputStream();
 		try (ZipOutputStream zip = new ZipOutputStream(result)) {
-			for (Map.Entry<String, byte[]> file : files.entrySet()) renamer.write(zip, file.getKey(), file.getValue());
+			for (Map.Entry<String, byte[]> file : ModReader.readJar(jar).entrySet()) write(zip, file.getKey(), file.getValue());
 		}
 		return result.toByteArray();
+	}
+
+	/** Whether the file is a mod inside of the jar. The ones that are loaded already stay as they are. */
+	private static boolean isNewMod(String name, byte[] content) throws IOException, ParseMetadataException {
+		if (!name.endsWith(".jar")) return false;
+		byte[] metadata = ModReader.readJar(content).get("fabric.mod.json");
+		return metadata != null && !FabricLoaderImpl.INSTANCE.isModLoaded(ModReader.readMetadata(metadata, name).getId());
 	}
 
 	private static boolean isClass(String file) {
@@ -87,11 +104,13 @@ public final class ClassRenamer extends Remapper {
 				&& field.visibleAnnotations.stream().anyMatch(annotation -> annotation.desc.equals(Type.getDescriptor(Shadow.class)));
 	}
 
-	private void write(ZipOutputStream zip, String name, byte[] content) throws IOException {
+	private void write(ZipOutputStream zip, String name, byte[] content) throws IOException, ParseMetadataException {
 		if (isClass(name)) {
 			ClassWriter writer = new ClassWriter(0);
 			new ClassReader(content).accept(new ClassRemapper(writer, this), 0);
 			add(zip, folder + "/" + name, writer.toByteArray());
+		} else if (isNewMod(name, content)) {
+			add(zip, name, renameAll(content));
 		} else if (name.startsWith(SERVICES)) {
 			add(zip, SERVICES + rename(name.substring(SERVICES.length())), rename(content));
 		} else {

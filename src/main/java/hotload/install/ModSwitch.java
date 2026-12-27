@@ -101,28 +101,22 @@ final class ModSwitch {
 	 */
 	static State update(List<ModFile> files) throws IOException {
 		turnOn(neededBy(files));
-		boolean isLive = isUpdateLive(files) && NativeCore.load(files, files.getLast().id());
+		Plan old = plan(files.getLast().id());
+		boolean isLive = canReplace(old, files) && NativeCore.load(files, old.ids());
 		ModsFolder.save(files);
 		return isLive ? State.UP_TO_DATE : State.AFTER_RESTART;
 	}
 
-	private static boolean isUpdateLive(List<ModFile> files) throws IOException {
-		ModFile updated = files.getLast();
-		boolean isNeeded = !Compatibility.without(updated.id(), Set.of()).isEmpty(); // other mods have links to the old classes
-		boolean isSupported = files.stream().allMatch(file -> file.isSwitchable(Set.of(file.id())));
-		boolean hasSameParts = updated.nested().stream().allMatch(nested -> canStay(nested, updated.id()));
-		return !isNeeded && isSupported && hasSameParts && fitNow(files, updated.id()) && plan(updated.id()).isLive();
-	}
-
-	/** Mods inside of the updated one are not replaced and find its classes only under the old names. */
-	private static boolean canStay(ModFile nested, String updated) {
-		boolean isSame = !nested.isLoaded() || container(nested.id()).getMetadata().getVersion().equals(nested.metadata().getVersion());
-		return isSame && needs(nested.metadata()).noneMatch(updated::equals);
+	/** Mods that need the old version have links to its classes, so they can't get the new one. */
+	private static boolean canReplace(Plan old, List<ModFile> files) {
+		Set<String> added = files.stream().flatMap(ModFile::mods).map(ModMetadata::getId)
+				.filter(id -> old.ids().contains(id) || !FabricLoader.getInstance().isModLoaded(id)).collect(Collectors.toSet());
+		return old.isLive() && old.needs().isEmpty() && files.stream().allMatch(file -> file.isSwitchable(added)) && fitNow(files, old.ids());
 	}
 
 	/** Whether the files can be loaded next to the running mods. Code of a new mod would not find renamed classes. */
-	static boolean fitNow(List<ModFile> files, String updated) {
-		return Compatibility.now(files, updated).isEmpty() && neededBy(files).stream().noneMatch(ModClasses::isRenamed);
+	static boolean fitNow(List<ModFile> files, Set<String> replaced) {
+		return Compatibility.now(files, replaced).isEmpty() && neededBy(files).stream().noneMatch(ModClasses::isRenamed);
 	}
 
 	/** Mods that are loaded, but may be off. */

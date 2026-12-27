@@ -39,14 +39,14 @@ final class NativeCore {
 	}
 
 	/**
-	 * @param updated - id of a loaded mod, the last file is its new version. null if all mods are new
+	 * @param replaced - ids of loaded mods, the last file is their new version. Empty if all mods are new
 	 * @return false if the mods can't be loaded, the game is not changed then
 	 */
-	static boolean load(List<ModFile> mods, String updated) {
+	static boolean load(List<ModFile> mods, Set<String> replaced) {
 		List<String> ids = mods.stream().flatMap(ModFile::mods).map(ModMetadata::getId)
-				.filter(id -> id.equals(updated) || !FabricLoader.getInstance().isModLoaded(id)).filter(id -> !running.contains(id)).toList();
+				.filter(id -> replaced.contains(id) || !FabricLoader.getInstance().isModLoaded(id)).filter(id -> !running.contains(id)).toList();
 		running.addAll(ids); // they may crash before the loading ends
-		boolean isLoaded = Injector.load(mods.stream().map(ModFile::content).toList(), updated);
+		boolean isLoaded = Injector.load(mods.stream().map(ModFile::content).toList(), replaced);
 		if (!isLoaded) ids.forEach(running::remove);
 		return isLoaded;
 	}
