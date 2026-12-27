@@ -1,9 +1,6 @@
 package modinjector.game;
 
-import java.lang.reflect.Array;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
@@ -30,18 +27,19 @@ import static modinjector.bytecode.Reflection.get;
 import static modinjector.bytecode.Reflection.invoke;
 import static modinjector.game.Game.attempt;
 
-/** Fabric API refuses to register some things after the game has started or with a name that is taken. Here it learns to add them to the running game. */
+/** Fabric API refuses to register some things after the game has started or under a name that is taken. Here it learns to add them to the running game. */
 public final class LateRegistration {
 
 	private static final String KEYS = "net/fabricmc/fabric/impl/client/keymapping/KeyMappingRegistryImpl";
 	private static final String KEY = "net/minecraft/client/KeyMapping";
-	private static final String RESOURCES = "net/fabricmc/fabric/impl/resource/";
+	private static final String HUD = "net/fabricmc/fabric/impl/client/rendering/hud/HudElementRegistryImpl";
 	private static final String PICTURES = "net/fabricmc/fabric/impl/client/rendering/PictureInPictureRendererRegistryImpl";
 
 	public static void allow() {
 		allow(KEYS, "registerKeyMapping", "addKey");
-		allow(KEY + "$Category", "register", null);
 		allow(PICTURES, "register", "addPicture");
+		allow(KEY + "$Category", "register", null);
+		allow(HUD, "lambda$validateUnique$0", null);
 	}
 
 	/** @param action - a method of this class that gets the first argument of the registration, null if there is nothing to do */
@@ -71,51 +69,35 @@ public final class LateRegistration {
 
 	public static void addKey(Object key) throws ReflectiveOperationException {
 		Object options = get(Game.client(), "options"), old = null;
+		Object[] keys = (Object[]) get(options, "keyMappings");
 		String name = (String) invoke(key, "getName");
-		List<Object> keys = new ArrayList<>(Arrays.asList((Object[]) get(options, "keyMappings")));
 		for (Object other : keys) if (other != key && invoke(other, "getName").equals(name)) old = other;
-		keys.remove(old);
-		((Collection<?>) get(findClass(KEYS), "MODDED_KEY_BINDINGS")).remove(old);
-		Object rest = keys.toArray((Object[]) Array.newInstance(findClass(KEY), 0));
-		setField(field(options.getClass(), "keyMappings"), options, invoke(findClass(KEYS), "process", rest));
+		if (old != null) keys = without(old, keys);
+		setField(field(options.getClass(), "keyMappings"), options, invoke(findClass(KEYS), "process", (Object) keys));
 		SavedKeys.add(name, key, old);
 	}
 
-	/** Old versions of mods lose their resource listeners, so that the new ones can register the same ids. */
-	public static void removeListeners(Collection<String> mods) throws ReflectiveOperationException {
-		for (Map<?, ?> listeners : listeners()) listeners.values().removeIf(listener -> Callbacks.isFrom(mods, listener));
+	/** A new version of a mod registers its keys again instead of the old ones. */
+	private static Object[] without(Object old, Object[] keys) throws ReflectiveOperationException {
+		registeredKeys().remove(old);
+		return Arrays.stream(keys).filter(key -> key != old).toArray(size -> Arrays.copyOf(keys, size));
 	}
 
-	private static List<Map<?, ?>> listeners() throws ReflectiveOperationException {
-		List<Map<?, ?>> result = new ArrayList<>();
-		try {
-			for (Object loader : ((Map<?, ?>) get(findClass(RESOURCES + "ResourceLoaderImpl"), "IMPL_MAP")).values()) result.add((Map<?, ?>) get(loader, "addedReloaders"));
-			result.add((Map<?, ?>) get(get(findClass(RESOURCES + "DataResourceLoaderImpl"), "INSTANCE"), "addedReloaderFactories"));
-		} catch (ClassNotFoundException e) {
-			// no such module of Fabric API
-		}
-		return result;
+	@SuppressWarnings("unchecked")
+	private static List<Object> registeredKeys() throws ReflectiveOperationException {
+		return (List<Object>) get(findClass(KEYS), "MODDED_KEY_BINDINGS");
 	}
 
-	/** The returned action brings back everything that a mod has replaced here. */
-	public static Runnable snapshot() throws ReflectiveOperationException {
-		List<Runnable> actions = new ArrayList<>();
-		for (Map<?, ?> listeners : listeners()) actions.add(Rollback.snapshot(listeners));
-		Object client = Game.client();
-		if (client == null) return () -> actions.forEach(Runnable::run);
-		Object options = get(client, "options"), keys = get(options, "keyMappings");
-		actions.add(Assets.snapshot(client));
-		actions.add(Rollback.snapshot((Map<?, ?>) get(findClass(KEY), "ALL")));
-		actions.add(() -> attempt(() -> {
+	/** If the mod fails, its keys disappear. A key replaces the old one with its name already when it is created. */
+	public static void rememberKeys() throws ReflectiveOperationException {
+		if (Game.client() == null) return;
+		Object options = get(Game.client(), "options"), keys = get(options, "keyMappings");
+		Rollback.add(Rollback.snapshot((Map<?, ?>) get(findClass(KEY), "ALL")));
+		Rollback.add(Rollback.snapshot(registeredKeys()));
+		Rollback.add(() -> attempt(() -> {
 			setField(field(options.getClass(), "keyMappings"), options, keys);
 			invoke(findClass(KEY), "resetMapping");
 		}));
-		try {
-			actions.add(Rollback.snapshot((Collection<?>) get(findClass(KEYS), "MODDED_KEY_BINDINGS")));
-		} catch (ClassNotFoundException e) {
-			// no such module of Fabric API
-		}
-		return () -> actions.forEach(Runnable::run);
 	}
 
 	public static void addPicture(Object factory) throws ReflectiveOperationException {

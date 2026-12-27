@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import modinjector.Rollback;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
 import net.fabricmc.loader.impl.discovery.ModCandidateImpl;
 
@@ -18,19 +19,6 @@ import static modinjector.bytecode.Reflection.invoke;
 import static modinjector.game.Game.attempt;
 
 public final class Assets {
-
-	private static final String LANGUAGE = "net/minecraft/locale/Language";
-	private static final String RESOURCES = "resources"; // the field of ReloadableResourceManager with the opened packs
-
-	/** The returned action hides everything added after this call. */
-	public static Runnable snapshot(Object client) throws ReflectiveOperationException {
-		Object manager = invoke(client, "getResourceManager"), resources = get(manager, RESOURCES);
-		Object language = invoke(findClass(LANGUAGE), "getInstance");
-		return () -> attempt(() -> {
-			field(manager.getClass(), RESOURCES).set(manager, resources);
-			invoke(findClass(LANGUAGE), "inject", language);
-		});
-	}
 
 	/**
 	 * Reloading all resources takes seconds, so the mod is first added to the packs that are already open. Textures and other files
@@ -46,6 +34,8 @@ public final class Assets {
 		try {
 			String packs = "net/minecraft/server/packs/";
 			Object client = Game.client(), manager = invoke(client, "getResourceManager");
+			Object resources = get(manager, "resources");
+			Rollback.add(() -> attempt(() -> field(manager.getClass(), "resources").set(manager, resources)));
 			List<Object> opened = new ArrayList<>(((Stream<?>) invoke(manager, "listPacks")).toList());
 			for (ModCandidateImpl mod : added) {
 				Object title = invoke(findClass("net/minecraft/network/chat/Component"), "literal", mod.getMetadata().getName());
@@ -55,13 +45,14 @@ public final class Assets {
 				opened.add(create(findClass(packs + "PathPackResources"), location, root));
 			}
 			Object type = get(findClass(packs + "PackType"), "CLIENT_RESOURCES");
-			field(manager.getClass(), RESOURCES).set(manager, create(findClass(packs + "resources/MultiPackResourceManager"), type, opened));
+			field(manager.getClass(), "resources").set(manager, create(findClass(packs + "resources/MultiPackResourceManager"), type, opened));
 
 			if (added.stream().noneMatch(mod -> mods.get(mod).keySet().stream().anyMatch(name -> name.matches("assets/[^/]+/lang/.*")))) return;
 			String code = (String) invoke(invoke(client, "getLanguageManager"), "getSelected");
 			List<String> codes = code.equals("en_us") ? List.of(code) : List.of("en_us", code);
-			Class<?> language = findClass(LANGUAGE);
-			Object isRightToLeft = invoke(invoke(language, "getInstance"), "isDefaultRightToLeft");
+			Class<?> language = findClass("net/minecraft/locale/Language");
+			Object current = invoke(language, "getInstance"), isRightToLeft = invoke(current, "isDefaultRightToLeft");
+			Rollback.add(() -> attempt(() -> invoke(language, "inject", current)));
 			invoke(language, "inject", invoke(findClass("net/minecraft/client/resources/language/ClientLanguage"), "loadFrom", manager, codes, isRightToLeft));
 		} catch (Throwable e) {
 			System.out.println("[Injector] Assets will appear after F3 + T: " + e);

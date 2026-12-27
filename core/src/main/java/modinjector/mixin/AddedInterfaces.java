@@ -105,7 +105,7 @@ public final class AddedInterfaces {
 	public static List<String> of(String target) {
 		List<String> result = accessorsOf(target);
 		wrapped.forEach((name, targets) -> {
-			if (isPresent(name) && targets.contains(target)) result.add(name);
+			if (!ModClasses.isMixin(name) && targets.contains(target)) result.add(name);
 		});
 		return result;
 	}
@@ -114,13 +114,8 @@ public final class AddedInterfaces {
 	static List<String> accessorsOf(String target) {
 		List<String> result = new ArrayList<>();
 		accessors.forEach((name, targets) -> {
-			if (isPresent(name) && targets.contains(target)) result.add(name);
+			if (!ModClasses.isMixin(name) && targets.contains(target)) result.add(name);
 		});
 		return result;
-	}
-
-	/** Accessors are mixins and not interfaces of the target. */
-	private static boolean isPresent(String name) {
-		return !ModClasses.isMixin(name) && !ModClasses.isFormer(ModClasses.owner(name));
 	}
 }

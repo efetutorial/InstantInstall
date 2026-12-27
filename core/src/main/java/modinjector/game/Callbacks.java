@@ -19,7 +19,6 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
-import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
 import static modinjector.bytecode.ClassTools.findClass;
@@ -37,19 +36,32 @@ public final class Callbacks {
 	private static final String EVENTS = "net/fabricmc/fabric/impl/base/event/EventFactoryImpl";
 	private static final String HUD_LAYER = "net/fabricmc/fabric/impl/client/rendering/hud/HudLayer$1"; // the only implementation
 
+	private static final String GAME = "minecraft";
+
 	private static final Set<String> off = ConcurrentHashMap.newKeySet();
 	/** Mods that are off because of an error. */
 	private static final Set<String> broken = ConcurrentHashMap.newKeySet();
-	/** Layer of the HUD -> id of its mod, an empty string for parts of the game. They are drawn in every frame, and looking it up is slow. */
+	/** Layer of the HUD -> id of its mod. They are drawn in every frame, and looking it up is slow. */
 	private static final Map<Object, String> layers = new ConcurrentHashMap<>();
 	private static boolean isPrepared;
 
+	static {
+		off.add(ModClasses.INACTIVE);
+		broken.add(ModClasses.INACTIVE);
+	}
+
 	public static void turnOff(Collection<String> mods, boolean areBroken) throws ReflectiveOperationException {
-		if (!isPrepared) prepare();
-		isPrepared = true;
+		prepare();
 		off.addAll(mods);
 		if (areBroken) broken.addAll(mods);
-		update(mods);
+		update();
+	}
+
+	/** The listeners of the new versions work from now on, the old ones don't. */
+	public static void replace(Collection<String> mods, String folder) throws ReflectiveOperationException {
+		ModClasses.activate(mods, folder);
+		layers.clear();
+		update();
 	}
 
 	public static boolean areOn(Collection<String> mods) {
@@ -59,31 +71,28 @@ public final class Callbacks {
 	public static void turnOn(Collection<String> mods) throws ReflectiveOperationException {
 		off.removeAll(mods);
 		broken.removeAll(mods);
-		update(mods);
+		update();
 	}
 
 	/** Events of Fabric prepare the call of their listeners in advance. */
-	private static void update(Collection<String> mods) throws ReflectiveOperationException {
-		layers.clear(); // their mods may have been replaced
+	private static void update() throws ReflectiveOperationException {
 		for (Object event : Set.copyOf((Set<?>) get(findClass(EVENTS), "ARRAY_BACKED_EVENTS"))) {
 			synchronized (get(event, "lock")) {
-				Object[] listeners = (Object[]) get(event, "handlers");
-				if (Arrays.stream(listeners).anyMatch(listener -> isFrom(mods, listener))) invoke(event, "update");
+				invoke(event, "update");
 			}
 		}
 	}
 
-	static boolean isFrom(Collection<String> mods, Object object) {
+	private static boolean isFrom(Collection<String> mods, Object object) {
 		String mod = ModClasses.owner(object.getClass());
 		return mod != null && mods.contains(mod);
 	}
 
-	private static void prepare() {
+	public static void prepare() {
+		if (isPrepared) return;
+		isPrepared = true;
 		change(EVENT, Callbacks::filterListeners);
-		change(HUD_LAYER, method -> {
-			hideLayer(method);
-			freeId(method);
-		});
+		change(HUD_LAYER, Callbacks::hideLayer);
 	}
 
 	private static void change(String owner, Consumer<MethodNode> change) {
@@ -113,16 +122,6 @@ public final class Callbacks {
 		method.maxStack++;
 	}
 
-	/** The id of a layer is free after its mod was replaced, the new version registers the same one. */
-	private static void freeId(MethodNode method) {
-		if (!method.name.equals("id")) return;
-		AbstractInsnNode end = Arrays.stream(method.instructions.toArray()).filter(insn -> insn.getOpcode() == Opcodes.ARETURN).findFirst().orElseThrow();
-		method.instructions.insertBefore(end, new VarInsnNode(Opcodes.ALOAD, 0));
-		method.instructions.insertBefore(end, call("idOf", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"));
-		method.instructions.insertBefore(end, new TypeInsnNode(Opcodes.CHECKCAST, Type.getReturnType(method.desc).getInternalName()));
-		method.maxStack++;
-	}
-
 	private static MethodInsnNode call(String name, String desc) {
 		return new MethodInsnNode(Opcodes.INVOKESTATIC, Type.getInternalName(Callbacks.class), name, desc, false);
 	}
@@ -140,22 +139,15 @@ public final class Callbacks {
 
 	/** Called by layers of the HUD. */
 	public static boolean isHidden(boolean isRemoved, Object layer) throws ReflectiveOperationException {
-		if (isRemoved || off.isEmpty()) return isRemoved;
-		if (!layers.containsKey(layer)) invoke(layer, "id"); // it remembers the owner
-		return off.contains(layers.getOrDefault(layer, ""));
-	}
-
-	/** Called by layers of the HUD. */
-	public static Object idOf(Object id, Object layer) throws ReflectiveOperationException {
-		if (off.isEmpty()) return id;
+		if (isRemoved) return true;
 		String mod = layers.get(layer);
-		if (mod == null) layers.put(layer, mod = ownerOf(id, layer));
-		return ModClasses.isFormer(mod) ? invoke(id, "withSuffix", "/replaced") : id;
+		if (mod == null) layers.put(layer, mod = ownerOf(layer));
+		return off.contains(mod);
 	}
 
-	private static String ownerOf(Object id, Object layer) throws ReflectiveOperationException {
-		if (invoke(id, "getNamespace").equals("minecraft")) return "";
+	private static String ownerOf(Object layer) throws ReflectiveOperationException {
+		if (invoke(invoke(layer, "id"), "getNamespace").equals(GAME)) return GAME;
 		Object element = invoke(layer, "element", (Object) null); // the argument is the original element, only parts of the game have it
-		return Objects.requireNonNullElse(ModClasses.owner(element.getClass()), "");
+		return Objects.requireNonNullElse(ModClasses.owner(element.getClass()), GAME);
 	}
 }

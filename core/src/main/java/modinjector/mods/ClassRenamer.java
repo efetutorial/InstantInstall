@@ -35,6 +35,9 @@ public final class ClassRenamer extends Remapper {
 	private static final Pattern REFMAP = Pattern.compile("(\"refmap\"\\s*:\\s*\")");
 	private static final String SERVICES = "META-INF/services/";
 
+	private static final String FOLDER = "modinjector_update";
+	private static int updates;
+
 	private final String folder;
 	/** Nested mods that are not loaded from this jar. */
 	private final Predicate<String> isSkipped;
@@ -47,6 +50,16 @@ public final class ClassRenamer extends Remapper {
 		super(Opcodes.ASM9);
 		this.folder = folder;
 		this.isSkipped = isSkipped;
+	}
+
+	/** A package for classes of one more update. */
+	public static String nextFolder() {
+		return FOLDER + ++updates;
+	}
+
+	/** The package that the class was moved to, an empty string if it was not. */
+	static String folderOf(String className) {
+		return className.startsWith(FOLDER) ? className.substring(0, className.indexOf('/')) : "";
 	}
 
 	/** @param isSkipped - tells by the id which nested mods stay as they are */
