@@ -40,6 +40,9 @@ final class ModSwitch {
 	/** Ids of the mods that are off or will be after a restart. */
 	private static final Set<String> leaving = ConcurrentHashMap.newKeySet();
 
+	/** Ids of mods that can go off together. Large jars take half a second to inspect. */
+	private static final Set<Set<String>> switchable = ConcurrentHashMap.newKeySet();
+
 	/**
 	 * What has to be done to turn a mod off.
 	 *
@@ -76,8 +79,10 @@ final class ModSwitch {
 	}
 
 	private static boolean areSwitchable(Set<String> jars, Set<String> ids) throws IOException {
+		if (switchable.contains(ids)) return true;
 		Map<String, Path> files = ModsFolder.byId(ModsFolder.jars());
 		for (String jar : jars) if (files.containsKey(jar) && !ModsFolder.read(files.get(jar)).isSwitchable(ids)) return false;
+		switchable.add(ids);
 		return true;
 	}
 
@@ -101,6 +106,7 @@ final class ModSwitch {
 		turnOn(Installer.neededBy(files));
 		Plan old = plan(files.getLast().id());
 		boolean isLive = canReplace(old, files) && NativeCore.load(files, old.ids());
+		switchable.clear();
 		ModsFolder.save(files);
 		return isLive ? State.UP_TO_DATE : State.AFTER_RESTART;
 	}
