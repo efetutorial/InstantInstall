@@ -32,6 +32,8 @@ final class Pictures {
 
 	private final Minecraft minecraft = Minecraft.getInstance();
 	private final Map<Object, Picture> pictures = new HashMap<>();
+	/** By the same ids. The window can change its size, that needs other pictures of the same files. */
+	private final Map<String, CompletableFuture<byte[]>> files = new HashMap<>();
 	private final Runnable loaded;
 
 	/** @param loaded - called after every picture */
@@ -58,7 +60,7 @@ final class Pictures {
 		int guiScale = minecraft.getWindow().getGuiScale();
 		return pictures.computeIfAbsent(List.of(id, maxWidth, maxHeight, guiScale), key -> {
 			Picture picture = new Picture(guiScale);
-			file.get().thenApplyAsync(content -> read(content, maxWidth * guiScale, maxHeight * guiScale, guiScale / PIXELS_PER_UNIT), reader)
+			files.computeIfAbsent(id, k -> file.get()).thenApplyAsync(content -> read(content, maxWidth * guiScale, maxHeight * guiScale, guiScale / PIXELS_PER_UNIT), reader)
 					.whenCompleteAsync((image, error) -> {
 						if (error != null) logger.debug("Can't show the picture {}", id, error);
 						picture.finish(image);
