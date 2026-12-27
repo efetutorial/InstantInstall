@@ -10,7 +10,8 @@
   },
   "environment": "client",
   "entrypoints": {
-    "client": ["hotload.Hotload"]
+    "client": ["hotload.Hotload"],
+    "modmenu": ["hotload.Hotload"]
   },
   "mixins": ["hotload.mixins.json"],
   "depends": {
