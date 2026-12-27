@@ -19,7 +19,9 @@ import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.toByteArray;
 import static modinjector.bytecode.Redefinitions.classBytes;
+import static modinjector.bytecode.Redefinitions.isCollecting;
 import static modinjector.bytecode.Redefinitions.redefineClass;
+import static modinjector.bytecode.Redefinitions.runAfterChange;
 import static modinjector.bytecode.Reflection.field;
 import static modinjector.bytecode.Reflection.get;
 import static modinjector.bytecode.Reflection.invoke;
@@ -69,14 +71,15 @@ public final class LateRegistration {
 			invoke(key, "setKey", get(old, "key"));
 		}
 		setField(field(options.getClass(), "keyMappings"), options, invoke(findClass(KEYS), "process", (Object) keys));
-		updateButtons();
+		if (!isCollecting()) updateButtons(); // otherwise the mod may still be creating keys
 	}
 
-	/** If the mod fails, its keys disappear. A key replaces the old one with its name already when it is created. */
+	/** Called before a mod adds its keys. If it fails, they disappear. A key replaces the old one with its name already when it is created. */
 	public static void rememberKeys() throws ReflectiveOperationException {
 		Object options = get(Game.client(), "options"), keys = ((Object[]) get(options, "keyMappings")).clone();
 		Rollback.add(Rollback.snapshot((Map<?, ?>) get(findClass(KEY), "ALL")));
 		Rollback.add(Rollback.snapshot((List<?>) get(findClass(KEYS), "MODDED_KEY_BINDINGS")));
+		runAfterChange(() -> invoke(findClass(KEY), "resetMapping"));
 		Rollback.add(() -> attempt(() -> {
 			setField(field(options.getClass(), "keyMappings"), options, keys);
 			updateButtons();
