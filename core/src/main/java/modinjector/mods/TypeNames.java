@@ -17,7 +17,7 @@ public final class TypeNames {
 		erased.put(name, replacement);
 	}
 
-	static void rename(String name, String current) {
+	public static void rename(String name, String current) {
 		renamed.put(name, current);
 	}
 

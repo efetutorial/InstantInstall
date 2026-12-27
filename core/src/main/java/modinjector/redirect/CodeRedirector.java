@@ -34,11 +34,12 @@ import org.objectweb.asm.tree.TypeInsnNode;
 import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.supportsDynamicCalls;
 import static modinjector.bytecode.ClassTools.toByteArray;
+import static modinjector.bytecode.Methods.loadArguments;
+import static modinjector.bytecode.Methods.withSelf;
 import static modinjector.mixin.AddedInterfaces.isConvertible;
-import static modinjector.mixin.MixinApplier.loadArguments;
-import static modinjector.mods.AccessWideners.inheritsHidden;
-import static modinjector.mods.AccessWideners.isWidened;
 import static modinjector.mods.TypeNames.isHidden;
+import static modinjector.redirect.AccessWideners.inheritsHidden;
+import static modinjector.redirect.AccessWideners.isWidened;
 import static modinjector.redirect.FinalFields.addWritten;
 import static modinjector.redirect.GameRewriter.guardWrappers;
 
@@ -105,7 +106,7 @@ public final class CodeRedirector {
 	}
 
 	/** A copy where the name of the interface is replaced with a temporary one wherever it means the class and not the type of an object. */
-	public static ClassNode hideSelf(ClassNode source) {
+	private static ClassNode hideSelf(ClassNode source) {
 		ClassNode node = new ClassNode();
 		source.accept(node);
 		String self = source.name;
@@ -285,12 +286,12 @@ public final class CodeRedirector {
 				|| !desc.equals(desc.startsWith("(") ? remapper.mapMethodDesc(desc) : remapper.mapDesc(desc));
 	}
 
-	public static String staticDesc(int opcode, MethodInsnNode call) {
-		return opcode == Opcodes.INVOKESTATIC ? call.desc : "(L" + call.owner + ";" + call.desc.substring(1);
+	private static String staticDesc(int opcode, MethodInsnNode call) {
+		return opcode == Opcodes.INVOKESTATIC ? call.desc : withSelf(call.owner, call.desc);
 	}
 
 	/** Descriptor of a constructor as of a method that returns the object. */
-	public static String factoryDesc(String owner, String desc) {
+	private static String factoryDesc(String owner, String desc) {
 		return Type.getMethodDescriptor(Type.getObjectType(owner), Type.getArgumentTypes(desc));
 	}
 

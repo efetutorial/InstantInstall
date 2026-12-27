@@ -1,6 +1,7 @@
 package modinjector.mods;
 
 import java.io.ByteArrayInputStream;
+import java.io.FileNotFoundException;
 import java.io.InputStream;
 import java.net.URL;
 import java.net.URLConnection;
@@ -8,10 +9,9 @@ import java.net.URLStreamHandler;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
-import modinjector.Injector;
 import modinjector.Rollback;
 
-/** Serves files of mods from memory, {@link Injector#start} adds it to the class path of the game. */
+/** Serves files of mods from memory, the injector adds it to the class path of the game. */
 public final class ModResources extends URLStreamHandler {
 
 	/** All files of mods: Mixin reads classes and the refmap from here, and mods read their own resources. */
@@ -28,10 +28,11 @@ public final class ModResources extends URLStreamHandler {
 	}
 
 	@Override
-	protected URLConnection openConnection(URL url) {
+	protected URLConnection openConnection(URL url) throws FileNotFoundException {
 		String path = url.getPath();
 		byte[] data = modResources.get(path.startsWith("/") ? path.substring(1) : path);
-		return data == null ? null : new MemoryConnection(url, data);
+		if (data == null) throw new FileNotFoundException(path);
+		return new MemoryConnection(url, data);
 	}
 
 	private static final class MemoryConnection extends URLConnection {
