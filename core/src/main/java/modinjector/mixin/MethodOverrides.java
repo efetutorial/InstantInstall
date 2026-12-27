@@ -32,16 +32,18 @@ import static modinjector.Environment.classLoader;
 import static modinjector.Natives.patchVirtual;
 import static modinjector.bytecode.ClassTools.declaredMethods;
 import static modinjector.bytecode.ClassTools.findClass;
-import static modinjector.bytecode.ClassTools.loadClasses;
+import static modinjector.bytecode.ClassTools.loadClass;
+import static modinjector.bytecode.ClassTools.newName;
 import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.supertypes;
 import static modinjector.bytecode.ClassTools.toByteArray;
+import static modinjector.bytecode.Methods.loadArguments;
+import static modinjector.bytecode.Methods.toStatic;
+import static modinjector.bytecode.Methods.withSelf;
 import static modinjector.bytecode.Redefinitions.classBytes;
 import static modinjector.bytecode.Redefinitions.redefineClass;
 import static modinjector.mixin.MixinApplier.defineStatics;
 import static modinjector.mixin.MixinApplier.handlersOf;
-import static modinjector.mixin.MixinApplier.loadArguments;
-import static modinjector.mixin.MixinApplier.toStatic;
 import static modinjector.redirect.CodeRedirector.dynamicCall;
 import static modinjector.redirect.Linker.findStatic;
 
@@ -112,7 +114,7 @@ public final class MethodOverrides {
 
 				String original = Type.getMethodDescriptor(inherited);
 				overrides.add(owner + "." + m.getName() + original);
-				String type = "(L" + Type.getInternalName(parent) + ";" + original.substring(1);
+				String type = withSelf(Type.getInternalName(parent), original);
 				override(parent, m.getName(), original, owner,
 						dynamicCall(type, Opcodes.INVOKESTATIC, Type.getInternalName(handler), m.getName(), desc, owner));
 				break;
@@ -120,7 +122,7 @@ public final class MethodOverrides {
 		}
 	}
 
-	public static Method findDeclared(Class<?> parent, Method handler) {
+	private static Method findDeclared(Class<?> parent, Method handler) {
 		Class<?>[] args = Arrays.copyOfRange(handler.getParameterTypes(), 1, handler.getParameterCount());
 		for (Method m : declaredMethods(parent)) {
 			if (m.getName().equals(handler.getName()) && Arrays.equals(m.getParameterTypes(), args) && m.getReturnType() == handler.getReturnType()
@@ -130,7 +132,7 @@ public final class MethodOverrides {
 	}
 
 	/** Adds to the beginning of parent.name: if (this instanceof child) return call(this, args). */
-	public static void override(Class<?> parent, String name, String desc, String child, InvokeDynamicInsnNode call) throws Exception {
+	private static void override(Class<?> parent, String name, String desc, String child, InvokeDynamicInsnNode call) throws Exception {
 		String owner = Type.getInternalName(parent);
 		if (parent.getClassLoader() != classLoader) {
 			overrideVirtual(parent, name, desc, child, call);
@@ -163,7 +165,7 @@ public final class MethodOverrides {
 	/** Loads a class where the method is static, to call it when owner itself has got a jump instead. */
 	private static Class<?> copyOriginal(ClassNode owner, MethodNode method) throws Exception {
 		ClassNode external = new ClassNode();
-		String name = "modinjector/generated/Original_" + System.currentTimeMillis() + "_" + originals.size();
+		String name = newName("Original");
 		external.visit(owner.version, Opcodes.ACC_PUBLIC, name, null, "java/lang/Object", null);
 		external.methods.add(toStatic(owner.name, method));
 		Target target = new Target(owner.name, name, Collections.emptySet(), Collections.emptySet());
@@ -174,23 +176,22 @@ public final class MethodOverrides {
 	 * JDK methods must not be changed: the whole JVM calls them, and hashCode is also native. Instead, a default method of a
 	 * generated interface is placed in the method tables of targetClass and its subclasses, as the JVM does with default methods.
 	 */
-	public static void overrideVirtual(Class<?> parent, String name, String desc, String child, InvokeDynamicInsnNode call) throws Exception {
+	private static void overrideVirtual(Class<?> parent, String name, String desc, String child, InvokeDynamicInsnNode call) throws Exception {
 		ClassNode node = new ClassNode();
-		String holderName = "modinjector/generated/Virtual_" + System.currentTimeMillis() + "_" + overrides.size();
+		String holderName = newName("Virtual");
 		node.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT, holderName, null, "java/lang/Object", null);
 		MethodNode body = new MethodNode(Opcodes.ACC_PUBLIC, name, desc, null, null);
-		call.desc = "(Ljava/lang/Object;" + desc.substring(1);
+		call.desc = withSelf("java/lang/Object", desc);
 		loadArguments(body, call.desc);
 		body.instructions.add(call);
 		body.visitInsn(Type.getReturnType(desc).getOpcode(Opcodes.IRETURN));
 		node.methods.add(body);
-		Class<?>[] holder = new Class<?>[1];
-		loadClasses(new byte[][] {toByteArray(node, true)}, clazz -> holder[0] = clazz);
-		Class.forName(holder[0].getName(), true, classLoader);
+		Class<?> holder = loadClass(toByteArray(node, true));
+		Class.forName(holder.getName(), true, classLoader);
 
 		Method original = null;
 		for (Method m : parent.getDeclaredMethods()) if (m.getName().equals(name) && Type.getMethodDescriptor(m).equals(desc)) original = m;
-		boolean done = patchVirtual(findClass(child), parent, original, holder[0], holder[0].getDeclaredMethods()[0]);
+		boolean done = patchVirtual(findClass(child), parent, original, holder, holder.getDeclaredMethods()[0]);
 		if (done) virtualOverrides.put(name + desc, name);
 		if (done) redefineClass(parent, classBytes(parent)); // drops the code where the JIT has already inlined the old method
 		System.out.println("[Injector] " + (done ? "Override " : "This JVM can't override ") + parent.getName() + "." + name + desc + " in " + child);
@@ -212,7 +213,7 @@ public final class MethodOverrides {
 		return null;
 	}
 
-	public static boolean declares(Class<?> clazz, String name, MethodType type) {
+	private static boolean declares(Class<?> clazz, String name, MethodType type) {
 		for (Method m : declaredMethods(clazz)) {
 			if (m.getName().equals(name) && m.getReturnType() == type.returnType()
 					&& Arrays.equals(m.getParameterTypes(), type.parameterArray())) return true;
@@ -242,7 +243,7 @@ public final class MethodOverrides {
 			Class<?> owner = findClass(forced.owner);
 			if (forced.isApplied && !changed.contains(owner)) continue;
 			forced.isApplied = true;
-			String child = TypeNames.current(forced.child), type = "(L" + forced.owner + ";" + forced.desc.substring(1);
+			String child = TypeNames.current(forced.child), type = withSelf(forced.owner, forced.desc);
 			override(owner, forced.name, forced.desc, child,
 					dynamicCall(type, Opcodes.INVOKEVIRTUAL, child, forced.name + OVERRIDE, forced.desc, child));
 		}

@@ -14,7 +14,7 @@ public record Version(
 		List<Dependency> dependencies
 ) {
 
-	public record File(String url, String filename, boolean primary, Map<String, String> hashes) {}
+	public record File(String url, String filename, long size, boolean primary, Map<String, String> hashes) {}
 
 	public record Dependency(@SerializedName("project_id") String projectId, @SerializedName("dependency_type") String type) {
 
