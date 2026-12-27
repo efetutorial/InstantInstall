@@ -30,7 +30,7 @@ public final class InstallerScreen extends Screen {
 	private static final int FOOTER_SPACING = 8;
 	private static final int FOOTER_BUTTON_WIDTH = 100; // three of them fit into the narrowest window, 320
 	private static final int SEARCH_WIDTH = 200;
-	private static final int SORTING_WIDTH = 110; // also of the button that takes its place
+	private static final int SORTING_WIDTH = 110;
 	private static final int SEARCH_DELAY_TICKS = 6; // 0.3 s, so that not every letter is a request
 
 	private final Screen parent;

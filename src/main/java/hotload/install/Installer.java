@@ -150,11 +150,14 @@ public final class Installer {
 			List<ModFile> files = Downloader.download(project, true);
 			boolean hasQuestion = files.size() > 1 && Setting.ASK_ABOUT_LIBRARIES.isOn();
 			return hasQuestion || !Compatibility.afterRestart(files).isEmpty() ? State.OUTDATED : ModSwitch.update(files);
-		}, state -> states.put(project.id(), state))).toArray(CompletableFuture[]::new);
-		CompletableFuture.allOf(updates).exceptionally(error -> null).thenCompose(nothing -> refresh()).whenCompleteAsync((nothing, error) -> {
-			Dialogs.showUpdates(outdated.stream().collect(Collectors.groupingBy(Installer::state)));
-			for (Project project : outdated) if (state(project).isInFolder()) states.remove(project.id()); // the library knows more
-		}, minecraft);
+		}, state -> showUpdate(project, state))).toArray(CompletableFuture[]::new);
+		CompletableFuture.allOf(updates)
+				.whenCompleteAsync((nothing, error) -> Dialogs.showUpdates(outdated.stream().collect(Collectors.groupingBy(Installer::state))), minecraft);
+	}
+
+	private static void showUpdate(Project project, State result) {
+		states.put(project.id(), result);
+		if (result.isInFolder()) showChanges(project);
 	}
 
 	private static void check(Project project, List<ModFile> files, boolean isUpdate) {
@@ -167,10 +170,7 @@ public final class Installer {
 
 	private static void install(Project project, List<ModFile> files, boolean isUpdate) {
 		if (isUpdate) {
-			run(project, () -> ModSwitch.update(files), state -> {
-				states.put(project.id(), state);
-				if (state == State.UP_TO_DATE) showChanges(project);
-			});
+			run(project, () -> ModSwitch.update(files), state -> showUpdate(project, state));
 			return;
 		}
 		Support needed = files.stream().map(ModFile::support).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME);
@@ -227,9 +227,14 @@ public final class Installer {
 		});
 	}
 
+	/** Mods that are loaded, but may be off. */
+	static List<String> neededBy(List<ModFile> files) {
+		return files.stream().map(ModFile::metadata).flatMap(ModSwitch::needs).toList();
+	}
+
 	private static boolean loadAndSave(List<ModFile> files) {
 		try {
-			ModSwitch.turnOn(ModSwitch.neededBy(files));
+			ModSwitch.turnOn(neededBy(files));
 			if (!files.isEmpty() && !NativeCore.load(files, Set.of())) return false; // empty - everything is loaded already
 			ModsFolder.save(files); // for the next start of the game
 			return true;
@@ -241,7 +246,7 @@ public final class Installer {
 
 	private static void save(Project project, List<ModFile> files) {
 		run(project, () -> {
-			ModSwitch.turnOn(ModSwitch.neededBy(files));
+			ModSwitch.turnOn(neededBy(files));
 			ModsFolder.save(files);
 			return State.AFTER_RESTART;
 		}, state -> states.put(project.id(), state));

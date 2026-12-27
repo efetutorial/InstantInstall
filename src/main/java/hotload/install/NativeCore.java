@@ -38,10 +38,7 @@ final class NativeCore {
 		isReady = true;
 	}
 
-	/**
-	 * @param replaced - ids of loaded mods, the last file is their new version. Empty if all mods are new
-	 * @return false if the mods can't be loaded, the game is not changed then
-	 */
+	/** Returns false if the mods can't be loaded, the game is not changed then. The last file is a new version of the replaced mods, if there are any. */
 	static boolean load(List<ModFile> mods, Set<String> replaced) {
 		List<String> ids = mods.stream().flatMap(ModFile::mods).map(ModMetadata::getId)
 				.filter(id -> replaced.contains(id) || !FabricLoader.getInstance().isModLoaded(id)).filter(id -> !running.contains(id)).toList();

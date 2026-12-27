@@ -17,6 +17,7 @@ import java.util.stream.Stream;
 import hotload.inspection.Compatibility;
 import hotload.inspection.Compatibility.Conflict;
 import hotload.inspection.ModFile;
+import hotload.inspection.Support;
 import hotload.install.Installer.State;
 import modinjector.mods.ModClasses;
 import net.fabricmc.loader.api.FabricLoader;
@@ -94,13 +95,9 @@ final class ModSwitch {
 		ModsFolder.delete(jar);
 	}
 
-	/**
-	 * Replaces a mod with its new version, the last one of the files. The others are new mods that it needs.
-	 *
-	 * @return UP_TO_DATE if the new version works already, otherwise AFTER_RESTART
-	 */
+	/** Replaces a mod with its new version, the last one of the files. If the game has to be restarted for it, returns AFTER_RESTART. */
 	static State update(List<ModFile> files) throws IOException {
-		turnOn(neededBy(files));
+		turnOn(Installer.neededBy(files));
 		Plan old = plan(files.getLast().id());
 		boolean isLive = canReplace(old, files) && NativeCore.load(files, old.ids());
 		ModsFolder.save(files);
@@ -109,19 +106,13 @@ final class ModSwitch {
 
 	/** Mods that need the old version have links to its classes, so they can't get the new one. */
 	private static boolean canReplace(Plan old, List<ModFile> files) {
-		Set<String> added = files.stream().flatMap(ModFile::mods).map(ModMetadata::getId)
-				.filter(id -> old.ids().contains(id) || !FabricLoader.getInstance().isModLoaded(id)).collect(Collectors.toSet());
-		return old.isLive() && old.needs().isEmpty() && files.stream().allMatch(file -> file.isSwitchable(added)) && fitNow(files, old.ids());
+		boolean isSupported = files.stream().allMatch(file -> file.support() == Support.ANY_TIME && file.isSwitchable(old.ids()));
+		return isSupported && old.isLive() && old.needs().isEmpty() && fitNow(files, old.ids());
 	}
 
 	/** Whether the files can be loaded next to the running mods. Code of a new mod would not find renamed classes. */
 	static boolean fitNow(List<ModFile> files, Set<String> replaced) {
-		return Compatibility.now(files, replaced).isEmpty() && neededBy(files).stream().noneMatch(ModClasses::isRenamed);
-	}
-
-	/** Mods that are loaded, but may be off. */
-	static List<String> neededBy(List<ModFile> files) {
-		return files.stream().map(ModFile::metadata).flatMap(ModSwitch::needs).toList();
+		return Compatibility.now(files, replaced).isEmpty() && Installer.neededBy(files).stream().noneMatch(ModClasses::isRenamed);
 	}
 
 	private static void leave(Plan plan) {
