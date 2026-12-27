@@ -27,7 +27,7 @@ public final class ResourceReload {
 			+ "|textures/(block|item|gui/sprites|particle|painting|mob_effect|map/decorations|trims)/.+)");
 
 	/** Packages with the code that prepares the terrain, of the game and of mods that replace it. */
-	private static final Pattern TERRAIN = Pattern.compile("/render(er)?/chunk/");
+	private static final Pattern TERRAIN = Pattern.compile("/render(er)?/(chunk|block)/|/LevelRenderer$");
 
 	/** The package with the code of particles. */
 	private static final String PARTICLES = "net/minecraft/client/particle/";

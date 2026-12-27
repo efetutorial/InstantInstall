@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -282,10 +281,10 @@ public final class Installer {
 			run(project, () -> ModSwitch.update(files), state -> showUpdate(project, state));
 			return;
 		}
-		Support needed = files.stream().filter(file -> !file.isLoaded()).map(ModFile::support).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME);
+		Support needed = files.stream().filter(file -> !file.isLoaded()).map(ModFile::support).reduce(Support.ANY_TIME, Support::and);
 		if (!ModSwitch.fitNow(files, Set.of())) needed = Support.RESTART; // another version of a library is loaded
 		switch (needed) {
-			case ANY_TIME -> load(project, files, isLoaded -> {});
+			case ANY_TIME, UNCERTAIN -> load(project, files, isLoaded -> {});
 			case WORLD_CLOSED -> loadWithoutWorld(project, files);
 			case RESTART -> ask("restart", project, "", () -> save(project, files));
 		}

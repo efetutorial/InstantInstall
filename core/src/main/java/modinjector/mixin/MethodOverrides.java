@@ -53,8 +53,6 @@ public final class MethodOverrides {
 	private static final Map<String, String> virtualOverrides = Rollback.map();
 	/** owner.name + desc -> the class with the original body of a method that has got a jump to an override. */
 	private static final Map<String, Class<?>> originals = Rollback.map();
-	/** targetClass.name + desc of inherited methods overridden by mixins. */
-	private static final Set<String> overrides = Rollback.set();
 	/** Overrides of methods that can't be overridden normally. */
 	private static final List<ForcedOverride> forcedOverrides = Rollback.list();
 	private static final String OVERRIDE = "$override";
@@ -87,11 +85,7 @@ public final class MethodOverrides {
 	}
 
 	static Runnable snapshot() {
-		Runnable originalsNow = Rollback.snapshot(originals), overridesNow = Rollback.snapshot(overrides);
-		return () -> {
-			originalsNow.run();
-			overridesNow.run();
-		};
+		return Rollback.snapshot(originals);
 	}
 
 	/** Called before target is rebuilt: its methods lose the jumps. */
@@ -121,7 +115,6 @@ public final class MethodOverrides {
 				if (inherited == null) continue;
 
 				String original = Type.getMethodDescriptor(inherited);
-				overrides.add(owner + "." + m.getName() + original);
 				String type = withSelf(Type.getInternalName(parent), original);
 				override(parent, m.getName(), original, owner,
 						dynamicCall(type, Opcodes.INVOKESTATIC, Type.getInternalName(handler), m.getName(), desc, owner));
@@ -212,7 +205,8 @@ public final class MethodOverrides {
 
 		for (Class<?> c : owner.isInterface() ? Collections.<Class<?>>singleton(owner) : supertypes(caller.getSuperclass(), new LinkedHashSet<>())) {
 			String type = Type.getInternalName(c);
-			if (overrides.contains(type + "." + name + desc)) return findStatic(handlersOf(type), name, desc.substring(1), false);
+			MethodHandle added = findStatic(handlersOf(type), name, desc.substring(1), false);
+			if (added != null) return added;
 			if (declares(c, name + OVERRIDE, method)) return lookup.findSpecial(c, name + OVERRIDE, method, caller);
 			Class<?> copied = originals.get(type + "." + name + desc);
 			if (copied != null) return findStatic(copied, name, desc.substring(1), false);
