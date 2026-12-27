@@ -14,6 +14,7 @@ import java.util.Map;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.Reference2IntMap;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
+import modinjector.Rollback;
 
 import static modinjector.Natives.setField;
 import static modinjector.bytecode.ClassTools.findClass;
@@ -48,16 +49,12 @@ public final class Registries {
 		result.stateIds.add(get(findClass("net/minecraft/world/level/block/Block"), "BLOCK_STATE_REGISTRY"));
 		result.stateIds.add(get(findClass("net/minecraft/world/level/material/Fluid"), "FLUID_STATE_REGISTRY"));
 		result.knownComponents = ((List<?>) get(componentInitializers(), "initializers")).size();
-		try {
-			for (Object ids : result.stateIds) {
-				result.replace(ids, "tToId", new LayeredIds<>((Reference2IntMap<?>) get(ids, "tToId")));
-				result.replace(ids, "idToT", new ObjectArrayList<>((List<?>) get(ids, "idToT")));
-			}
-			for (Object registry : result.registries) if ((boolean) get(registry, "frozen")) result.thaw(registry);
-		} catch (Throwable e) {
-			result.restore();
-			throw e;
+		Rollback.add(() -> Game.attempt(result::restore));
+		for (Object ids : result.stateIds) {
+			result.replace(ids, "tToId", new LayeredIds<>((Reference2IntMap<?>) get(ids, "tToId")));
+			result.replace(ids, "idToT", new ObjectArrayList<>((List<?>) get(ids, "idToT")));
 		}
+		for (Object registry : result.registries) if ((boolean) get(registry, "frozen")) result.thaw(registry);
 		return result;
 	}
 
@@ -65,6 +62,7 @@ public final class Registries {
 		sizes.put(registry, (int) invoke(registry, "size"));
 		for (String name : MAPS) replace(registry, name, new LayeredMap<>((Map<?, ?>) get(registry, name)));
 		replace(registry, "toId", new LayeredIds<>((Reference2IntMap<?>) get(registry, "toId")));
+		replace(registry, "byId", new ObjectArrayList<>((List<?>) get(registry, "byId")));
 		if (isIntrusive(registry)) field(registry.getClass(), "unregisteredIntrusiveHolders").set(registry, new NewHolders());
 		field(registry.getClass(), "frozen").set(registry, false);
 	}
@@ -112,7 +110,7 @@ public final class Registries {
 		if (changed.isEmpty()) return false;
 
 		bindComponents();
-		if (Game.client() != null) field(findClass("net/minecraft/world/item/CreativeModeTabs"), "CACHED_PARAMETERS").set(null, null);
+		field(findClass("net/minecraft/world/item/CreativeModeTabs"), "CACHED_PARAMETERS").set(null, null);
 		for (Object registry : changed) {
 			int count = (int) invoke(registry, "size") - sizes.get(registry);
 			System.out.println("[Injector] Added " + count + " entries to " + invoke(invoke(registry, "key"), "identifier"));
@@ -121,6 +119,8 @@ public final class Registries {
 	}
 
 	private void restore() throws ReflectiveOperationException {
+		List<?> initializers = (List<?>) get(componentInitializers(), "initializers");
+		initializers.subList(knownComponents, initializers.size()).clear();
 		for (Object owner : originals.keySet()) {
 			restore(owner);
 			if (!sizes.containsKey(owner)) continue;
@@ -137,7 +137,7 @@ public final class Registries {
 	}
 
 	/** Does the work of MappedRegistry.freeze, which refuses to run twice. */
-	private static void freeze(Object registry, int oldSize) throws ReflectiveOperationException {
+	private void freeze(Object registry, int oldSize) throws ReflectiveOperationException {
 		List<?> holders = (List<?>) get(registry, "byId");
 		LayeredMap<?, ?> byValue = (LayeredMap<?, ?>) get(registry, "byValue");
 		for (Map.Entry<?, ?> entry : byValue.added.entrySet()) invoke(entry.getValue(), "bindValue", entry.getKey());
@@ -148,7 +148,7 @@ public final class Registries {
 			setField(field(registry.getClass(), name), registry, merged);
 		}
 		setField(field(registry.getClass(), "toId"), registry, merge((LayeredIds<?>) get(registry, "toId")));
-		field(registry.getClass(), "componentLookup").set(registry, create(findClass("net/minecraft/core/component/DataComponentLookup"), holders));
+		replace(registry, "componentLookup", create(findClass("net/minecraft/core/component/DataComponentLookup"), holders));
 	}
 
 	private static <T> Reference2IntMap<T> merge(LayeredIds<T> layers) {
