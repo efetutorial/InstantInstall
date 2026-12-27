@@ -59,7 +59,6 @@ import static modinjector.mods.ModReader.sortClasses;
 import static modinjector.redirect.AccessWideners.applyAccessWidener;
 import static modinjector.redirect.BridgeInstaller.createBridge;
 import static modinjector.redirect.BridgeInstaller.patchesApplied;
-import static modinjector.redirect.FinalFields.constantOwners;
 import static modinjector.redirect.FinalFields.openWrittenFields;
 import static modinjector.redirect.GameRewriter.watchChangedClasses;
 import static modinjector.redirect.Linker.forgetAddedMethods;
@@ -189,7 +188,7 @@ public final class Injector {
 		rebuild(changed, code.configs());
 		createBridge();
 		openWrittenFields();
-		if (AddedInterfaces.hasWrapped() || !overriddenJdkNames().isEmpty() || !constantOwners().isEmpty()) watchChangedClasses();
+		if (AddedInterfaces.hasWrapped() || !overriddenJdkNames().isEmpty()) watchChangedClasses();
 		if (AccessWideners.hasOpened()) deoptimizeReaders(new String[0]);
 		for (Class<?> target : changed) exposeAgain(target);
 		return changed;
