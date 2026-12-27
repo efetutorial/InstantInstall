@@ -10,6 +10,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.Reference2IntMap;
@@ -63,11 +64,16 @@ public final class Registries {
 
 	private void thaw(Object registry) throws ReflectiveOperationException {
 		sizes.put(registry, (int) invoke(registry, "size"));
-		for (String name : MAPS) replace(registry, name, new LayeredMap<>((Map<?, ?>) get(registry, name)));
+		for (String name : MAPS) replace(registry, name, layered((Map<?, ?>) get(registry, name)));
 		replace(registry, "toId", new LayeredIds<>((Reference2IntMap<?>) get(registry, "toId")));
 		replace(registry, "byId", new ObjectArrayList<>((List<?>) get(registry, "byId")));
 		if (isIntrusive(registry)) field(registry.getClass(), "unregisteredIntrusiveHolders").set(registry, new NewHolders());
 		field(registry.getClass(), "frozen").set(registry, false);
+	}
+
+	/** Values are different even if they are equal, so the game keeps them in an IdentityHashMap. */
+	private static <K, V> LayeredMap<K, V> layered(Map<K, V> map) {
+		return new LayeredMap<>(map, map instanceof IdentityHashMap ? Collections.synchronizedMap(new IdentityHashMap<>()) : new ConcurrentHashMap<>());
 	}
 
 	/** Such values create their holder in the constructor. */

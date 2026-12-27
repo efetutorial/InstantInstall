@@ -14,6 +14,7 @@ import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import org.objectweb.asm.ClassReader;
@@ -97,6 +98,7 @@ public final class MixinInspector {
 
 		boolean changesConstructor = changes(mixin, "<init>"), changesInitializer = changes(mixin, "<clinit>");
 		if (type.isEnum() && (changesConstructor || changesInitializer || createsObjects(mixin))) return Support.RESTART; // all constants exist already
+		if (type == StateDefinition.class && changesCode(mixin)) return Support.RESTART; // it has created all states of blocks already
 		if (addsEntityData(mixin)) return Support.RESTART; // its number may belong to the data of a subclass already
 
 		Support support = changesConstructor && isWorldObject(type) || isWorldClass(target) ? Support.WORLD_CLOSED : Support.ANY_TIME;
@@ -109,7 +111,7 @@ public final class MixinInspector {
 		Class<?> type = find(target);
 		if (type == null) return false;
 		boolean needsConstructor = mixin.methods.stream().anyMatch(method -> Injectors.changes(method, "<init>") && !Injectors.preparesObjects(method));
-		return needsConstructor && isWorldObject(type) || isWorldClass(target) && changesOpenWorld(mixin);
+		return needsConstructor && isWorldObject(type) || isWorldClass(target) && changesCode(mixin);
 	}
 
 	private static boolean isWorldClass(String name) {
@@ -120,8 +122,8 @@ public final class MixinInspector {
 		return WORLD_OBJECTS.stream().anyMatch(object -> object.isAssignableFrom(type));
 	}
 
-	/** Whether the mixin changes code of a world class, and does not only add fields and methods to it. */
-	private static boolean changesOpenWorld(ClassNode mixin) {
+	/** Whether the mixin changes code that can run in an open world, and does not only add fields and methods to the class. */
+	private static boolean changesCode(ClassNode mixin) {
 		return mixin.methods.stream().flatMap(Injectors::annotations).anyMatch(annotation -> annotation.desc.equals(Type.getDescriptor(Overwrite.class))
 				|| values(annotation, "method").stream().anyMatch(method -> !method.toString().startsWith(DELETE_WORLD)));
 	}
