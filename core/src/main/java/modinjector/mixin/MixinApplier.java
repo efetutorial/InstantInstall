@@ -41,6 +41,7 @@ import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.bytecode.ClassTools.findTarget;
 import static modinjector.bytecode.ClassTools.isAccessible;
 import static modinjector.bytecode.ClassTools.loadClass;
+import static modinjector.bytecode.ClassTools.newName;
 import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.toByteArray;
 import static modinjector.bytecode.CodeComparison.compareMethods;
@@ -74,7 +75,7 @@ public final class MixinApplier {
 	 * @return bytecode of after for redefine
 	 */
 	public static byte[] postApply(ClassNode before, ClassNode after) throws Exception {
-		String handlersName = "modinjector/generated/StaticHandlers_" + System.currentTimeMillis() + "_" + after.name.replace('/', '_');
+		String handlersName = newName("StaticHandlers") + "_" + after.name.replace('/', '_');
 		ClassNode external = new ClassNode(), holder = new ClassNode(); // code of new methods; declarations of new members for reflection
 		external.visit(after.version, Opcodes.ACC_PUBLIC, handlersName, null, "java/lang/Object", null);
 		holder.visit(after.version, Opcodes.ACC_PUBLIC, handlersName.replace("StaticHandlers_", "Members_"), null, "java/lang/Object", null);

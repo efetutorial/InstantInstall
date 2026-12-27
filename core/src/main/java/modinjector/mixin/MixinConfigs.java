@@ -34,6 +34,7 @@ import org.spongepowered.asm.service.MixinService;
 import static modinjector.Environment.classLoader;
 import static modinjector.bytecode.ClassTools.bytesAfterMixins;
 import static modinjector.bytecode.ClassTools.findClass;
+import static modinjector.bytecode.ClassTools.newName;
 import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.supertypes;
 import static modinjector.bytecode.Redefinitions.classBytes;
@@ -212,7 +213,7 @@ public final class MixinConfigs {
 		// It is used here because the config would be empty without it
 		Object mixinConfig = new org.spongepowered.include.com.google.gson.Gson().fromJson(new StringReader(json.toString()), mixinConfigClazz);
 
-		String uniqueName = modId + "_" + System.currentTimeMillis() + "_" + name;
+		String uniqueName = newName(modId) + "_" + name;
 		ModResources.add(uniqueName, file.content().getBytes(StandardCharsets.UTF_8)); // MixinExtras reads the config again on its own
 		MixinEnvironment environment = MixinEnvironment.getDefaultEnvironment();
 		if (!(boolean) invoke(mixinConfig, "onLoad", MixinService.getService(), uniqueName, environment, null)

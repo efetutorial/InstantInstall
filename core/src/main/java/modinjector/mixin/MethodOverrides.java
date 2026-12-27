@@ -33,6 +33,7 @@ import static modinjector.Natives.patchVirtual;
 import static modinjector.bytecode.ClassTools.declaredMethods;
 import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.bytecode.ClassTools.loadClass;
+import static modinjector.bytecode.ClassTools.newName;
 import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.supertypes;
 import static modinjector.bytecode.ClassTools.toByteArray;
@@ -164,7 +165,7 @@ public final class MethodOverrides {
 	/** Loads a class where the method is static, to call it when owner itself has got a jump instead. */
 	private static Class<?> copyOriginal(ClassNode owner, MethodNode method) throws Exception {
 		ClassNode external = new ClassNode();
-		String name = "modinjector/generated/Original_" + System.currentTimeMillis() + "_" + originals.size();
+		String name = newName("Original");
 		external.visit(owner.version, Opcodes.ACC_PUBLIC, name, null, "java/lang/Object", null);
 		external.methods.add(toStatic(owner.name, method));
 		Target target = new Target(owner.name, name, Collections.emptySet(), Collections.emptySet());
@@ -177,7 +178,7 @@ public final class MethodOverrides {
 	 */
 	private static void overrideVirtual(Class<?> parent, String name, String desc, String child, InvokeDynamicInsnNode call) throws Exception {
 		ClassNode node = new ClassNode();
-		String holderName = "modinjector/generated/Virtual_" + System.currentTimeMillis() + "_" + overrides.size();
+		String holderName = newName("Virtual");
 		node.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT, holderName, null, "java/lang/Object", null);
 		MethodNode body = new MethodNode(Opcodes.ACC_PUBLIC, name, desc, null, null);
 		call.desc = withSelf("java/lang/Object", desc);

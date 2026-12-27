@@ -6,6 +6,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.security.CodeSource;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import modinjector.mods.ModClasses;
 import org.objectweb.asm.ClassReader;
@@ -23,6 +24,7 @@ public final class ClassTools {
 
 	/** The major version of a class file, the upper half of ClassNode.version is the minor one. */
 	private static final int MAJOR_VERSION_MASK = 0xFFFF;
+	private static final AtomicInteger names = new AtomicInteger();
 
 	/**
 	 * Defines a class in Knot. If it is already loaded (like an inner class of a mixin of the previous mod), it stays as it is.
@@ -108,6 +110,11 @@ public final class ClassTools {
 
 	public static Class<?> findClass(String internalName) throws ClassNotFoundException {
 		return Class.forName(internalName.replace('/', '.'), false, classLoader);
+	}
+
+	/** For a generated class or file. A mod can be loaded several times, so a name must never repeat. */
+	public static String newName(String prefix) {
+		return "modinjector/generated/" + prefix + "_" + names.incrementAndGet();
 	}
 
 	/** Whether the static initializer has run already. */
