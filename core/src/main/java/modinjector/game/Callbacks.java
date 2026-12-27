@@ -42,7 +42,6 @@ public final class Callbacks {
 	private static final Set<String> off = new CopyOnWriteArraySet<>(Set.of(ModClasses.INACTIVE));
 	/** Mods that are off because of an error. */
 	private static final Set<String> broken = new CopyOnWriteArraySet<>(Set.of(ModClasses.INACTIVE));
-	private static boolean isPrepared;
 
 	public static void turnOff(Collection<String> mods, boolean areBroken) throws ReflectiveOperationException {
 		prepare();
@@ -72,10 +71,8 @@ public final class Callbacks {
 	}
 
 	public static void prepare() throws ClassNotFoundException {
-		if (isPrepared) return;
 		change(EVENT, Callbacks::filterListeners);
 		if (Callbacks.class.getResource("/" + HUD_LAYER + ".class") != null) change(HUD_LAYER, Callbacks::hideLayer); // older Fabric API has no layers
-		isPrepared = true;
 	}
 
 	private static void change(String owner, Consumer<MethodNode> change) throws ClassNotFoundException {
