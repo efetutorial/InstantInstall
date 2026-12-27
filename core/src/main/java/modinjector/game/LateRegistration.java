@@ -5,10 +5,10 @@ import java.util.Map;
 import java.util.concurrent.Executor;
 
 import modinjector.Rollback;
+import modinjector.mixin.OwnChanges;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
-import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
@@ -16,11 +16,7 @@ import org.objectweb.asm.tree.VarInsnNode;
 
 import static modinjector.Natives.setField;
 import static modinjector.bytecode.ClassTools.findClass;
-import static modinjector.bytecode.ClassTools.readClass;
-import static modinjector.bytecode.ClassTools.toByteArray;
-import static modinjector.bytecode.Redefinitions.classBytes;
 import static modinjector.bytecode.Redefinitions.isCollecting;
-import static modinjector.bytecode.Redefinitions.redefineClass;
 import static modinjector.bytecode.Redefinitions.runAfterChange;
 import static modinjector.bytecode.Reflection.create;
 import static modinjector.bytecode.Reflection.field;
@@ -43,11 +39,10 @@ public final class LateRegistration {
 
 	/** @param action - a method of this class that gets the first argument of the registration, null if there is nothing to do */
 	private static void allow(String owner, String registration, String action) throws ClassNotFoundException {
-		Class<?> registry = findClass(owner);
-		ClassNode node = readClass(classBytes(registry));
-		if (node.methods.stream().noneMatch(method -> Names.toMojang(method.name).equals(registration))) System.out.println("[Injector] No " + registration + " in " + owner);
-		for (MethodNode method : node.methods) if (Names.toMojang(method.name).equals(registration)) allow(method, action);
-		redefineClass(registry, toByteArray(node, false));
+		OwnChanges.add(owner, node -> {
+			if (node.methods.stream().noneMatch(method -> Names.toMojang(method.name).equals(registration))) System.out.println("[Injector] No " + registration + " in " + owner);
+			for (MethodNode method : node.methods) if (Names.toMojang(method.name).equals(registration)) allow(method, action);
+		});
 	}
 
 	private static void allow(MethodNode method, String action) {

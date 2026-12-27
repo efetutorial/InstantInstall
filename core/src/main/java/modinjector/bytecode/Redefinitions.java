@@ -2,6 +2,7 @@ package modinjector.bytecode;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Field;
+import java.nio.ByteBuffer;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,6 +21,9 @@ import static modinjector.Natives.loadedBytes;
 import static modinjector.Natives.redefineClasses;
 
 public final class Redefinitions {
+
+	/** Tags of constants, see the JVM specification, 4.4. */
+	private static final int CONSTANT_FLOAT = 4, CONSTANT_DOUBLE = 6;
 
 	/** Each rebuild stops the game, so they are collected here while a mod is loading and applied with one call. */
 	private static volatile Map<Class<?>, byte[]> pending;
@@ -109,9 +113,23 @@ public final class Redefinitions {
 
 	/** The JVM looks for each constant of the new version in the old one. It is several times faster when they are in the same places. */
 	private static byte[] keepConstants(Class<?> clazz, byte[] bytes) {
-		ClassWriter writer = new ClassWriter(new ClassReader(loadedBytes(clazz)), 0);
+		ClassWriter writer = new ClassWriter(new ClassReader(withoutNaN(loadedBytes(clazz))), 0);
 		new ClassReader(bytes).accept(writer, 0);
 		return writer.toByteArray();
+	}
+
+	/** The JVM never finds NaN because it is not equal to itself, so all copies of it would be added again with every change. */
+	private static byte[] withoutNaN(byte[] bytes) {
+		ClassReader reader = new ClassReader(bytes);
+		ByteBuffer constants = ByteBuffer.wrap(bytes);
+		for (int i = 1; i < reader.getItemCount(); i++) {
+			int value = reader.getItem(i);
+			if (value == 0) continue; // the second half of the previous constant
+			int tag = reader.readByte(value - 1);
+			if (tag == CONSTANT_FLOAT && Float.isNaN(constants.getFloat(value))) constants.putFloat(value, 0);
+			if (tag == CONSTANT_DOUBLE && Double.isNaN(constants.getDouble(value))) constants.putDouble(value, 0);
+		}
+		return bytes;
 	}
 
 	/** Everything slow happens here, the game stops only when the returned action runs. */

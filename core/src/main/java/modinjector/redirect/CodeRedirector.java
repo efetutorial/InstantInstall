@@ -226,6 +226,7 @@ public final class CodeRedirector {
 
 	private AbstractInsnNode redirectCall(MethodInsnNode call) {
 		int opcode = call.getOpcode();
+		if (target != null && call.owner.equals(target.handlers)) call.desc = remapper.mapMethodDesc(call.desc); // an overwritten method calls its new code
 		if (opcode == Opcodes.INVOKESTATIC && isOwnMember(call.owner, call.name, call.desc)) return null;
 		if (target != null && target.hasMoved(call.owner, call.name + call.desc)) {
 			String desc = remapper.mapMethodDesc(staticDesc(opcode, call));
@@ -273,7 +274,7 @@ public final class CodeRedirector {
 
 	/** The JVM would not find the member or would not allow the access. */
 	private boolean isRestricted(String owner, String name, String desc) {
-		if (TypeNames.isRenamed(owner)) return false;
+		if (TypeNames.isRenamed(owner)) return inheritsHidden(owner, name, desc);
 		if (types.containsKey(owner) || hierarchy.contains(owner)) return true;
 		if (!hierarchy.isEmpty() && desc.startsWith("(")) { // this of a mixin is passed as an added interface without a cast
 			for (Type argument : Type.getArgumentTypes(desc)) {
@@ -338,6 +339,6 @@ public final class CodeRedirector {
 		if (opcode == Opcodes.PUTFIELD || opcode == Opcodes.PUTSTATIC) addWritten(owner, name);
 		Handle bootstrap = new Handle(Opcodes.H_INVOKESTATIC, Type.getInternalName(Linker.class), "link",
 				LINK_DESC, false);
-		return new InvokeDynamicInsnNode("link", type, bootstrap, opcode, owner, name, desc, caller == null ? owner : caller);
+		return new InvokeDynamicInsnNode("link", type, bootstrap, opcode, TypeNames.current(owner), name, desc, caller == null ? owner : caller);
 	}
 }

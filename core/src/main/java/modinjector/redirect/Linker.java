@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.google.common.collect.MapMaker;
+import modinjector.mixin.AddedFields;
 import modinjector.mixin.AddedInterfaces;
 import modinjector.mixin.MixinConfigs;
 import modinjector.mods.ModClasses;
@@ -81,7 +82,8 @@ public final class Linker {
 		if (AddedInterfaces.isAccessor(owner) && desc.startsWith("(")) return new ConstantCallSite(linkAccessor(type, opcode, owner, name, desc));
 
 		Class<?> clazz = findClass(owner);
-		if (opcode < 0) return new ConstantCallSite(linkAddedField(type, -opcode, clazz, owner + "." + name));
+		Class<?> addedOwner = desc.startsWith("(") ? null : AddedFields.ownerOf(clazz, name);
+		if (addedOwner != null) return new ConstantCallSite(linkAddedField(type, Math.abs(opcode), addedOwner, Type.getInternalName(addedOwner) + "." + name));
 
 		Class<?> hiddenOwner = hiddenOwner(clazz, name, desc);
 		if (hiddenOwner != null) clazz = hiddenOwner;
