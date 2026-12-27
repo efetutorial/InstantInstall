@@ -1,35 +1,44 @@
 package hotload.screen;
 
 import java.text.NumberFormat;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.List;
 import java.util.Locale;
 
+import com.mojang.realmsclient.Unit;
 import hotload.install.Installer;
-import hotload.install.Installer.State;
+import hotload.install.Progress;
 import hotload.modrinth.Project;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ContainerObjectSelectionList;
+import net.minecraft.client.gui.components.MultiLineTextWidget;
+import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.narration.NarratableEntry;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.CommonColors;
 
 final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
 
-	private static final int ROW_WIDTH = 340;
-	private static final int ROW_HEIGHT = 36;
+	private static final int MAX_ROW_WIDTH = 360;
+	private static final int ROW_HEIGHT = 50;
 	private static final int SIDE_SPACE = 20; // for the scrollbar in a narrow window
-	private static final int ICON_SIZE = 32;
-	private static final int GAP = 4;
-	private static final int LINE_HEIGHT = 11;
-	private static final int BUTTON_WIDTH = 76;
+	private static final int GAP = 6;
+	private static final int LINE_SPACING = 3;
+	private static final int DESCRIPTION_LINES = 2;
 
-	ProjectList(Minecraft minecraft, int width, int height, int y) {
+	private final Pictures icons;
+
+	ProjectList(Minecraft minecraft, int width, int height, int y, Pictures icons) {
 		super(minecraft, width, height, y, ROW_HEIGHT);
+		this.icons = icons;
 	}
 
 	void show(List<Project> projects) {
@@ -37,61 +46,106 @@ final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
 		setScrollAmount(0);
 	}
 
+	static int rowWidth(int screenWidth) {
+		return Math.min(MAX_ROW_WIDTH, screenWidth - 2 * SIDE_SPACE);
+	}
+
+	/** Such as 1.2M. */
+	static String count(long number) {
+		NumberFormat format = NumberFormat.getCompactNumberInstance(Locale.ENGLISH, NumberFormat.Style.SHORT);
+		format.setMaximumFractionDigits(1);
+		return format.format(number);
+	}
+
+	/** When the last version came out, such as Dec 27, 2026. */
+	static String date(Project project) {
+		return DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.ENGLISH).withZone(ZoneId.systemDefault()).format(project.updated());
+	}
+
 	@Override
 	public int getRowWidth() {
-		return Math.min(ROW_WIDTH, width - 2 * SIDE_SPACE);
+		return rowWidth(width);
 	}
 
 	final class Row extends ContainerObjectSelectionList.Entry<Row> {
 
-		private final Project project;
-		private final Component details;
-		private final Button button;
+		private final Summary summary;
+		private final ActionButton action;
 
 		Row(Project project) {
-			this.project = project;
-			String downloads = NumberFormat.getCompactNumberInstance(Locale.ENGLISH, NumberFormat.Style.SHORT).format(project.downloads());
-			details = project.author() == null ? Component.translatable("hotload.downloads", downloads)
-					: Component.translatable("hotload.author", project.author(), downloads);
-			button = Button.builder(Component.empty(), pressed -> Installer.act(project)).width(BUTTON_WIDTH).build();
+			action = new ActionButton(project);
+			summary = new Summary(project, getRowWidth() - 2 * CONTENT_PADDING - GAP - ActionButton.WIDTH);
 		}
 
 		@Override
 		public void renderContent(GuiGraphics graphics, int mouseX, int mouseY, boolean hovered, float partialTick) {
-			int x = getContentX();
-			int y = getContentY();
-			graphics.blit(RenderPipelines.GUI_TEXTURED, Icons.get(project).textureLocation(), x, y, 0, 0, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE);
-
-			int buttonX = getContentRight() - BUTTON_WIDTH;
-			int textX = x + ICON_SIZE + GAP;
-			int textWidth = buttonX - GAP - textX;
-			drawLine(graphics, project.title(), textX, y + 1, textWidth, CommonColors.WHITE);
-			drawLine(graphics, details.getString(), textX, y + 1 + LINE_HEIGHT, textWidth, CommonColors.GRAY);
-			drawLine(graphics, project.description(), textX, y + 1 + 2 * LINE_HEIGHT, textWidth, CommonColors.GRAY);
-
-			State state = Installer.state(project);
-			button.setMessage(Component.translatable("hotload.state." + state.name().toLowerCase(Locale.ROOT)));
-			button.active = state.isActive();
-			button.setPosition(buttonX, getContentYMiddle() - button.getHeight() / 2);
-			button.render(graphics, mouseX, mouseY, partialTick);
-			if (button.active && button.isHovered()) Installer.prepare(project);
-		}
-
-		private void drawLine(GuiGraphics graphics, String text, int x, int y, int width, int color) {
-			Font font = minecraft.font;
-			boolean fits = font.width(text) <= width;
-			String line = fits ? text : font.plainSubstrByWidth(text, width - font.width("...")).stripTrailing() + "...";
-			graphics.drawString(font, line, x, y, color);
+			summary.setPosition(getContentX(), getContentY());
+			summary.render(graphics, mouseX, mouseY, partialTick);
+			action.setPosition(getContentRight() - action.getWidth(), getContentYMiddle() - action.getHeight() / 2);
+			action.render(graphics, mouseX, mouseY, partialTick);
 		}
 
 		@Override
 		public List<? extends GuiEventListener> children() {
-			return List.of(button);
+			return List.of(summary, action);
 		}
 
 		@Override
 		public List<? extends NarratableEntry> narratables() {
-			return List.of(button);
+			return List.of(summary, action);
+		}
+	}
+
+	/** Opens the page of the mod. */
+	private final class Summary extends Button {
+
+		private static final int PADDING = 2;
+
+		private final Project project;
+		private final StringWidget details;
+		private final LinearLayout layout = LinearLayout.horizontal().spacing(GAP);
+
+		Summary(Project project, int width) {
+			super(0, 0, width, ROW_HEIGHT - 2 * Row.CONTENT_PADDING, Component.literal(project.title()),
+					button -> minecraft.setScreen(new ProjectScreen(minecraft.screen, project)),
+					title -> title.get().append(CommonComponents.NARRATION_SEPARATOR).append(project.description()));
+			this.project = project;
+			Icon icon = layout.addChild(new Icon(project, icons));
+			int textWidth = width - 2 * PADDING - icon.getWidth() - GAP;
+			LinearLayout text = layout.addChild(LinearLayout.vertical().spacing(LINE_SPACING));
+			text.addChild(new StringWidget(title(), minecraft.font).setMaxWidth(textWidth));
+			text.addChild(new MultiLineTextWidget(Component.literal(project.description()).withColor(CommonColors.LIGHTER_GRAY), minecraft.font)
+					.setMaxWidth(textWidth).setMaxRows(DESCRIPTION_LINES));
+			details = text.addChild(new StringWidget(details(), minecraft.font).setMaxWidth(textWidth));
+			layout.arrangeElements();
+		}
+
+		private Component title() {
+			MutableComponent title = Component.literal(project.title());
+			if (project.author() == null) return title;
+			return title.append(" ").append(Component.translatable("hotload.author", project.author()).withColor(CommonColors.LIGHT_GRAY));
+		}
+
+		private Component details() {
+			Component text = Installer.progress(project).map(Summary::describe).orElseGet(() -> switch (Installer.state(project)) {
+				case TURNED_OFF -> Component.translatable("hotload.turned_off");
+				case FAILED -> Component.translatable("hotload.failed");
+				default -> project.isLocal() ? Component.translatable("hotload.version", project.version())
+						: Component.translatable("hotload.details", count(project.downloads()), date(project));
+			});
+			return text.copy().withColor(CommonColors.LIGHT_GRAY);
+		}
+
+		private static Component describe(Progress progress) {
+			return Component.translatable("hotload.downloading", Unit.humanReadable(progress.downloaded().sum()), Unit.humanReadable(progress.size()));
+		}
+
+		@Override
+		protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+			if (isHoveredOrFocused()) graphics.submitOutline(getX(), getY(), getWidth(), getHeight(), isFocused() ? CommonColors.WHITE : CommonColors.GRAY);
+			details.setMessage(details());
+			layout.setPosition(getX() + PADDING, getY() + PADDING);
+			layout.visitWidgets(widget -> widget.render(graphics, mouseX, mouseY, partialTick));
 		}
 	}
 }
