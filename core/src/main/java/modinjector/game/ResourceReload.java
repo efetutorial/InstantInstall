@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.regex.Pattern;
@@ -23,6 +24,9 @@ public final class ResourceReload {
 			"assets/[^/]+/(sounds\\.json|(atlases|blockstates|equipment|font|items|models"
 			+ "|particles|post_effect|shaders|waypoint_style)/.+"
 			+ "|textures/(block|item|gui/sprites|particle|painting|mob_effect|map/decorations|trims)/.+)");
+
+	/** Packages with the code that prepares the terrain, of the game and of mods that replace it. */
+	private static final Pattern TERRAIN = Pattern.compile("\\.render(er)?\\.chunk\\.");
 
 	public static void run(Map<ModCandidateImpl, Map<String, byte[]>> mods, boolean hasNewEntries) throws ReflectiveOperationException {
 		boolean hasData = false, hasAssets = hasNewEntries;
@@ -63,9 +67,18 @@ public final class ResourceReload {
 		Object reload = invoke(get(client, "resourceManager"), "createReload",
 				background, client, get(client.getClass(), "RESOURCE_RELOAD_INITIAL_TASK"), opened);
 		((CompletableFuture<?>) invoke(reload, "done")).whenCompleteAsync((result, e) -> {
-			if (e == null) attempt(() -> invoke(get(client, "levelExtractor"), "allChanged"));
+			if (e == null) attempt(ResourceReload::redrawTerrain);
 			report("Models, textures and sounds", e);
 		}, (Executor) client);
+	}
+
+	/** The terrain is prepared in advance. If the code for it has changed, the game can't draw what the old one has left. */
+	public static void redrawTerrain(Set<Class<?>> changed) throws ReflectiveOperationException {
+		if (changed.stream().anyMatch(clazz -> TERRAIN.matcher(clazz.getName()).find())) redrawTerrain();
+	}
+
+	private static void redrawTerrain() throws ReflectiveOperationException {
+		invoke(get(Game.client(), "levelExtractor"), "allChanged");
 	}
 
 	private static void report(String what, Throwable e) {
