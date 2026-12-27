@@ -146,6 +146,7 @@ public final class MixinConfigs {
 			List<String> names = new ArrayList<>();
 			for (String target : mixinTargets(node)) {
 				try {
+					if (ModClasses.isLeftover(target)) throw new ClassNotFoundException(target);
 					found.add(findClass(target));
 					names.add(target);
 				} catch (ClassNotFoundException | NoClassDefFoundError e) {
