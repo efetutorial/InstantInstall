@@ -9,6 +9,7 @@ import java.util.concurrent.CompletableFuture;
 import instantinstall.install.Installer;
 import instantinstall.install.Installer.State;
 import instantinstall.modrinth.Category;
+import instantinstall.modrinth.Kind;
 import instantinstall.modrinth.Modrinth;
 import instantinstall.modrinth.Project;
 import instantinstall.modrinth.Sorting;
@@ -22,7 +23,7 @@ import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.CommonColors;
 
-/** Search on Modrinth with a list of the found mods. */
+/** Search on Modrinth with a list of the found mods or packs. */
 public final class InstallerScreen extends Screen {
 
 	private static final int HEADER_HEIGHT = 48;
@@ -34,6 +35,7 @@ public final class InstallerScreen extends Screen {
 
 	private final Screen parent;
 	private String query = "";
+	private Kind kind = Kind.MOD;
 	private Category category = Category.ALL;
 	private Sorting sorting = Sorting.DOWNLOADS;
 	private boolean showsInstalled;
@@ -64,9 +66,16 @@ public final class InstallerScreen extends Screen {
 		views.addChild(button(Component.translatable("instant-install.settings"), () -> minecraft.setScreen(new SettingsScreen(this))));
 		views.addChild(button(CommonComponents.GUI_DONE, this::onClose));
 		LinearLayout filters = header.addChild(LinearLayout.horizontal().spacing(HEADER_SPACING));
-		int menusWidth = showsInstalled ? UPDATE_WIDTH : MENU_WIDTH;
-		int searchWidth = ProjectList.rowWidth(width) - menusWidth - HEADER_SPACING;
-		Component hint = Component.translatable(showsInstalled ? "instant-install.search.installed" : "instant-install.search");
+		int menuWidth = showsInstalled ? UPDATE_WIDTH : MENU_WIDTH;
+		filters.addChild(Menu.button(this, MENU_WIDTH, Kind.values(), kind, Kind::label, value -> {
+			kind = value;
+			category = Category.ALL;
+			installed = null;
+			rebuildWidgets();
+			search();
+		}));
+		int searchWidth = ProjectList.rowWidth(width) - MENU_WIDTH - menuWidth - 2 * HEADER_SPACING;
+		Component hint = Component.translatable("instant-install.search");
 		EditBox search = filters.addChild(new EditBox(font, searchWidth, Button.DEFAULT_HEIGHT, hint));
 		search.setHint(hint.copy().withColor(CommonColors.GRAY));
 		search.setValue(query);
@@ -93,8 +102,8 @@ public final class InstallerScreen extends Screen {
 
 	private LinearLayout categories(int height) {
 		LinearLayout categories = LinearLayout.vertical();
-		int buttonHeight = Math.min(Button.DEFAULT_HEIGHT, height / Category.values().length);
-		for (Category value : Category.values()) {
+		int buttonHeight = Math.min(Button.DEFAULT_HEIGHT, height / kind.categories().size());
+		for (Category value : kind.categories()) {
 			categories.addChild(new CategoryButton(value, buttonHeight, button -> {
 				category = value;
 				rebuildWidgets();
@@ -134,7 +143,7 @@ public final class InstallerScreen extends Screen {
 	private void search() {
 		int number = ++searches;
 		show(List.of(), Component.translatable("instant-install.searching"));
-		(showsInstalled ? findInstalled() : Modrinth.search(query, category, sorting)).whenCompleteAsync((found, error) -> {
+		(showsInstalled ? findInstalled() : Modrinth.search(query, kind, category, sorting)).whenCompleteAsync((found, error) -> {
 			if (number != searches) return; // the text has changed since then
 			if (error != null) show(List.of(), Problems.describe(error));
 			else show(found, Component.translatable("instant-install.nothing_found"));
@@ -143,7 +152,7 @@ public final class InstallerScreen extends Screen {
 
 	private CompletableFuture<List<Project>> findInstalled() {
 		String text = query.toLowerCase(Locale.ROOT);
-		if (installed == null) installed = Installer.installed();
+		if (installed == null) installed = Installer.installed(kind);
 		return installed.thenApply(mods -> mods.stream()
 				.filter(mod -> mod.title().toLowerCase(Locale.ROOT).contains(text))
 				.sorted(Comparator.comparing(Project::title, String.CASE_INSENSITIVE_ORDER)).toList());
