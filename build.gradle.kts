@@ -7,13 +7,8 @@ plugins {
 val minecraft = providers.gradleProperty("minecraft").get()
 val java = providers.gradleProperty("java").get()
 val fabricApi = providers.gradleProperty("fabricApi").get()
-val modMenu = providers.gradleProperty("modMenu").get()
 
-version = "1.0.2+$minecraft"
-
-repositories {
-    maven("https://maven.terraformersmc.com/releases/") { content { includeGroup("com.terraformersmc") } }
-}
+version = "1.0.2.1+$minecraft"
 
 val core = configurations.create("core") { isTransitive = false }
 
@@ -22,8 +17,6 @@ dependencies {
     mappings(loom.officialMojangMappings())
     modImplementation("net.fabricmc:fabric-loader:0.20.1")
     modImplementation("net.fabricmc.fabric-api:fabric-api:$fabricApi")
-
-    modCompileOnly("com.terraformersmc:modmenu:$modMenu") { isTransitive = false }
 
     core(project(":core"))
     compileOnly(project(":core")) { isTransitive = false }
