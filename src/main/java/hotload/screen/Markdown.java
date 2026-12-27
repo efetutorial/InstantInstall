@@ -15,10 +15,12 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import org.apache.commons.lang3.StringEscapeUtils;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * Splits a description into blocks. It knows the common part of Markdown and HTML and drops the rest.
- * Descriptions are written by strangers, so no pattern here has a repeated group: Java needs a deep stack for them.
+ * Descriptions are written by strangers, so no pattern here has a repeated group, Java needs a deep stack for them,
+ * and long searches have limits.
  */
 final class Markdown {
 
@@ -57,7 +59,7 @@ final class Markdown {
 		tag("</?(code|kbd)\\b[^<>]*+>", "`");
 		tag("\\*{4}", ""); // the end of one bold part and the start of the next one
 		tag("\\[(!\\[[^\\[\\]]*+]\\([^()]*+\\))([^\\[\\]]*[^\\[\\]\\s])\\s*]\\(", "[$2]("); // a small picture in a link with text
-		tag("(?m)^\\s*\\[[^\\[\\]]*+]:\\s*http.*$", ""); // links with names are rare, only their text is left
+		tag("(?m)^[ \\t]*+\\[[^\\[\\]]*+]:\\s*http.*$", ""); // links with names are rare, only their text is left
 		tag("\\[([^\\[\\]]++)]\\[[^\\[\\]]*+]", "$1");
 		tag("</?(a|span|font|u|s|del|ins|sub|sup|small|big|mark|pre|iframe|img|picture|source|video|tbody|thead|section|style|script)\\b[^<>]*+>", "");
 	}
@@ -65,15 +67,15 @@ final class Markdown {
 	private static final String TARGET = "\\(\\s*+([^()\\s]*+)[^()]*+\\)"; // an address and maybe a title
 	private static final Pattern IMAGE = Pattern.compile("(?:\\[\\s*+)?!\\[([^\\[\\]]*+)]" + TARGET + "(?:\\s*+]" + TARGET + ")?");
 	private static final Pattern QUOTE = Pattern.compile("^>[>\\s]*(\\[!\\w+])?\\s*");
-	private static final Pattern HEADING = Pattern.compile("#{1,6}\\s+(.*?)[#\\s]*");
+	private static final Pattern HEADING = Pattern.compile("#{1,6}\\s++(.*)");
 	private static final Pattern RULE = Pattern.compile("[-\\s]{3,}|[*\\s]{3,}|[_\\s]{3,}|=+");
 	private static final Pattern ITEM = Pattern.compile("([-*+]|\\d{1,9}[.)])\\s+(.*)");
 	private static final Pattern TABLE_RULE = Pattern.compile("[|:\\-\\s]+");
-	private static final Pattern INLINE = Pattern.compile("(`+)(?<code>.+?)\\1"
+	private static final Pattern INLINE = Pattern.compile("(?<!`)(`++)(?<code>.{1,1000}?)(?<!`)\\1(?!`)"
 			+ "|\\[(?<label>\\[?[^\\[\\]]*+]?)]" + TARGET
 			+ "|<?(?<address>https?://[^\\s<>()\\[\\]]++)>?"
-			+ "|(\\*\\*|(?<!\\w)__)(?<bold>.+?)\\6(?!\\*)"
-			+ "|(?<!\\w)([*_])(?<italic>\\S.*?)\\8(?!\\w)"
+			+ "|(\\*\\*|(?<!\\w)__)(?<bold>.{1,1000}?)\\6(?!\\*)"
+			+ "|(?<!\\w)([*_])(?<italic>\\S.{0,1000}?)\\8(?!\\w)"
 			+ "|\\\\(?<escaped>\\p{Punct})", Pattern.DOTALL);
 
 	private final List<Block> blocks = new ArrayList<>();
@@ -87,7 +89,7 @@ final class Markdown {
 
 	static List<Block> parse(String source) {
 		Markdown result = new Markdown();
-		String text = source.substring(0, Math.min(source.length(), MAX_LENGTH)).replace(String.valueOf(ChatFormatting.PREFIX_CODE), "");
+		String text = withoutFormatting(source.substring(0, Math.min(source.length(), MAX_LENGTH)));
 		toMarkdown(text).lines().forEach(result::add);
 		result.finish();
 		return result.blocks;
@@ -133,14 +135,14 @@ final class Markdown {
 			finish();
 		} else if (heading.matches()) {
 			finish();
-			addWithPictures(heading.group(1), part -> blocks.add(new Heading(inline(part, MAX_STYLES).withStyle(ChatFormatting.BOLD))));
+			addWithPictures(StringUtils.stripEnd(heading.group(1), "# "), part -> blocks.add(new Heading(inline(part, MAX_STYLES).withStyle(ChatFormatting.BOLD))));
 		} else if (item.matches()) {
 			finish();
 			marker = Character.isDigit(text.charAt(0)) ? item.group(1) : "•";
 			depth = Math.min(level, MAX_DEPTH);
 			paragraph.append(item.group(2));
 		} else if (text.startsWith("|")) {
-			if (!TABLE_RULE.matcher(text).matches()) paragraph.append(text, 1, text.length() - 1).append('\n');
+			if (!TABLE_RULE.matcher(text).matches()) paragraph.append(StringUtils.strip(text, "|")).append('\n');
 		} else {
 			boolean isBroken = text.endsWith("\\");
 			paragraph.append(text, 0, text.length() - (isBroken ? 1 : 0)).append(isBroken ? '\n' : ' ');
@@ -206,6 +208,10 @@ final class Markdown {
 
 	@SuppressWarnings("deprecation") // its successor is not in the game
 	private static String unescape(String text) {
-		return StringEscapeUtils.unescapeHtml4(text);
+		return withoutFormatting(StringEscapeUtils.unescapeHtml4(text));
+	}
+
+	private static String withoutFormatting(String text) {
+		return text.replace(String.valueOf(ChatFormatting.PREFIX_CODE), "");
 	}
 }
