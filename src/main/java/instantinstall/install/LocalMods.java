@@ -60,6 +60,7 @@ final class LocalMods {
 			Project project = describe(jar);
 			ModFile file = ModFile.read(project.slug() + ".jar", Files.readAllBytes(jar)); // its own name may be taken by another mod
 			if (file.replacesGame()) throw new IOException("It has the id of the game or of Java");
+			if (mods.keySet().stream().anyMatch(other -> other.key().equals(project.key()))) throw new IOException("It is another version of the same mod");
 			mods.put(project, file);
 		} catch (IOException | RuntimeException | LinkageError e) { // the last one is from the native library
 			logger.warn("Can't install {}", jar, e);
