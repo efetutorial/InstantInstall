@@ -9,7 +9,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -40,8 +40,8 @@ public final class Linker {
 
 	private static final Map<String, Map<Object, Object>> proxies = new ConcurrentHashMap<>();
 	private static final Map<Object, Object> proxyOwners = new MapMaker().weakKeys().makeMap();
-	/** targetClass -> methods called through a wrapper, in the form (Object self, Object[] args)Object. */
-	private static final Map<String, Map<Method, MethodHandle>> addedMethods = new ConcurrentHashMap<>();
+	/** The class of an object -> methods called through a wrapper, in the form (Object self, Object[] args)Object. */
+	private static final Map<Class<?>, Map<Method, MethodHandle>> addedMethods = new ConcurrentHashMap<>();
 	private static final Object[] NO_ARGUMENTS = {};
 
 	/** Called when methods of targetClasses have changed. */
@@ -121,7 +121,7 @@ public final class Linker {
 				MethodHandle handle = linkSuper(lookup, owner, name, desc, type);
 				yield handle == null ? lookup.findSpecial(owner, name, type, lookup.lookupClass()) : handle;
 			}
-			default -> lookup.findVirtual(owner, name, type);
+			default -> linkVirtual(lookup, owner, name, desc, type);
 		};
 	}
 
@@ -180,7 +180,7 @@ public final class Linker {
 			// the wrapper holds the object, so the wrapper is kept by a weak reference
 			Map<Object, Object> cache = proxies.computeIfAbsent(Type.getInternalName(type), k -> new MapMaker().weakKeys().weakValues().makeMap());
 			return cache.computeIfAbsent(self, k -> {
-				Map<Method, MethodHandle> methods = addedMethods.computeIfAbsent(target, t -> new ConcurrentHashMap<>());
+				Map<Method, MethodHandle> methods = addedMethods.computeIfAbsent(self.getClass(), c -> new ConcurrentHashMap<>());
 				InvocationHandler handler = (proxy, method, args) -> invokeAdded(self, target, methods, proxy, method, args);
 				Object proxy = Proxy.newProxyInstance(classLoader, new Class<?>[] {type}, handler);
 				proxyOwners.put(proxy, self);
@@ -199,7 +199,7 @@ public final class Linker {
 			}
 
 			String desc = Type.getMethodDescriptor(method);
-			handle = findStatic(handlersOf(target), method.getName(), desc.substring(1), false);
+			handle = findAdded(self.getClass(), method.getName(), desc.substring(1));
 			if (handle == null) {
 				try {
 					MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(findClass(target), MethodHandles.lookup());
@@ -239,6 +239,47 @@ public final class Linker {
 			if (desc.equals(args)) return MethodHandles.lookup().unreflect(m);
 		}
 		return null;
+	}
+
+	/** The method that mixins added to the class or to the nearest of its parents, null if there is none. */
+	private static MethodHandle findAdded(Class<?> type, String name, String args) throws IllegalAccessException {
+		for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+			MethodHandle method = findStatic(handlersOf(Type.getInternalName(c)), name, args, false);
+			if (method != null) return method;
+		}
+		return null;
+	}
+
+	/** The JVM does not know methods that mixins added to parents of the class, and that children may have their own. */
+	private static MethodHandle linkVirtual(MethodHandles.Lookup lookup, Class<?> owner, String name, String desc, MethodType type) throws ReflectiveOperationException {
+		try {
+			return lookup.findVirtual(owner, name, type);
+		} catch (NoSuchMethodException e) {
+			String args = desc.substring(1);
+			MethodHandle result = findAdded(owner, name, args);
+			if (result == null) throw e;
+			for (Class<?> child : overriding(Set.of(owner), name, args)) result = ifInstance(child, findAdded(child, name, args).asType(result.type()), result);
+			return result;
+		}
+	}
+
+	private static MethodHandle ifInstance(Class<?> type, MethodHandle handle, MethodHandle otherwise) throws ReflectiveOperationException {
+		MethodType testType = MethodType.methodType(boolean.class, handle.type().parameterType(0));
+		return MethodHandles.guardWithTest(isInstance(List.of(Type.getInternalName(type))).asType(testType), handle, otherwise);
+	}
+
+	/** Children of the classes with a method of their own instead of the added one. */
+	private static List<Class<?>> overriding(Set<Class<?>> parents, String name, String args) throws IllegalAccessException {
+		List<Class<?>> result = new ArrayList<>();
+		for (Class<?> target : MixinConfigs.targets()) {
+			boolean isChild = !parents.contains(target) && parents.stream().anyMatch(parent -> parent.isAssignableFrom(target));
+			if (isChild && findStatic(handlersOf(Type.getInternalName(target)), name, args, false) != null) result.add(target);
+		}
+		return parentsFirst(result);
+	}
+
+	private static List<Class<?>> parentsFirst(Collection<Class<?>> classes) {
+		return classes.stream().sorted(Comparator.comparingInt(c -> supertypes(c, new HashSet<>()).size())).toList();
 	}
 
 	private static MethodHandle isInstance(List<String> classes) throws ReflectiveOperationException {
@@ -292,22 +333,13 @@ public final class Linker {
 
 		Set<Class<?>> implementors = new LinkedHashSet<>();
 		for (String target : AddedInterfaces.accessorTargets(owner)) implementors.add(findClass(target));
-		List<Class<?>> ordered = new ArrayList<>(implementors); // parents before children: the last one is checked first
-		ordered.sort(Comparator.comparingInt(c -> supertypes(c, new HashSet<>()).size()));
-		for (Class<?> implementor : ordered) {
-			MethodHandle handle = null;
-			for (Class<?> c = implementor; c != null && handle == null && (c == implementor || !isStatic); c = c.getSuperclass()) {
-				handle = findStatic(handlersOf(Type.getInternalName(c)), name, args, isStatic);
-			}
+		if (!isStatic) implementors.addAll(overriding(implementors, name, args));
+		for (Class<?> implementor : parentsFirst(implementors)) { // the last one is checked first
+			MethodHandle handle = isStatic ? findStatic(handlersOf(Type.getInternalName(implementor)), name, args, true) : findAdded(implementor, name, args);
 			if (handle == null && !isMixin) handle = findOwn(implementor, name, method);
 			if (handle == null) continue;
 			handle = handle.asType(type);
-			if (result != null && !isStatic) {
-				MethodType testType = MethodType.methodType(boolean.class, type.parameterType(0));
-				MethodHandle test = isInstance(Collections.singletonList(Type.getInternalName(implementor))).asType(testType);
-				handle = MethodHandles.guardWithTest(test, handle, result);
-			}
-			result = handle;
+			result = result == null || isStatic ? handle : ifInstance(implementor, handle, result);
 		}
 		if (result == null) throw new NoSuchMethodException(owner + "." + name + desc);
 		return result;

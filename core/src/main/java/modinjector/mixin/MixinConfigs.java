@@ -219,6 +219,7 @@ public final class MixinConfigs {
 			redefineClass(aClass, postApply(readClass(before), readClass(bytesAfter.get(aClass))));
 			if (handlersOf(Type.getInternalName(aClass)) != oldHandlers) overrideInherited(aClass); // the same - no mod changes the class anymore
 		}
+		Initializers.runTails();
 	}
 
 	/** @param handles - registered configs by name: parents of this one are there, and it gets there too */
