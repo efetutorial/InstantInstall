@@ -3,7 +3,7 @@
   "id": "instant-install",
   "version": "${version}",
   "name": "Instant Install",
-  "description": "In-game mod installer: download mods from Modrinth and use them right away, without restarting the game.",
+  "description": "Install mods without restarting the game.",
   "license": "GPL-3.0-only",
   "icon": "assets/instant-install/icon.png",
   "contact": {
