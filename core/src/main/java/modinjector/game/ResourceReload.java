@@ -10,6 +10,7 @@ import java.util.concurrent.Executor;
 import java.util.regex.Pattern;
 
 import net.fabricmc.loader.impl.discovery.ModCandidateImpl;
+import org.objectweb.asm.Type;
 
 import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.bytecode.Reflection.get;
@@ -26,7 +27,10 @@ public final class ResourceReload {
 			+ "|textures/(block|item|gui/sprites|particle|painting|mob_effect|map/decorations|trims)/.+)");
 
 	/** Packages with the code that prepares the terrain, of the game and of mods that replace it. */
-	private static final Pattern TERRAIN = Pattern.compile("\\.render(er)?\\.chunk\\.");
+	private static final Pattern TERRAIN = Pattern.compile("/render(er)?/chunk/");
+
+	/** The package with the code of particles. */
+	private static final String PARTICLES = "net/minecraft/client/particle/";
 
 	public static void run(Map<ModCandidateImpl, Map<String, byte[]>> mods, boolean hasNewEntries) throws ReflectiveOperationException {
 		boolean hasData = false, hasAssets = hasNewEntries;
@@ -72,9 +76,11 @@ public final class ResourceReload {
 		}, (Executor) client);
 	}
 
-	/** The terrain is prepared in advance. If the code for it has changed, the game can't draw what the old one has left. */
-	public static void redrawTerrain(Set<Class<?>> changed) throws ReflectiveOperationException {
-		if (changed.stream().anyMatch(clazz -> TERRAIN.matcher(clazz.getName()).find())) redrawTerrain();
+	/** The game prepares the terrain in advance and keeps particles for a while. If their code has changed, it can't draw what the old one has left. */
+	public static void redraw(Set<Class<?>> changed) throws ReflectiveOperationException {
+		List<String> names = changed.stream().map(Type::getInternalName).toList();
+		if (names.stream().anyMatch(TERRAIN.asPredicate())) redrawTerrain();
+		if (names.stream().anyMatch(name -> name.startsWith(PARTICLES))) invoke(get(Game.client(), "particleEngine"), "clearParticles");
 	}
 
 	private static void redrawTerrain() throws ReflectiveOperationException {
