@@ -4,10 +4,13 @@ import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Field;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import modinjector.Environment;
+import modinjector.game.Game;
 import modinjector.mods.ModClasses;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
@@ -22,6 +25,8 @@ public final class Redefinitions {
 	private static volatile Map<Class<?>, byte[]> pending;
 	/** Static fields that get null together with the new versions of classes -> their setters. */
 	private static final Map<Field, MethodHandle> cleared = new ConcurrentHashMap<>();
+
+	private static final List<Game.Action> followers = new CopyOnWriteArrayList<>();
 
 	/** From now on {@link #redefineClass} only remembers new versions of classes. */
 	public static void collect() {
@@ -55,6 +60,7 @@ public final class Redefinitions {
 	public static void discard() {
 		pending = null;
 		cleared.clear();
+		followers.clear();
 	}
 
 	public static byte[] classBytes(Class<?> clazz) {
@@ -65,23 +71,34 @@ public final class Redefinitions {
 	public static void redefineClass(Class<?> clazz, byte[] bytes) {
 		Map<Class<?>, byte[]> changes = pending;
 		if (changes != null) changes.put(clazz, bytes);
-		else redefine(Collections.singletonMap(clazz, bytes));
+		else prepare(Collections.singletonMap(clazz, bytes)).run();
 	}
 
 	/** Applies only new versions of classes of mods: the game does not use them yet, but the mods themselves will during initialization. */
 	public static void applyToMods() {
 		Map<Class<?>, byte[]> changes = new LinkedHashMap<>(pending);
 		changes.keySet().removeIf(clazz -> !ModClasses.contains(Type.getInternalName(clazz)));
-		if (changes.isEmpty()) return;
-		redefine(changes);
+		prepare(changes).run();
 		pending.keySet().removeAll(changes.keySet());
 	}
 
-	public static void applyRedefinitions() throws Throwable {
-		Map<Class<?>, byte[]> changes = pending;
-		if (!changes.isEmpty()) redefine(changes);
-		for (MethodHandle setter : cleared.values()) setter.invoke((Object) null);
-		pending = null;
+	/** The action has to run before the next frame, right after the classes have changed. */
+	public static void runAfterChange(Game.Action action) {
+		followers.add(action);
+	}
+
+	public static void applyRedefinitions() throws Exception {
+		change(prepare(pending));
+	}
+
+	/** Changes the game between two frames. */
+	public static void change(Runnable change) throws Exception {
+		Game.runBetweenFrames(() -> {
+			change.run();
+			for (MethodHandle setter : cleared.values()) setter.invoke((Object) null);
+			pending = null;
+			followers.forEach(Game::attempt);
+		});
 	}
 
 	/** The JVM looks for each constant of the new version in the old one. It is several times faster when they are in the same places. */
@@ -91,10 +108,13 @@ public final class Redefinitions {
 		return writer.toByteArray();
 	}
 
-	private static void redefine(Map<Class<?>, byte[]> changes) {
+	/** Everything slow happens here, the game stops only when the returned action runs. */
+	private static Runnable prepare(Map<Class<?>, byte[]> changes) {
 		Class<?>[] classes = changes.keySet().toArray(new Class<?>[0]);
 		byte[][] bytes = changes.entrySet().parallelStream().map(change -> keepConstants(change.getKey(), change.getValue())).toArray(byte[][]::new);
-		redefineClasses(classes, bytes);
-		for (Class<?> clazz : classes) System.out.println("[Injector] Redefined " + clazz.getName());
+		return () -> {
+			if (classes.length > 0) redefineClasses(classes, bytes);
+			for (Class<?> clazz : classes) System.out.println("[Injector] Redefined " + clazz.getName());
+		};
 	}
 }
