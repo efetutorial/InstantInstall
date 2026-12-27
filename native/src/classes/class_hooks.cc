@@ -27,15 +27,19 @@ import modinjector.strings;
 import modinjector.virtual_methods;
 
 static thread_local bool rewriting = false;
-static std::vector<std::string> watchedNames, watchedMentions; // guarded by watchLock; mentions are whole constants or types in descriptors
+// The class file up to the constant pool: magic (4 bytes), minor and major version (2 + 2), number of constants (2), JVMS 4.1
+static constexpr size_t CONSTANT_COUNT_OFFSET = 8, CONSTANTS_OFFSET = 10;
+
+static NameSet watchedNames, watchedMentions, watchedCreated; // guarded by watchLock
 static std::vector<std::pair<std::string, std::string>> watchedFields;
 static std::mutex watchLock; // class loading must not wait for a redefinition
 static jclass rewriterClass = nullptr;
 static jmethodID rewriteMethod = nullptr;
 
 static bool IsWatched(std::string_view bytes) {
+    const auto strings = ClassNames(U2(bytes.data() + CONSTANT_COUNT_OFFSET), bytes.substr(CONSTANTS_OFFSET), true);
     std::lock_guard lock(watchLock);
-    return ContainsAny(bytes, watchedNames) || ContainsAny(bytes, watchedMentions) || std::ranges::any_of(watchedFields, [&](auto &field) {
+    return MentionsAny(strings, watchedNames) || MentionsAny(strings, watchedMentions) || MentionsAny(strings, watchedCreated) || std::ranges::any_of(watchedFields, [&](auto &field) {
         return bytes.contains(field.first) && bytes.contains(field.second);
     });
 }
@@ -104,32 +108,31 @@ void EnableHooks(JNIEnv *env, jclass rewriter) {
     Check(jvmti->SetEventNotificationMode(JVMTI_ENABLE, JVMTI_EVENT_CLASS_FILE_LOAD_HOOK, nullptr), "watch class loading");
 }
 
-// Adds what is not there yet and removes the rest from added
-static void AddNew(std::vector<std::string> &known, std::vector<std::string> &added) {
-    std::erase_if(added, [&](const auto &name) { return std::ranges::contains(known, name); });
-    known.insert(known.end(), added.begin(), added.end());
+// Returns the names that were not there yet
+static NameSet AddNew(NameSet &known, const std::vector<std::string> &names) {
+    NameSet added;
+    for (const auto &name : names) if (known.insert(name).second) added.insert(name);
+    return added;
 }
 
 // Natives.watchClasses
-void JNICALL WatchClasses(JNIEnv *env, jclass, jobjectArray types, jobjectArray methods, jobjectArray mentions) {
-    std::vector<std::string> added = ToStrings(env, types), methodNames = ToStrings(env, methods), addedMentions;
-    for (const auto &mention : ToStrings(env, mentions)) {
-        addedMentions.push_back(Utf8Constant(mention));
-        addedMentions.push_back("L" + mention + ";");
-    }
+void JNICALL WatchClasses(JNIEnv *env, jclass, jobjectArray types, jobjectArray methods, jobjectArray mentions, jobjectArray created) {
+    NameSet addedTypes, addedMethods, addedMentions, addedCreated;
     {
         std::lock_guard lock(watchLock);
-        AddNew(watchedNames, added);
-        AddNew(watchedNames, methodNames);
-        AddNew(watchedMentions, addedMentions);
+        addedTypes = AddNew(watchedNames, ToStrings(env, types));
+        addedMethods = AddNew(watchedNames, ToStrings(env, methods));
+        addedMentions = AddNew(watchedMentions, ToStrings(env, mentions));
+        addedCreated = AddNew(watchedCreated, ToStrings(env, created));
     }
     RetransformMatching(env, [&](jclass clazz, jint constants, std::string_view pool) {
         const auto name = ClassName(clazz);
         if (IsJvmInternal(name)) return false;
-        if (!methodNames.empty() && ContainsAny(pool, methodNames) && IsPatched(env, clazz)) return true; // super calls
-        if (ContainsAny(pool, addedMentions)) return true;
-        if (!ContainsAny(pool, added)) return false;
-        return std::ranges::contains(added, name.substr(0, name.find('$'))) || ChecksType(clazz, constants, pool, added);
+        const auto strings = ClassNames(constants, pool, true);
+        if (MentionsAny(strings, addedMethods) && IsPatched(env, clazz)) return true; // super calls
+        if (MentionsAny(strings, addedMentions) || CreatesAny(constants, pool, addedCreated)) return true;
+        if (!MentionsAny(strings, addedTypes)) return false;
+        return addedTypes.contains(name.substr(0, name.find('$'))) || ChecksType(clazz, constants, pool, addedTypes);
     });
 }
 
@@ -141,7 +144,7 @@ void JNICALL WatchField(JNIEnv *env, jclass, jstring name, jstring desc) {
 }
 
 // Drops compiled code of the classes whose constant pool matches. The caller holds classesLock, so only one thread collects methods.
-static void DropCompiled(JNIEnv *env, const std::function<bool(jclass, std::string_view)> &filter) {
+static void DropCompiled(JNIEnv *env, const std::function<bool(jclass, jint, std::string_view)> &filter) {
     Retransform(env, {rewriterClass}); // any redefinition cancels compilations that are still running
     {
         std::lock_guard lock(compiledLock);
@@ -156,8 +159,8 @@ static void DropCompiled(JNIEnv *env, const std::function<bool(jclass, std::stri
         std::lock_guard lock(compiledLock);
         compiled.swap(compiledMethods);
     }
-    RetransformMatching(env, [&](jclass clazz, jint, std::string_view pool) {
-        return filter(clazz, pool) && AnyMethod(clazz, false, [&](jmethodID method) { return compiled.contains(method); });
+    RetransformMatching(env, [&](jclass clazz, jint constants, std::string_view pool) {
+        return filter(clazz, constants, pool) && AnyMethod(clazz, false, [&](jmethodID method) { return compiled.contains(method); });
     });
 }
 
@@ -167,20 +170,22 @@ void JNICALL DeoptimizeReaders(JNIEnv *env, jclass, jobjectArray ownersAndNames)
     std::vector<std::string> fields = ToStrings(env, ownersAndNames);
     for (auto &constant : fields) constant = Utf8Constant(constant);
     if (!fields.empty()) {
-        DropCompiled(env, [&](jclass, std::string_view pool) {
+        DropCompiled(env, [&](jclass, jint, std::string_view pool) {
             for (size_t i = 0; i + 1 < fields.size(); i += 2) if (pool.contains(fields[i]) && pool.contains(fields[i + 1])) return true;
             return false;
         });
     }
 
-    std::vector<std::string> stale; // code that still treats opened classes as final
+    NameSet stale; // code that still treats opened classes as final
     std::vector<jclass> opened;
     for (auto &entry : openedClasses) {
         if (entry.flags) opened.push_back(entry.clazz);
         if (!entry.isStale) continue;
         entry.isStale = false;
-        stale.push_back(ClassName(entry.clazz)); // descriptors count as well
+        stale.insert(ClassName(entry.clazz)); // descriptors count as well
     }
     if (stale.empty()) return;
-    DropCompiled(env, [&](jclass clazz, std::string_view pool) { return ContainsAny(pool, stale) && !Contains(env, opened, clazz); });
+    DropCompiled(env, [&](jclass clazz, jint constants, std::string_view pool) {
+        return MentionsAny(ClassNames(constants, pool, true), stale) && !Contains(env, opened, clazz);
+    });
 }

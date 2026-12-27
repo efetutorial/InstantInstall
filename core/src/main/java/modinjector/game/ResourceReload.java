@@ -26,23 +26,28 @@ public final class ResourceReload {
 			+ "|particles|post_effect|shaders|waypoint_style)/.+"
 			+ "|textures/(block|item|gui/sprites|particle|painting|mob_effect|map/decorations|trims)/.+)");
 
+	/** Files of the slowest listeners. The others need little time or depend on each other. */
+	private static final Pattern SHADERS = Pattern.compile("assets/[^/]+/(shaders|post_effect)/.+");
+	private static final Pattern SOUNDS = Pattern.compile("assets/[^/]+/sounds(\\.json|/.+)");
+
 	/** Packages with the code that prepares the terrain, of the game and of mods that replace it. */
 	private static final Pattern TERRAIN = Pattern.compile("/render(er)?/(chunk|block)/|/LevelRenderer$");
 
 	/** The package with the code of particles. */
 	private static final String PARTICLES = "net/minecraft/client/particle/";
 
-	public static void run(Map<ModCandidateImpl, Map<String, byte[]>> mods, boolean hasNewEntries) throws ReflectiveOperationException {
-		boolean hasData = false, hasAssets = hasNewEntries;
-		for (Map<String, byte[]> files : mods.values()) {
-			for (String name : files.keySet()) {
-				hasData |= name.startsWith("data/");
-				hasAssets |= PREPARED.matcher(name).matches();
-			}
-		}
+	/** @param changed - classes that the mods change */
+	public static void run(Map<ModCandidateImpl, Map<String, byte[]>> mods, Set<Class<?>> changed, boolean hasNewEntries) throws ReflectiveOperationException {
+		List<String> files = mods.values().stream().flatMap(mod -> mod.keySet().stream()).toList();
+		boolean hasData = files.stream().anyMatch(name -> name.startsWith("data/"));
+		boolean hasAssets = hasNewEntries || contain(files, PREPARED);
 		Object client = Game.client(), server = Game.server();
 		if (hasData && server != null) ((Executor) server).execute(() -> attempt(() -> reloadData(server)));
-		if (hasAssets && client != null) ((Executor) client).execute(() -> attempt(() -> reloadAssets(client)));
+		if (hasAssets && client != null) ((Executor) client).execute(() -> attempt(() -> reloadAssets(client, files, changed)));
+	}
+
+	private static boolean contain(List<String> files, Pattern pattern) {
+		return files.stream().anyMatch(pattern.asMatchPredicate());
 	}
 
 	private static void reloadData(Object server) throws ReflectiveOperationException {
@@ -59,7 +64,7 @@ public final class ResourceReload {
 		}).thenCompose(future -> future).whenComplete((result, e) -> report("Recipes, tags and loot tables", e));
 	}
 
-	private static void reloadAssets(Object client) throws ReflectiveOperationException {
+	private static void reloadAssets(Object client, List<String> files, Set<Class<?>> changed) throws ReflectiveOperationException {
 		if (findClass("net/minecraft/client/gui/screens/LoadingOverlay").isInstance(invoke(client, "getOverlay"))) {
 			invoke(client, "reloadResourcePacks"); // the game is already reloading, it will do this once more
 			return;
@@ -68,12 +73,30 @@ public final class ResourceReload {
 		invoke(packs, "reload");
 		List<?> opened = (List<?>) invoke(packs, "openAllSelected");
 		Executor background = (Executor) invoke(invoke(findClass("net/minecraft/Util"), "backgroundExecutor"), "forName", "resourceLoad");
-		Object reload = invoke(get(client, "resourceManager"), "createReload",
-				background, client, get(client.getClass(), "RESOURCE_RELOAD_INITIAL_TASK"), opened);
+		Object manager = get(client, "resourceManager"), initialTask = get(client.getClass(), "RESOURCE_RELOAD_INITIAL_TASK");
+		@SuppressWarnings("unchecked")
+		List<Object> listeners = (List<Object>) get(manager, "listeners"), all = List.copyOf(listeners);
+		listeners.removeAll(unneeded(client, files, changed));
+		Object reload;
+		try {
+			reload = invoke(manager, "createReload", background, client, initialTask, opened);
+		} finally {
+			listeners.clear();
+			listeners.addAll(all);
+		}
 		((CompletableFuture<?>) invoke(reload, "done")).whenCompleteAsync((result, e) -> {
 			if (e == null) attempt(ResourceReload::redrawTerrain);
 			report("Models, textures and sounds", e);
 		}, (Executor) client);
+	}
+
+	/** These listeners would only stop the frames and the music. */
+	private static List<Object> unneeded(Object client, List<String> files, Set<Class<?>> changed) throws ReflectiveOperationException {
+		List<Object> listeners = new ArrayList<>();
+		if (!contain(files, SHADERS)) listeners.add(invoke(client, "getShaderManager"));
+		if (!contain(files, SOUNDS)) listeners.add(invoke(client, "getSoundManager"));
+		listeners.removeIf(listener -> changed.contains(listener.getClass()));
+		return listeners;
 	}
 
 	/** The game prepares the terrain in advance and keeps particles for a while. If their code has changed, it can't draw what the old one has left. */
