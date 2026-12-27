@@ -61,6 +61,8 @@ public final class MethodOverrides {
 			.toMethodDescriptorString();
 	/** owner.name + desc -> the class with the original body of a method that has got a jump to an override. */
 	private static final Map<String, Class<?>> originals = Rollback.map();
+	/** Class of a mod -> its code without jumps. The game can be built again from the original classes, but these are prepared for the injector. */
+	private static final Map<Class<?>, byte[]> cleanModClasses = Rollback.map();
 	/** Overrides of methods that can't be overridden normally. */
 	private static final List<ForcedOverride> forcedOverrides = Rollback.list();
 	private static final String OVERRIDE = "$override";
@@ -108,6 +110,11 @@ public final class MethodOverrides {
 		originals.keySet().removeIf(method -> method.startsWith(prefix));
 	}
 
+	/** The class of a mod before it got jumps, null if it has none. */
+	static byte[] withoutJumps(Class<?> clazz) {
+		return cleanModClasses.get(clazz);
+	}
+
 	/** Whether methods of the class jump to overrides that mixins added to its subclasses. */
 	public static boolean hasJumps(Class<?> parent) {
 		String prefix = Type.getInternalName(parent) + ".";
@@ -153,7 +160,9 @@ public final class MethodOverrides {
 	/** Adds to the beginning of parent.name: if (this instanceof child) return call(this, args). */
 	private static void override(Class<?> parent, String name, String desc, String child, InvokeDynamicInsnNode call) throws Exception {
 		String owner = Type.getInternalName(parent);
-		ClassNode node = readClass(classBytes(parent));
+		byte[] bytes = classBytes(parent);
+		if (ModClasses.contains(owner)) cleanModClasses.putIfAbsent(parent, bytes);
+		ClassNode node = readClass(bytes);
 		for (MethodNode m : node.methods) {
 			if (!m.name.equals(name) || !m.desc.equals(desc) || m.instructions.size() == 0) continue;
 
