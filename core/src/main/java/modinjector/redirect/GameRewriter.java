@@ -287,10 +287,9 @@ public final class GameRewriter {
 			names.addAll(owners);
 		});
 		Set<String> mentions = new LinkedHashSet<>(AddedInterfaces.wrapped().keySet());
-		mentions.addAll(FieldCarriers.replaced());
 		if (AddedInterfaces.hasWrapped()) {
 			Collections.addAll(mentions, "isInstance", "isAssignableFrom", "typeSwitch", "cast", "java/lang/reflect/Method");
 		}
-		watchClasses(names.toArray(new String[0]), overriddenJdkNames().toArray(new String[0]), mentions.toArray(new String[0]));
+		watchClasses(names.toArray(new String[0]), overriddenJdkNames().toArray(new String[0]), mentions.toArray(new String[0]), FieldCarriers.replaced().toArray(new String[0]));
 	}
 }
