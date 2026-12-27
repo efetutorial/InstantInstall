@@ -26,7 +26,7 @@ import org.slf4j.LoggerFactory;
 public final class ModsFolder {
 
 	private static final Logger logger = LoggerFactory.getLogger("Instant Install");
-	private static final Path FOLDER = Path.of(System.getProperty(SystemProperties.MODS_FOLDER, FabricLoader.getInstance().getGameDir().resolve("mods").toString()));
+	static final Path FOLDER = Path.of(System.getProperty(SystemProperties.MODS_FOLDER, FabricLoader.getInstance().getGameDir().resolve("mods").toString()));
 
 	/** An archive without files, it is only the "end of central directory record": its signature and zeros. */
 	private static final byte[] EMPTY_JAR = Arrays.copyOf(new byte[] {'P', 'K', 5, 6}, ZipFile.ENDHDR);

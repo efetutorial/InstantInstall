@@ -4,7 +4,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import modinjector.Natives;
 import modinjector.bytecode.Redefinitions;
@@ -47,10 +46,13 @@ public final class BuiltClasses {
 		void run() throws Exception;
 	}
 
-	/** Mixins without hooks before the switch and after it -> the classes after it. */
-	private static final Map<List<Set<ClassNode>>, Version> versions = new HashMap<>();
+	/** Changed mixins before and after it. */
+	private record Switch(Map<ClassNode, List<MethodNode>> before, Map<ClassNode, List<MethodNode>> after) {}
+
+	/** Switch -> the classes after it. */
+	private static final Map<Switch, Version> versions = new HashMap<>();
 	/** The last switch if the classes of the game have the code of its both sides now, otherwise null. */
-	private static List<Set<ClassNode>> merged;
+	private static Switch merged;
 
 	/** Has to be called before anything else changes classes. */
 	public static void forget() throws Throwable {
@@ -66,17 +68,17 @@ public final class BuiltClasses {
 	/**
 	 * Changes the classes of the game.
 	 *
-	 * @param before - mixins without hooks before the switch
-	 * @param after - mixins without hooks after it
+	 * @param before - {@link MixinConfigs#changedMixins} before the switch
+	 * @param after - the same after it
 	 * @param restoreBefore - {@link #snapshot} that was made before the switch
 	 */
-	public static void change(Set<ClassNode> before, Set<ClassNode> after, Runnable restoreBefore, Builder builder) throws Throwable {
-		List<Set<ClassNode>> there = List.of(before, after), back = List.of(after, before);
+	public static void change(Map<ClassNode, List<MethodNode>> before, Map<ClassNode, List<MethodNode>> after, Runnable restoreBefore, Builder builder) throws Throwable {
+		Switch there = new Switch(before, after), back = new Switch(after, before);
 		Version known = versions.get(there);
 		if (back.equals(merged)) {
+			Redefinitions.change(() -> side = !side);
 			known.restore.run();
 			merged = there;
-			side = !side;
 			return;
 		}
 

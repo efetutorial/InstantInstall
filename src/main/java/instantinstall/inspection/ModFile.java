@@ -2,21 +2,17 @@ package instantinstall.inspection;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.BinaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.ZipInputStream;
 
-import com.google.gson.Gson;
-import com.google.gson.reflect.TypeToken;
 import modinjector.mods.ModReader;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
@@ -30,9 +26,6 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 
 	/** Of a jar and of all that is in it. No mod is close to it, and the game usually has only 2-4 GB of memory. */
 	public static final long MAX_SIZE = 512 * 1024 * 1024;
-
-	private static final Gson gson = new Gson();
-	private static final Map<String, Support> knownMods = readKnownMods();
 
 	/** Blocks, items, entities and everything else that is saved in the world has files in these folders. */
 	private static final Pattern WORLD_CONTENT = Pattern.compile(
@@ -54,7 +47,7 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 			Map<String, byte[]> inside = unpack(jar.getFile(), file, left);
 			if (inside.containsKey("fabric.mod.json")) nested.add(read(jar.getFile(), file, inside, left)); // Fabric ignores the others too
 		}
-		return new ModFile(name, content, metadata, nested, inspect(metadata, nested, files), changesWorld(metadata, files));
+		return new ModFile(name, content, metadata, nested, inspect(metadata, nested, files), changesWorld(files));
 	}
 
 	/** A small archive can unpack to more than fits into the memory. */
@@ -114,8 +107,7 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 	}
 
 	private static Support inspect(LoaderModMetadata metadata, List<ModFile> nested, Map<String, byte[]> files) {
-		Support known = knownMods.get(metadata.getId()); // tried in a game, rules can be too strict or miss something
-		Support own = known != null ? known : inspect(metadata, files);
+		Support own = inspect(metadata, files);
 		return nested.stream().filter(mod -> !mod.isLoaded()).map(ModFile::support).reduce(own, BinaryOperator.maxBy(Comparator.naturalOrder()));
 	}
 
@@ -129,9 +121,7 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 		return path.endsWith(".class") ? MixinInspector.inspect(content) : Support.ANY_TIME;
 	}
 
-	private static boolean changesWorld(LoaderModMetadata metadata, Map<String, byte[]> files) {
-		Support known = knownMods.get(metadata.getId());
-		if (known != null) return known == Support.RESTART; // the others came back into an open world
+	private static boolean changesWorld(Map<String, byte[]> files) {
 		return files.entrySet().stream().anyMatch(file -> WORLD_CONTENT.matcher(file.getKey()).matches()
 				|| file.getKey().endsWith(".class") && MixinInspector.changesWorld(file.getValue()));
 	}
@@ -139,10 +129,5 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 	/** Constants of a loaded enum can't be changed. */
 	private static boolean extendsEnums(byte[] accessWidener) {
 		return accessWidener != null && new String(accessWidener, StandardCharsets.UTF_8).contains("extend-enum");
-	}
-
-	private static Map<String, Support> readKnownMods() {
-		var stream = Objects.requireNonNull(ModFile.class.getResourceAsStream("/known_mods.json"));
-		return gson.fromJson(new InputStreamReader(stream, StandardCharsets.UTF_8), new TypeToken<>() {});
 	}
 }
