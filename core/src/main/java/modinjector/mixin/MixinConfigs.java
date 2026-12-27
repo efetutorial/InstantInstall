@@ -25,6 +25,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
 import org.spongepowered.asm.mixin.FabricUtil;
 import org.spongepowered.asm.mixin.MixinEnvironment;
 import org.spongepowered.asm.mixin.Mixins;
@@ -75,17 +76,17 @@ public final class MixinConfigs {
 	}
 
 	/**
-	 * Turns hooks of all mixins of the mods on or off, the classes keep them until they are rebuilt.
+	 * Changes which hooks all mixins of the mods have, the classes keep the old ones until they are rebuilt.
 	 *
 	 * @return the classes to rebuild
 	 */
-	public static Set<Class<?>> switchHooks(Collection<String> mods, boolean isOn) throws ReflectiveOperationException {
+	public static Set<Class<?>> switchHooks(Collection<String> mods, Hooks kept) throws ReflectiveOperationException {
 		Set<Class<?>> changed = new HashSet<>();
 		for (Object config : configsOf(mods)) {
 			for (Object mixin : (List<?>) get(config, "mixins")) {
 				Set<Class<?>> classes = targetsOf((IMixinInfo) mixin);
 				ClassNode node = (ClassNode) get(invoke(mixin, "getState"), "classNode");
-				if (isOn ? MixinHooks.restore(node) : MixinHooks.remove(node, classes)) changed.addAll(classes);
+				if (MixinHooks.keep(kept, node, classes)) changed.addAll(classes);
 			}
 		}
 		return changed;
@@ -102,9 +103,9 @@ public final class MixinConfigs {
 		return changed;
 	}
 
-	/** The mixins that are off now. */
-	public static Set<ClassNode> mixinsWithoutHooks() {
-		return MixinHooks.off();
+	/** Mixins that have lost some hooks -> their methods now. */
+	public static Map<ClassNode, List<MethodNode>> changedMixins() {
+		return MixinHooks.changed();
 	}
 
 	private static List<?> configsOf(Collection<String> mods) throws ReflectiveOperationException {
