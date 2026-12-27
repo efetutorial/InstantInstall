@@ -25,6 +25,9 @@ public final class ResourceReload {
 			+ "|particles|post_effect|shaders|waypoint_style)/.+"
 			+ "|textures/(block|item|gui/sprites|particle|painting|mob_effect|map/decorations|trims)/.+)");
 
+	/** Packages with the code that prepares the terrain, of the game and of mods that replace it. */
+	private static final Pattern TERRAIN = Pattern.compile("\\.render(er)?\\.chunk\\.");
+
 	public static void run(Map<ModCandidateImpl, Map<String, byte[]>> mods, boolean hasNewEntries) throws ReflectiveOperationException {
 		boolean hasData = false, hasAssets = hasNewEntries;
 		for (Map<String, byte[]> files : mods.values()) {
@@ -65,9 +68,18 @@ public final class ResourceReload {
 		Object reload = invoke(get(client, "resourceManager"), "createReload",
 				background, client, get(client.getClass(), "RESOURCE_RELOAD_INITIAL_TASK"), opened);
 		((CompletableFuture<?>) invoke(reload, "done")).whenCompleteAsync((result, e) -> {
-			if (e == null) attempt(() -> invoke(get(client, "levelRenderer"), "allChanged"));
+			if (e == null) attempt(ResourceReload::redrawTerrain);
 			report("Models, textures and sounds", e);
 		}, (Executor) client);
+	}
+
+	/** The terrain is prepared in advance. If the code for it has changed, the game can't draw what the old one has left. */
+	public static void redrawTerrain(Set<Class<?>> changed) throws ReflectiveOperationException {
+		if (changed.stream().anyMatch(clazz -> TERRAIN.matcher(Names.toMojang(clazz.getName().replace('.', '/')).replace('/', '.')).find())) redrawTerrain();
+	}
+
+	private static void redrawTerrain() throws ReflectiveOperationException {
+		invoke(get(Game.client(), "levelRenderer"), "allChanged");
 	}
 
 	/** The game does this for all items in the constructor of ItemRenderer. */
