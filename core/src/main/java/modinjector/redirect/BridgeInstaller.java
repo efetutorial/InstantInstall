@@ -57,7 +57,7 @@ public final class BridgeInstaller {
 	}
 
 	private static void defineBridge() throws Throwable {
-		String name = "java/lang/HotloadBridge";
+		String name = "java/lang/InstantInstallBridge";
 		String injection = Type.getInternalName(Bridge.class);
 		ClassNode source = readClass(classBytes(Bridge.class)), node = new ClassNode();
 		node.visit(source.version, Opcodes.ACC_PUBLIC, injection, null, "java/lang/Object", null);
