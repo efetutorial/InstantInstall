@@ -226,6 +226,7 @@ public final class CodeRedirector {
 
 	private AbstractInsnNode redirectCall(MethodInsnNode call) {
 		int opcode = call.getOpcode();
+		if (target != null && call.owner.equals(target.handlers)) call.desc = remapper.mapMethodDesc(call.desc); // an overwritten method calls its new code
 		if (opcode == Opcodes.INVOKESTATIC && isOwnMember(call.owner, call.name, call.desc)) return null;
 		if (target != null && target.hasMoved(call.owner, call.name + call.desc)) {
 			String desc = remapper.mapMethodDesc(staticDesc(opcode, call));
