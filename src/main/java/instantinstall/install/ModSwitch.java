@@ -91,9 +91,9 @@ final class ModSwitch {
 		ModsFolder.disable(plan.jars());
 	}
 
-	static void remove(Plan plan, Path jar) throws IOException {
+	static void remove(Plan plan, String id) throws IOException {
 		leave(plan);
-		ModsFolder.delete(jar);
+		ModsFolder.remove(id);
 	}
 
 	/** Replaces a mod with its new version, the last one of the files. If the game has to be restarted for it, returns AFTER_RESTART. */

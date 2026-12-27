@@ -45,7 +45,8 @@ public final class ModClasses {
 	}
 
 	static void setOwner(String name, String modId) {
-		owners.put(name, modId);
+		boolean isTaken = modId.equals(owners.put(name, modId));
+		if (isTaken) throw new IllegalStateException(modId + " has failed to load before, the JVM would use its old classes until a restart");
 	}
 
 	/** Id of the mod that the class came from, null if it is not from a loaded mod. */
