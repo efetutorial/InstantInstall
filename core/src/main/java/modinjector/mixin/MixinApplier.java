@@ -120,7 +120,7 @@ public final class MixinApplier {
 		for (MethodNode mn : new ArrayList<>(after.methods)) {
 			MethodNode old = original.get(mn.name + mn.desc);
 			MethodNode applied = mn.name.equals("<clinit>") ? Initializers.remember(after.name, mn) : null;
-			if (mn.name.equals("<init>")) Initializers.extract(after.name, mn, external);
+			if (mn.name.equals("<init>")) Initializers.extract(before, mn, external);
 
 			if (old == null && (old = findSame(mn, missing.values())) != null) {
 				missing.remove(old.name + old.desc);
