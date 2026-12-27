@@ -9,7 +9,7 @@ You are in your world and want a zoom mod. Normally you would save, quit, open a
 ## How to use it
 
 1. Open [Mod Menu](https://modrinth.com/mod/modmenu) select **Hotload** and press its settings button.
-2. Search [Modrinth](https://modrinth.com), or just look through the most popular mods.
+2. Search [Modrinth](https://modrinth.com), pick a category, or just look through the most popular mods.
 3. Press **Install**, or click the mod first to see its description and pictures.
 
 ![The page of a mod with its pictures](docs/page.png)
