@@ -11,7 +11,6 @@ import modinjector.game.Game;
 import modinjector.mods.ModClasses;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
-import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
@@ -27,27 +26,33 @@ import static modinjector.mixin.Injectors.changes;
 import static modinjector.mixin.Injectors.values;
 import static modinjector.mixin.MixinConfigs.mixinsOf;
 
-/** Mods use the end of a constructor as an event "the object is ready". For an object that exists already they can get it later. */
+/** Mods use constructors as an event "the object is ready". For an object that exists already they can get it later. */
 public final class ConstructorHooks {
-
-	/** The annotation of such a hook has no other parameters in "at", like a shift. */
-	private static final List<List<Object>> ENDS = List.of(List.of("value", "TAIL"), List.of("value", "RETURN"));
 
 	/** From MixinExtras, which the injector is compiled without. */
 	private static final String MODIFY_VALUE = "Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;";
 
-	/** Whether the method waits for something that has happened already and needs nothing that is gone. */
+	/** Whether a hook of code that has run already can do its work now. */
 	public static boolean canRunLate(MethodNode hook) {
-		return waitsForEnd(hook) || waitsForResources(hook);
+		return isInject(hook) && changes(hook, "<clinit>") || waitsForObject(hook);
 	}
 
-	/** Whether the method runs at the end of the constructor and needs nothing except the object. */
-	private static boolean waitsForEnd(MethodNode hook) {
-		if (hook.visibleAnnotations == null || hook.visibleAnnotations.size() != 1) return false;
-		AnnotationNode inject = hook.visibleAnnotations.get(0);
-		if (!inject.desc.equals(Type.getDescriptor(Inject.class))) return false;
-		if (!values(inject, "method").stream().allMatch(target -> target.toString().startsWith("<init>"))) return false;
-		if (!values(inject, "at").stream().allMatch(at -> ENDS.contains(((AnnotationNode) at).values))) return false;
+	/** Whether the hook changes a value, {@link LateValues} look closer at it. */
+	public static boolean changesValue(MethodNode hook) {
+		return !isInject(hook) && Type.getReturnType(hook.desc) != Type.VOID_TYPE;
+	}
+
+	/** Whether the method waits for something that has happened already and needs nothing that is gone. */
+	private static boolean waitsForObject(MethodNode hook) {
+		return needsOnlyObject(hook) || waitsForResources(hook);
+	}
+
+	private static boolean isInject(MethodNode hook) {
+		return annotations(hook).anyMatch(annotation -> annotation.desc.equals(Type.getDescriptor(Inject.class)));
+	}
+
+	private static boolean needsOnlyObject(MethodNode hook) {
+		if (!isInject(hook) || !annotations(hook).flatMap(annotation -> values(annotation, "method").stream()).allMatch(target -> target.toString().startsWith("<init>"))) return false;
 		return hook.desc.endsWith(Type.getDescriptor(CallbackInfo.class) + ")V") // local variables would be after it
 				&& !usesArguments(hook);
 	}
@@ -93,7 +98,7 @@ public final class ConstructorHooks {
 		for (ClassNode mixin : mixinsOf(mods, target)) {
 			String mod = ModClasses.owner(mixin.name);
 			for (MethodNode hook : mixin.methods) {
-				if (!canRunLate(hook)) continue;
+				if (!waitsForObject(hook)) continue;
 				Object argument = waitsForResources(hook) ? finishedReload(object) : null; // the others don't use theirs
 				String desc = withSelf(target, hook.desc);
 				for (Method method : handlers.getMethods()) {
