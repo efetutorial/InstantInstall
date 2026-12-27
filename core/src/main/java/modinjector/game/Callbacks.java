@@ -41,6 +41,7 @@ public final class Callbacks {
 	private static final Set<String> broken = new CopyOnWriteArraySet<>(Set.of(ModClasses.INACTIVE));
 	/** Layer of the HUD -> id of its mod, an empty string for parts of the game. They are drawn in every frame, and looking it up is slow. */
 	private static final Map<Object, String> layers = new ConcurrentHashMap<>();
+	private static boolean isPrepared;
 
 	public static void turnOff(Collection<String> mods, boolean areBroken) throws ReflectiveOperationException {
 		prepare();
@@ -71,8 +72,10 @@ public final class Callbacks {
 	}
 
 	public static void prepare() throws ClassNotFoundException {
+		if (isPrepared) return;
 		change(EVENT, Callbacks::filterListeners);
 		change(HUD_LAYER, Callbacks::hideLayer);
+		isPrepared = true;
 	}
 
 	private static void change(String owner, Consumer<MethodNode> change) throws ClassNotFoundException {
