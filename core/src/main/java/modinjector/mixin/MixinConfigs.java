@@ -82,12 +82,9 @@ public final class MixinConfigs {
 	 */
 	public static Set<Class<?>> switchHooks(Collection<String> mods, Hooks kept) throws ReflectiveOperationException {
 		Set<Class<?>> changed = new HashSet<>();
-		for (Object config : configsOf(mods)) {
-			for (Object mixin : (List<?>) get(config, "mixins")) {
-				Set<Class<?>> classes = targetsOf((IMixinInfo) mixin);
-				ClassNode node = (ClassNode) get(invoke(mixin, "getState"), "classNode");
-				if (MixinHooks.keep(kept, node, classes)) changed.addAll(classes);
-			}
+		for (IMixinInfo mixin : usedMixins(mods)) {
+			Set<Class<?>> classes = targetsOf(mixin);
+			if (MixinHooks.keep(kept, nodeOf(mixin), classes)) changed.addAll(classes);
 		}
 		return changed;
 	}
@@ -95,10 +92,8 @@ public final class MixinConfigs {
 	/** Makes Mixin forget old versions of the mods. Returns the classes to rebuild. */
 	public static Set<Class<?>> removeMixins(Set<String> mods) throws ReflectiveOperationException {
 		Set<Class<?>> changed = new HashSet<>();
-		for (Object config : configsOf(mods)) {
-			for (Object mixin : (List<?>) get(config, "mixins")) changed.addAll(targetsOf((IMixinInfo) mixin));
-			mixinConfigs().remove(config);
-		}
+		for (IMixinInfo mixin : usedMixins(mods)) changed.addAll(targetsOf(mixin));
+		mixinConfigs().removeAll(configsOf(mods));
 		for (Class<?> target : changed) Initializers.remember(readClass(bytesAfterMixins(target.getName())));
 		return changed;
 	}
@@ -106,6 +101,17 @@ public final class MixinConfigs {
 	/** Mixins that have lost some hooks -> their methods now. */
 	public static Map<ClassNode, List<MethodNode>> changedMixins() {
 		return MixinHooks.changed();
+	}
+
+	/** Mixins of the mods without those that the mods themselves have turned down, for example because they are for another mod. */
+	public static List<IMixinInfo> usedMixins(Collection<String> mods) throws ReflectiveOperationException {
+		List<IMixinInfo> mixins = new ArrayList<>();
+		for (Object config : configsOf(mods)) for (Object mixin : (List<?>) get(config, "mixins")) mixins.add((IMixinInfo) mixin);
+		return mixins;
+	}
+
+	public static ClassNode nodeOf(IMixinInfo mixin) throws ReflectiveOperationException {
+		return (ClassNode) get(invoke(mixin, "getState"), "classNode");
 	}
 
 	private static List<?> configsOf(Collection<String> mods) throws ReflectiveOperationException {

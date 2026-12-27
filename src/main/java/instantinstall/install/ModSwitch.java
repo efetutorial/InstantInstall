@@ -17,6 +17,7 @@ import java.util.stream.Stream;
 
 import instantinstall.inspection.Compatibility;
 import instantinstall.inspection.Compatibility.Conflict;
+import instantinstall.inspection.MixinInspector;
 import instantinstall.inspection.ModFile;
 import instantinstall.inspection.Support;
 import instantinstall.install.Installer.State;
@@ -78,10 +79,13 @@ final class ModSwitch {
 		return id.startsWith("fabric-") || Compatibility.without(id, leaving).stream().anyMatch(conflict -> !ids.contains(conflict.mod().getId()));
 	}
 
+	/** What the mods do at startup has happened already, but objects of the open world must not miss anything until the mods are back. */
 	private static boolean areSwitchable(Set<String> jars, Set<String> ids) throws IOException {
 		if (switchable.contains(ids)) return true;
+		NativeCore.prepare(); // for the inspection of mixins
+		if (MixinInspector.areNeeded(ids)) return false;
 		Map<String, Path> files = ModsFolder.byId(ModsFolder.jars());
-		for (String jar : jars) if (files.containsKey(jar) && !ModsFolder.read(files.get(jar)).isSwitchable(ids)) return false;
+		for (String jar : jars) if (files.containsKey(jar) && ModsFolder.read(files.get(jar)).hasWorldContent(ids)) return false;
 		switchable.add(ids);
 		return true;
 	}
@@ -113,7 +117,7 @@ final class ModSwitch {
 
 	/** Mods that need the old version have links to its classes, so they can't get the new one. */
 	private static boolean canReplace(Plan old, List<ModFile> files) {
-		boolean isSupported = files.stream().allMatch(file -> file.support() == Support.ANY_TIME && file.isSwitchable(old.ids()));
+		boolean isSupported = files.stream().allMatch(file -> file.support() == Support.ANY_TIME && !file.hasWorldContent(old.ids()));
 		return isSupported && old.isLive() && old.needs().isEmpty() && fitNow(files, old.ids());
 	}
 
