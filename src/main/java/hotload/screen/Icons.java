@@ -36,7 +36,7 @@ final class Icons {
 		return textures.computeIfAbsent(project.id(), id -> {
 			FaviconTexture texture = FaviconTexture.forServer(Minecraft.getInstance().getTextureManager(), "hotload/" + id);
 			if (project.icon() != null) load(project, CompletableFuture.completedFuture(project.icon()), texture);
-			else if (project.iconUrl() != null && !project.iconUrl().isEmpty()) load(project, Modrinth.download(project.iconUrl()), texture);
+			else if (project.iconUrl() != null && !project.iconUrl().isEmpty()) load(project, Modrinth.download(project.iconUrl(), size -> {}), texture);
 			return texture;
 		});
 	}

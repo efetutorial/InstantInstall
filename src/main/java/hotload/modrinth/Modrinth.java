@@ -1,5 +1,6 @@
 package hotload.modrinth;
 
+import java.io.ByteArrayOutputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -15,6 +16,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.LongConsumer;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
@@ -70,8 +72,13 @@ public final class Modrinth {
 		return post("version_files/update", body, new TypeToken<>() {});
 	}
 
-	public static CompletableFuture<byte[]> download(String url) {
-		return send(request(url), BodyHandlers.ofByteArray());
+	/** @param downloaded - gets the size of every part that has arrived */
+	public static CompletableFuture<byte[]> download(String url, LongConsumer downloaded) {
+		ByteArrayOutputStream content = new ByteArrayOutputStream();
+		return send(request(url), BodyHandlers.ofByteArrayConsumer(part -> part.ifPresent(bytes -> {
+			content.writeBytes(bytes);
+			downloaded.accept(bytes.length);
+		}))).thenApply(nothing -> content.toByteArray());
 	}
 
 	private static <T> CompletableFuture<T> get(String path, TypeToken<T> type) {

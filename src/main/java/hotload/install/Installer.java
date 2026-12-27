@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.Callable;
@@ -74,6 +75,11 @@ public final class Installer {
 		if (entry != null && !entry.isOn()) return State.TURNED_OFF;
 		if (entry != null) return entry.update() == null ? State.UP_TO_DATE : State.OUTDATED;
 		return isLoaded(project) ? State.INSTALLED : State.AVAILABLE; // a part of another mod can't be removed
+	}
+
+	/** Nothing if the mod is not being downloaded right now. */
+	public static Optional<Progress> progress(Project project) {
+		return Downloader.progress(project).filter(progress -> state(project) == State.WORKING);
 	}
 
 	/** Modrinth does not know ids of mods, but they usually differ from its names only by the separator. */

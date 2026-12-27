@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.stream.Stream;
 
 import hotload.inspection.Compatibility;
@@ -30,7 +31,14 @@ final class Downloader {
 	/** Results of {@link #find} that are not downloaded yet, by the id of the project. */
 	private static final Map<String, CompletableFuture<List<Version>>> found = new ConcurrentHashMap<>();
 
+	/** Of the last download, mods are downloaded one by one. null if there was none. */
+	private static volatile Progress progress;
+
 	private Downloader() {}
+
+	static Optional<Progress> progress(Project project) {
+		return Optional.ofNullable(progress).filter(last -> last.project().id().equals(project.id()) && last.part() < 1);
+	}
 
 	/** Starts to look for the mod and everything it requires, so that {@link #download} has less to wait for. */
 	static CompletableFuture<List<Version>> find(Project project) {
@@ -54,14 +62,14 @@ final class Downloader {
 		ModFile updated = isUpdate ? files.getLast() : null;
 		files.removeIf(file -> file != updated && file.isLoaded());
 		Set<String> requested = new HashSet<>();
-		for (List<String> ids = missing(files); requested.addAll(ids); ids = missing(files)) files.addAll(0, findMissing(ids));
+		for (List<String> ids = missing(files); requested.addAll(ids); ids = missing(files)) files.addAll(0, findMissing(project, ids));
 		return files;
 	}
 
 	private static List<ModFile> downloadNewest(Project project) {
 		found.computeIfPresent(project.id(), (id, search) -> search.isCompletedExceptionally() ? null : search); // ask again
 		try {
-			return download(find(project).join());
+			return download(project, find(project).join());
 		} finally {
 			found.remove(project.id()); // the next attempt asks again
 		}
@@ -73,24 +81,26 @@ final class Downloader {
 	}
 
 	/** Files that the player has dropped are the first choice. */
-	private static List<ModFile> findMissing(List<String> ids) {
+	private static List<ModFile> findMissing(Project needing, List<String> ids) {
 		List<ModFile> dropped = LocalMods.dropped(ids);
 		List<String> others = ids.stream().filter(id -> dropped.stream().noneMatch(file -> file.hasId(id))).toList();
-		return Stream.concat(dropped.stream(), downloadMissing(others).stream()).toList();
+		return Stream.concat(dropped.stream(), downloadMissing(needing, others).stream()).toList();
 	}
 
 	/** The id of a mod is usually its address on Modrinth too. */
-	private static List<ModFile> downloadMissing(List<String> ids) {
+	private static List<ModFile> downloadMissing(Project needing, List<String> ids) {
 		List<Version> versions = new ArrayList<>();
 		Set<String> visited = new HashSet<>();
 		for (Project project : Modrinth.projects(ids).join()) {
 			if (visited.add(project.id())) newestOf(Modrinth.versions(project).join()).ifPresent(newest -> collect(newest, versions, visited));
 		}
-		return download(versions).stream().filter(file -> !file.isLoaded() || ids.stream().anyMatch(file::hasId)).toList();
+		return download(needing, versions).stream().filter(file -> !file.isLoaded() || ids.stream().anyMatch(file::hasId)).toList();
 	}
 
-	private static List<ModFile> download(List<Version> versions) {
-		List<CompletableFuture<ModFile>> files = versions.stream().map(Version::file).map(Downloader::download).toList(); // all at once
+	private static List<ModFile> download(Project project, List<Version> versions) {
+		LongAdder downloaded = new LongAdder();
+		progress = new Progress(project, versions.stream().map(Version::file).mapToLong(File::size).sum(), downloaded);
+		List<CompletableFuture<ModFile>> files = versions.stream().map(version -> download(version.file(), downloaded)).toList(); // all at once
 		return files.stream().map(CompletableFuture::join).toList();
 	}
 
@@ -107,8 +117,8 @@ final class Downloader {
 		versions.add(version);
 	}
 
-	private static CompletableFuture<ModFile> download(File file) {
-		return Modrinth.download(file.url()).thenApplyAsync(content -> {
+	private static CompletableFuture<ModFile> download(File file, LongAdder downloaded) {
+		return Modrinth.download(file.url(), downloaded::add).thenApplyAsync(content -> {
 			if (!sha512(content).equals(file.hashes().get("sha512"))) throw new IllegalStateException(file.filename() + " is damaged");
 			try {
 				return ModFile.read(file.filename(), content);
