@@ -14,7 +14,7 @@ module modinjector.platform;
 // macOS finds a loaded library only by its full path, which depends on the launcher
 static void *FindJvm() {
     for (uint32_t i = 0; i < _dyld_image_count(); i++) {
-        const char *path = _dyld_get_image_name(i);
+        const auto *path = _dyld_get_image_name(i);
         if (path && std::string_view(path).ends_with("/libjvm.dylib")) return dlopen(path, RTLD_LAZY | RTLD_NOLOAD);
     }
     return nullptr;

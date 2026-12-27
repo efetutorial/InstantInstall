@@ -1,12 +1,8 @@
 package modinjector.redirect;
 
-import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
-import java.lang.ref.Reference;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
-import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -45,10 +41,8 @@ import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.Redefinitions.classBytes;
 import static modinjector.bytecode.Redefinitions.redefineClass;
-import static modinjector.redirect.Linker.convert;
 import static modinjector.redirect.Linker.findConverted;
 import static modinjector.redirect.Linker.unwrap;
-import static modinjector.redirect.ReflectionPatcher.unreflectAdded;
 
 public final class BridgeInstaller {
 
@@ -62,12 +56,12 @@ public final class BridgeInstaller {
 		return bridge;
 	}
 
-	public static void defineBridge() throws Throwable {
-		String name = "java/lang/RuntimeFabricMod_" + System.currentTimeMillis();
+	private static void defineBridge() throws Throwable {
+		String name = "java/lang/HotloadBridge";
 		String injection = Type.getInternalName(Bridge.class);
 		ClassNode source = readClass(classBytes(Bridge.class)), node = new ClassNode();
 		node.visit(source.version, Opcodes.ACC_PUBLIC, injection, null, "java/lang/Object", null);
-		for (FieldNode f : source.fields) if (f.name.startsWith("bridge") && !f.name.equals("bridge")) node.fields.add(f);
+		for (FieldNode f : source.fields) if (f.name.startsWith("bridge")) node.fields.add(f);
 		for (MethodNode m : source.methods) if (m.name.startsWith("bridge")) node.methods.add(m);
 		ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
 		node.accept(new ClassRemapper(cw, new SimpleRemapper(injection, name)));
@@ -184,7 +178,7 @@ public final class BridgeInstaller {
 	}
 
 	/** result = bridge.method(this, first argument, last); if (result != null) return result; */
-	public static void returnAdded(InsnList list, String method, AbstractInsnNode last, String args, String result) {
+	private static void returnAdded(InsnList list, String method, AbstractInsnNode last, String args, String result) {
 		LabelNode skip = new LabelNode();
 		list.add(new VarInsnNode(Opcodes.ALOAD, 0));
 		list.add(new VarInsnNode(Opcodes.ALOAD, 1));
@@ -198,12 +192,12 @@ public final class BridgeInstaller {
 		list.add(new InsnNode(Opcodes.POP));
 	}
 
-	public static void rejectAdded(InsnList list) {
+	private static void rejectAdded(InsnList list) {
 		list.add(new VarInsnNode(Opcodes.ALOAD, 1));
 		list.add(bridgeCall("bridgeRejectAdded", "(Ljava/lang/reflect/Member;)V"));
 	}
 
-	public static void patchJdk(Class<?> clazz, Consumer<MethodNode> patch) {
+	private static void patchJdk(Class<?> clazz, Consumer<MethodNode> patch) {
 		ClassNode node = new ClassNode();
 		new ClassReader(classBytes(clazz)).accept(node, 0);
 		for (MethodNode m : node.methods) {

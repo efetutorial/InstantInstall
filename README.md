@@ -10,11 +10,17 @@ You are in your world and want a zoom mod. Normally you would save, quit, open a
 
 1. Open [Mod Menu](https://modrinth.com/mod/modmenu) and press **Get Mods**.
 2. Search [Modrinth](https://modrinth.com), or just look through the most popular mods.
-3. Press **Install**.
+3. Press **Install**, or click the mod first to see its description and pictures.
+
+![The page of a mod with its pictures](docs/page.png)
 
 That's all. If it needs other mods, Hotload offers to install them too. Everything is saved to your `mods` folder, so it is still there the next time you start the game. So are its settings and keys.
 
-Press **Show: All** to see only the mods you have. There you can remove them, or update the ones that have a newer version.
+## What else it can do
+
+- **Manage your mods.** Press **Show: All** to see only the mods you have. Update them there, or click one to turn it off or remove it.
+- **Install files you already have.** Drop jars from your computer on the list of mods. Hotload shows you what they are and asks before it installs them.
+- **Switch between sets of mods.** Press **Profiles...** and save the mods that are on now under a name, such as "Building" or "PvP". One click brings them back later. Hotload tells you first what goes on, what goes off and what has to wait for a restart.
 
 ## Will every mod work?
 
@@ -32,6 +38,7 @@ Still, no check is perfect. **Back up worlds you care about**, especially before
 
 ## What you need
 
+- Windows, Linux or macOS on a 64-bit Intel, AMD or ARM processor
 - Minecraft 1.21.1 – 26.4.1
 - Fabric Loader 0.20.1 or newer
 - [Fabric API](https://modrinth.com/mod/fabric-api)
@@ -41,11 +48,11 @@ Each Minecraft version has its own file and its own branch in this repository.
 
 ## Questions
 
-**Can I remove a mod without restarting?**
-Yes, if you installed it in this session. The game stops using it right away, but blocks and items it has added stay until you restart. Other mods are only deleted from the `mods` folder.
+**Can I turn off or remove a mod without restarting?**
+Usually yes, even if it was there when the game started. The game stops using it right away, but its keys and commands stay until you restart. Mods that add blocks or items, keep data in your worlds or change how Minecraft starts are off after a restart, and Hotload tells you so.
 
 **Can I update a mod without restarting?**
-Hotload downloads the new version, and the game uses it after a restart.
+Often yes. Hotload replaces the old version while you play. If the mod can't be replaced safely, the new version is used after a restart, and Hotload tells you so.
 
 **Can I turn some of this off?**
 Yes, press **Settings...** in the list of mods.
