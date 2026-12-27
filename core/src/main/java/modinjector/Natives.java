@@ -25,8 +25,8 @@ public final class Natives {
 	public static native boolean openConstructor(Class<?> clazz, Constructor<?> constructor);
 	/** Puts a method of holder in the method tables of target and its subclasses instead of the method of parent. */
 	public static native boolean patchVirtual(Class<?> target, Class<?> parent, Method original, Class<?> holder, Method replacement);
-	/** Enables {@link GameRewriter#rewrite} for classes with casts to types, super calls of methods or mentions in the constant pool. */
-	public static native void watchClasses(String[] types, String[] methods, String[] mentions);
+	/** Enables {@link GameRewriter#rewrite} for classes with casts to types, super calls of methods, mentions in the constant pool or constructor calls of created types. */
+	public static native void watchClasses(String[] types, String[] methods, String[] mentions, String[] created);
 	/** Enables {@link GameRewriter#rewrite} for classes that access the field. */
 	public static native void watchField(String name, String desc);
 	/** Drops compiled code of classes that access owner.name, and the code that still treats opened classes as final. */
