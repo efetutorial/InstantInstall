@@ -77,7 +77,7 @@ public final class Injector {
 	 * Loads mods that may need each other. The game notices nothing until {@link Redefinitions#applyRedefinitions}.
 	 *
 	 * @param jars - whole mods with their nested jars
-	 * @param updated - id of a loaded mod, the last jar is its new version. The old one works until the new one is ready. null if all mods are new
+	 * @param updated - id of the mod that gets a new version, the last jar. null if all mods are new
 	 * @return whether the mods work now, otherwise the game is not changed
 	 */
 	public static boolean load(List<byte[]> jars, String updated) {
@@ -92,7 +92,8 @@ public final class Injector {
 				rollback = snapshot();
 				rememberKeys();
 				String folder = nextFolder();
-				Set<Class<?>> released = updated == null ? Set.of() : removeOld(updated);
+				Set<Class<?>> released = updated == null ? Set.of() : removeMixins(updated);
+				if (updated != null) ModRegistry.remove(updated);
 
 				Map<ModCandidateImpl, Map<String, byte[]>> mods = new LinkedHashMap<>();
 				for (byte[] jar : jars) {
@@ -129,12 +130,6 @@ public final class Injector {
 				discard();
 			}
 		}
-	}
-
-	/** @return classes that have lost mixins of the old version */
-	private static Set<Class<?>> removeOld(String mod) throws ReflectiveOperationException {
-		ModRegistry.remove(mod);
-		return withParents(removeMixins(Set.of(mod)));
 	}
 
 	/** The mods work already, here they get what they have missed since the start of the game. An error can't undo the loading anymore. */
@@ -257,7 +252,6 @@ public final class Injector {
 			collect();
 			rollback = snapshot();
 			Set<Class<?>> changed = MixinConfigs.switchHooks(mods, areOn);
-			changed = withParents(changed);
 			addDependentTargets(changed);
 			rebuild(changed, Map.of());
 			applyRedefinitions();
@@ -270,17 +264,6 @@ public final class Injector {
 		} finally {
 			discard();
 		}
-	}
-
-	/** Together with parents that jump to overrides from mixins into the classes. */
-	private static Set<Class<?>> withParents(Set<Class<?>> classes) {
-		Set<Class<?>> result = new HashSet<>(classes);
-		for (Class<?> target : classes) {
-			for (Class<?> parent : supertypes(target, new LinkedHashSet<>())) {
-				if (parent.getClassLoader() == classLoader && hasJumps(parent)) result.add(parent);
-			}
-		}
-		return result;
 	}
 
 	public static boolean isOwned(Object object, Collection<String> mods) {
@@ -304,6 +287,11 @@ public final class Injector {
 
 	/** Rebuilding a class removes jumps to the overrides in its subclasses, so the subclasses are applied again. */
 	public static void addDependentTargets(Set<Class<?>> changed) {
+		for (Class<?> target : Set.copyOf(changed)) {
+			for (Class<?> parent : supertypes(target, new LinkedHashSet<>())) {
+				if (parent.getClassLoader() == classLoader && hasJumps(parent)) changed.add(parent);
+			}
+		}
 		Set<Class<?>> dependent = new HashSet<>();
 		for (Class<?> target : MixinConfigs.targets()) {
 			for (Class<?> parent : supertypes(target, new LinkedHashSet<>())) if (changed.contains(parent)) dependent.add(target);
