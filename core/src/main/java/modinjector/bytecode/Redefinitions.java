@@ -82,6 +82,12 @@ public final class Redefinitions {
 		pending.keySet().removeAll(changes.keySet());
 	}
 
+	/** Applies everything while the game goes on, maybe in the middle of a frame. */
+	public static void applyNow() {
+		prepare(pending).run();
+		pending = null;
+	}
+
 	/** The action has to run before the next frame, right after the classes have changed. */
 	public static void runAfterChange(Game.Action action) {
 		followers.add(action);
