@@ -34,7 +34,7 @@ final class ModSwitch {
 	/** What worlds and objects in them consist of. */
 	private static final List<Registry<?>> WORLD_CONTENT = List.of(
 			BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM, BuiltInRegistries.ENTITY_TYPE, BuiltInRegistries.BLOCK_ENTITY_TYPE,
-			BuiltInRegistries.MOB_EFFECT, BuiltInRegistries.ATTRIBUTE, BuiltInRegistries.DATA_COMPONENT_TYPE
+			BuiltInRegistries.ATTRIBUTE, BuiltInRegistries.DATA_COMPONENT_TYPE
 	);
 
 	/** Ids of the mods that are off or will be after a restart. */
