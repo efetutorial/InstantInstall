@@ -27,8 +27,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.CommonColors;
 import org.apache.commons.lang3.StringUtils;
 
-/** The page of a mod: what can be done with it and what Modrinth tells about it. */
-final class ProjectScreen extends Screen {
+/** The page of a mod or pack: what can be done with it and what Modrinth tells about it. */
+public final class ProjectScreen extends Screen {
 
 	private static final int HEADER_HEIGHT = 48;
 	private static final int SECTION_SPACING = 8;
@@ -143,7 +143,7 @@ final class ProjectScreen extends Screen {
 
 	private LayoutElement links(int width) {
 		LinearLayout links = LinearLayout.horizontal().spacing(GAP);
-		addLink(links, "modrinth", "https://modrinth.com/mod/" + project.slug(), width);
+		addLink(links, "modrinth", "https://modrinth.com/project/" + project.slug(), width);
 		addLink(links, "source", page.details().sourceUrl(), width);
 		addLink(links, "issues", page.details().issuesUrl(), width);
 		return links;
