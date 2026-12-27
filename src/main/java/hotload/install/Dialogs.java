@@ -1,12 +1,17 @@
 package hotload.install;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import hotload.inspection.Compatibility.Conflict;
-import hotload.inspection.ModFile;
+import hotload.install.Installer.State;
 import hotload.modrinth.Project;
 import net.fabricmc.loader.api.metadata.ModDependency;
+import net.fabricmc.loader.api.metadata.ModMetadata;
 import net.fabricmc.loader.api.metadata.version.VersionPredicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.AlertScreen;
@@ -23,19 +28,45 @@ final class Dialogs {
 
 	private Dialogs() {}
 
-	static void ask(String question, Project project, String details, Runnable agreed, Runnable refused) {
+	static void askAboutDropped(Collection<Project> mods, Runnable agreed) {
+		String names = mods.stream().map(mod -> mod.title() + " " + mod.version()).collect(Collectors.joining(", "));
+		ask("dropped", mods.iterator().next().title(), Component.literal(names), agreed, () -> {});
+	}
+
+	/** @param refused - called before agreed too */
+	static void ask(String question, String subject, Component details, Runnable agreed, Runnable refused) {
 		String key = "hotload." + question;
 		Screen previous = minecraft.screen;
 		minecraft.setScreen(new ConfirmScreen(isAgreed -> {
 			minecraft.setScreen(previous);
-			(isAgreed ? agreed : refused).run();
-		}, Component.translatable(key + ".title", project.title()), Component.translatable(key + ".message", details), Component.translatable(key + ".yes"), CommonComponents.GUI_CANCEL));
+			if (isAgreed) agreed.run();
+		}, Component.translatable(key + ".title", subject), Component.translatable(key + ".message", details),
+				Component.translatable(key + ".yes"), CommonComponents.GUI_CANCEL) {
+			@Override
+			public void removed() { // the game can show something else too, such as the screen of death
+				refused.run();
+			}
+		});
 	}
 
 	static void show(String problem, Project project, List<Conflict> conflicts) {
+		show(Component.translatable("hotload." + problem + ".title", project.title()), describe(conflicts));
+	}
+
+	static void showUpdates(Map<State, List<Project>> results) {
+		MutableComponent message = Component.empty();
+		results.forEach((state, projects) -> message.append(Component.translatable("hotload.updates." + state.name().toLowerCase(Locale.ROOT),
+				projects.stream().map(Project::title).collect(Collectors.joining(", ")))).append("\n"));
+		show(Component.translatable("hotload.updates.title"), message);
+	}
+
+	static void showRefused(List<String> files) {
+		show(Component.translatable("hotload.refused.title"), Component.translatable("hotload.refused.message", String.join(", ", files)));
+	}
+
+	static void show(Component title, Component message) {
 		Screen previous = minecraft.screen;
-		Component title = Component.translatable("hotload." + problem + ".title", project.title());
-		minecraft.setScreen(new AlertScreen(() -> minecraft.setScreen(previous), title, describe(conflicts)));
+		minecraft.setScreen(new AlertScreen(() -> minecraft.setScreen(previous), title, message));
 	}
 
 	private static Component describe(List<Conflict> conflicts) {
@@ -49,7 +80,7 @@ final class Dialogs {
 		return result;
 	}
 
-	static String names(List<ModFile> mods) {
-		return mods.stream().map(mod -> mod.metadata().getName()).collect(Collectors.joining(", "));
+	static String names(Stream<? extends ModMetadata> mods) {
+		return mods.map(ModMetadata::getName).distinct().collect(Collectors.joining(", "));
 	}
 }

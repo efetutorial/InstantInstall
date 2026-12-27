@@ -1,15 +1,12 @@
-package modinjector.mods;
+package modinjector;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
 import modinjector.game.Registries;
+import modinjector.mods.TypeNames;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.api.DedicatedServerModInitializer;
-import net.fabricmc.api.EnvType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.LanguageAdapter;
 import net.fabricmc.loader.api.entrypoint.EntrypointContainer;
@@ -21,27 +18,37 @@ import net.fabricmc.loader.impl.entrypoint.EntrypointStorage;
 import net.fabricmc.loader.impl.metadata.EntrypointMetadata;
 
 import static modinjector.Environment.classLoader;
+import static modinjector.bytecode.Reflection.create;
+import static modinjector.bytecode.Reflection.get;
+import static modinjector.bytecode.Reflection.invoke;
 import static modinjector.game.Assets.addAssets;
 
-public final class ModRegistry {
+final class ModRegistry {
+
+	/** Fabric forgets the mod, so that its new version can be registered. */
+	static void remove(String id) throws ReflectiveOperationException {
+		FabricLoaderImpl loader = FabricLoaderImpl.INSTANCE;
+		Object removed = loader.getModContainer(id).orElseThrow();
+		loader.getModsInternal().remove(removed);
+		((Map<?, ?>) get(loader, "modMap")).values().removeIf(mod -> mod == removed); // it may have several names
+		for (Object entrypoints : ((Map<?, ?>) get(get(loader, "entrypointStorage"), "entryMap")).values()) {
+			for (Object entrypoint : List.copyOf((List<?>) entrypoints)) {
+				if (invoke(entrypoint, "getModContainer") == removed) ((List<?>) entrypoints).remove(entrypoint);
+			}
+		}
+	}
 
 	/**
 	 * Registers mods in Fabric, adds their resources and calls entrypoints.
 	 *
 	 * @return whether there are new blocks, items and so on
 	 */
-	public static boolean register(Map<ModCandidateImpl, Map<String, byte[]>> mods) throws Throwable {
+	static boolean register(Map<ModCandidateImpl, Map<String, byte[]>> mods) throws Throwable {
 		FabricLoaderImpl loader = FabricLoaderImpl.INSTANCE;
-		Field storageField = FabricLoaderImpl.class.getDeclaredField("entrypointStorage");
-		Field adaptersField = FabricLoaderImpl.class.getDeclaredField("adapterMap");
-		storageField.setAccessible(true);
-		adaptersField.setAccessible(true);
-		EntrypointStorage storage = (EntrypointStorage) storageField.get(loader);
+		EntrypointStorage storage = (EntrypointStorage) get(loader, "entrypointStorage");
 		@SuppressWarnings("unchecked")
-		Map<String, LanguageAdapter> adapters = (Map<String, LanguageAdapter>) adaptersField.get(loader);
+		Map<String, LanguageAdapter> adapters = (Map<String, LanguageAdapter>) get(loader, "adapterMap");
 		Class<?> entrypointClass = Class.forName("net.fabricmc.loader.impl.metadata.V1ModMetadata$EntrypointMetadataImpl");
-		Constructor<?> entrypointConstructor = entrypointClass.getDeclaredConstructor(String.class, String.class);
-		entrypointConstructor.setAccessible(true);
 
 		for (ModCandidateImpl mod : mods.keySet()) {
 			for (Map.Entry<String, String> adapter : mod.getMetadata().getLanguageAdapterDefinitions().entrySet()) {
@@ -55,34 +62,18 @@ public final class ModRegistry {
 				for (EntrypointMetadata entrypoint : mod.getMetadata().getEntrypoints(key)) {
 					String[] value = entrypoint.getValue().split("::", 2);
 					value[0] = TypeNames.current(value[0].replace('.', '/')).replace('/', '.');
-					Object renamed = entrypointConstructor.newInstance(entrypoint.getAdapter(), String.join("::", value));
+					Object renamed = create(entrypointClass, entrypoint.getAdapter(), String.join("::", value));
 					storage.add(container, key, (EntrypointMetadata) renamed, adapters);
 				}
 			}
 		}
 
-		boolean isClient = loader.getEnvironmentType() == EnvType.CLIENT;
-		if (isClient) addAssets(mods);
-		Registries registries = openRegistries();
-		boolean hasNewEntries = false;
-		try {
-			callEntrypoints(mods, "preLaunch", PreLaunchEntrypoint.class, PreLaunchEntrypoint::onPreLaunch);
-			callEntrypoints(mods, "main", ModInitializer.class, ModInitializer::onInitialize);
-			if (isClient) callEntrypoints(mods, "client", ClientModInitializer.class, ClientModInitializer::onInitializeClient);
-			else callEntrypoints(mods, "server", DedicatedServerModInitializer.class, DedicatedServerModInitializer::onInitializeServer);
-		} finally {
-			if (registries != null) hasNewEntries = registries.close();
-		}
-		return hasNewEntries;
-	}
-
-	private static Registries openRegistries() {
-		try {
-			return Registries.open();
-		} catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-			System.out.println("[Injector] New blocks and items are not supported in this version of the game: " + e);
-			return null;
-		}
+		addAssets(mods);
+		Registries registries = Registries.open();
+		callEntrypoints(mods, "preLaunch", PreLaunchEntrypoint.class, PreLaunchEntrypoint::onPreLaunch);
+		callEntrypoints(mods, "main", ModInitializer.class, ModInitializer::onInitialize);
+		callEntrypoints(mods, "client", ClientModInitializer.class, ClientModInitializer::onInitializeClient);
+		return registries.close();
 	}
 
 	/** Fabric does not start the game if an entrypoint fails, so the mod can't be used here either. */

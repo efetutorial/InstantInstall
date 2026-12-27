@@ -13,12 +13,13 @@ import java.util.Map;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.Reference2IntMap;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
+import modinjector.Rollback;
 
 import static modinjector.Natives.setField;
 import static modinjector.bytecode.ClassTools.findClass;
-import static modinjector.game.Game.field;
-import static modinjector.game.Game.get;
-import static modinjector.game.Game.invoke;
+import static modinjector.bytecode.Reflection.field;
+import static modinjector.bytecode.Reflection.get;
+import static modinjector.bytecode.Reflection.invoke;
 
 /**
  * Lets a mod register blocks, items and so on in the running game. The game freezes registries at startup and reads them from
@@ -44,16 +45,12 @@ public final class Registries {
 		for (Object registry : (Iterable<?>) result.root) if (mapped.isInstance(registry) && registry != result.root) result.registries.add(registry);
 		result.stateIds.add(get(findClass("net/minecraft/world/level/block/Block"), "BLOCK_STATE_REGISTRY"));
 		result.stateIds.add(get(findClass("net/minecraft/world/level/material/Fluid"), "FLUID_STATE_REGISTRY"));
-		try {
-			for (Object ids : result.stateIds) {
-				result.replace(ids, "tToId", new LayeredIds<>((Reference2IntMap<?>) get(ids, "tToId")));
-				result.replace(ids, "idToT", new ObjectArrayList<>((List<?>) get(ids, "idToT")));
-			}
-			for (Object registry : result.registries) if ((boolean) get(registry, "frozen")) result.thaw(registry);
-		} catch (Throwable e) {
-			result.restore();
-			throw e;
+		Rollback.add(() -> Game.attempt(result::restore));
+		for (Object ids : result.stateIds) {
+			result.replace(ids, "tToId", new LayeredIds<>((Reference2IntMap<?>) get(ids, "tToId")));
+			result.replace(ids, "idToT", new ObjectArrayList<>((List<?>) get(ids, "idToT")));
 		}
+		for (Object registry : result.registries) if ((boolean) get(registry, "frozen")) result.thaw(registry);
 		return result;
 	}
 
@@ -61,6 +58,7 @@ public final class Registries {
 		sizes.put(registry, (int) invoke(registry, "size"));
 		for (String name : MAPS) replace(registry, name, new LayeredMap<>((Map<?, ?>) get(registry, name)));
 		replace(registry, "toId", new LayeredIds<>((Reference2IntMap<?>) get(registry, "toId")));
+		replace(registry, "byId", new ObjectArrayList<>((List<?>) get(registry, "byId")));
 		if (isIntrusive(registry)) field(registry.getClass(), "unregisteredIntrusiveHolders").set(registry, new NewHolders());
 		field(registry.getClass(), "frozen").set(registry, false);
 	}
@@ -107,7 +105,7 @@ public final class Registries {
 		}
 		if (changed.isEmpty()) return false;
 
-		if (Game.client() != null) field(findClass("net/minecraft/world/item/CreativeModeTabs"), "CACHED_PARAMETERS").set(null, null);
+		field(findClass("net/minecraft/world/item/CreativeModeTabs"), "CACHED_PARAMETERS").set(null, null);
 		for (Object registry : changed) {
 			int count = (int) invoke(registry, "size") - sizes.get(registry);
 			System.out.println("[Injector] Added " + count + " entries to " + invoke(invoke(registry, "key"), "location"));
@@ -132,7 +130,7 @@ public final class Registries {
 	}
 
 	/** Does the work of MappedRegistry.freeze, which refuses to run twice. */
-	private static void freeze(Object registry, int oldSize) throws ReflectiveOperationException {
+	private void freeze(Object registry, int oldSize) throws ReflectiveOperationException {
 		List<?> holders = (List<?>) get(registry, "byId");
 		LayeredMap<?, ?> byValue = (LayeredMap<?, ?>) get(registry, "byValue");
 		for (Map.Entry<?, ?> entry : byValue.added.entrySet()) invoke(entry.getValue(), "bindValue", entry.getKey());

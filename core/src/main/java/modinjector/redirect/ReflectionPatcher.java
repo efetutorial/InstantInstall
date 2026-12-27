@@ -30,13 +30,10 @@ import org.objectweb.asm.Type;
 import static modinjector.Environment.classLoader;
 import static modinjector.Environment.trusted;
 import static modinjector.bytecode.ClassTools.findClass;
-import static modinjector.bytecode.ClassTools.sneaky;
 import static modinjector.mixin.AddedFields.addedUpdater;
 import static modinjector.mixin.AddedFields.addedVarHandle;
 import static modinjector.mixin.AddedFields.linkAddedField;
-import static modinjector.mixin.FieldStorage.values;
 import static modinjector.mixin.MixinApplier.handlersOf;
-import static modinjector.redirect.FinalFields.setter;
 import static modinjector.redirect.Linker.findStatic;
 
 public final class ReflectionPatcher {
@@ -137,8 +134,6 @@ public final class ReflectionPatcher {
 		return findStatic(handlers, method.getName(), Type.getMethodDescriptor(method).substring(1), Modifier.isStatic(method.getModifiers()));
 	}
 
-	// REFLECTION
-
 	/** Repeats {@link #expose} for a class with other members than before. */
 	public static void exposeAgain(Class<?> target) throws Throwable {
 		members.remove(target);
@@ -195,7 +190,7 @@ public final class ReflectionPatcher {
 		trusted.findSetter(data.getClass(), name, all.getClass()).invoke(data, (Object) all);
 	}
 
-	public static Class<?>[] newInterfaces(Class<?> target) throws ClassNotFoundException {
+	private static Class<?>[] newInterfaces(Class<?> target) throws ClassNotFoundException {
 		List<Class<?>> result = new ArrayList<>();
 		for (String itf : AddedInterfaces.of(Type.getInternalName(target))) result.add(findClass(itf));
 		return result.toArray(new Class<?>[0]);
