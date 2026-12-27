@@ -23,27 +23,25 @@ public final class Compatibility {
 
 	private Compatibility() {}
 
-	/** Conflicts in the running game: a loaded mod can't be replaced by a newer one. */
-	public static List<Conflict> now(List<ModFile> files) {
-		List<ModMetadata> loaded = loaded().toList();
+	/** Conflicts in the running game: only the replaced mods can get other versions. */
+	public static List<Conflict> now(List<ModFile> files, Set<String> replaced) {
+		List<ModMetadata> loaded = loaded().filter(mod -> !replaced.contains(mod.getId())).toList();
 		List<ModMetadata> added = files.stream().flatMap(ModFile::mods).filter(mod -> loaded.stream().noneMatch(other -> hasId(other, mod.getId()))).toList();
 		return conflicts(added, Stream.concat(loaded.stream(), added.stream()).toList());
 	}
 
-	/** Conflicts that would not let the game start again. */
-	public static List<Conflict> afterRestart(List<ModFile> files) {
-		List<ModMetadata> added = files.stream().flatMap(ModFile::mods).toList();
-		Stream<ModMetadata> kept = loaded().filter(mod -> files.stream().noneMatch(file -> file.id().equals(mod.getId())));
-		return conflicts(added, Stream.concat(kept, added.stream()).toList());
-	}
-
-	/** Loaded mods that need this one. */
+	/** Loaded mods outside of its jar that need this one. */
 	public static List<Conflict> without(String id, Set<String> alreadyRemoved) {
-		ModMetadata removed = FabricLoader.getInstance().getModContainer(id).orElseThrow().getMetadata();
-		return loaded().filter(mod -> !alreadyRemoved.contains(mod.getId())).flatMap(mod -> mod.getDependencies().stream()
-				.filter(dependency -> dependency.getKind() == Kind.DEPENDS && hasId(removed, dependency.getModId()))
+		ModContainer removed = FabricLoader.getInstance().getModContainer(id).orElseThrow();
+		return FabricLoader.getInstance().getAllMods().stream().filter(mod -> !isInside(mod, removed)).map(ModContainer::getMetadata)
+				.filter(mod -> !alreadyRemoved.contains(mod.getId())).flatMap(mod -> mod.getDependencies().stream()
+				.filter(dependency -> dependency.getKind() == Kind.DEPENDS && hasId(removed.getMetadata(), dependency.getModId()))
 				.map(dependency -> new Conflict(mod, dependency))
 		).toList();
+	}
+
+	private static boolean isInside(ModContainer mod, ModContainer jar) {
+		return mod.getContainingMod().filter(parent -> parent == jar || isInside(parent, jar)).isPresent();
 	}
 
 	private static Stream<ModMetadata> loaded() {
@@ -51,7 +49,7 @@ public final class Compatibility {
 	}
 
 	/** What the added mods need and do not get, and what does not work together with them. */
-	private static List<Conflict> conflicts(List<ModMetadata> added, List<ModMetadata> all) {
+	public static List<Conflict> conflicts(List<ModMetadata> added, List<ModMetadata> all) {
 		return all.stream().flatMap(mod -> mod.getDependencies().stream()
 				.filter(dependency -> switch (dependency.getKind()) {
 					case DEPENDS -> !isMet(dependency, all) && (added.contains(mod) || added.stream().anyMatch(other -> hasId(other, dependency.getModId())));
@@ -62,7 +60,7 @@ public final class Compatibility {
 		).toList();
 	}
 
-	private static boolean isMet(ModDependency dependency, List<ModMetadata> mods) {
+	public static boolean isMet(ModDependency dependency, List<ModMetadata> mods) {
 		return mods.stream().anyMatch(mod -> hasId(mod, dependency.getModId()) && dependency.matches(mod.getVersion()));
 	}
 
