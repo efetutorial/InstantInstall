@@ -11,15 +11,13 @@
   },
   "environment": "client",
   "entrypoints": {
-    "client": ["instantinstall.InstantInstall"],
-    "modmenu": ["instantinstall.InstantInstall"]
+    "client": ["instantinstall.InstantInstall"]
   },
   "mixins": ["instant-install.mixins.json"],
   "depends": {
     "fabricloader": ">=0.20.1",
     "fabric-api": "*",
     "minecraft": "${minecraft}",
-    "modmenu": "*",
     "java": ">=${java}"
   }
 }
