@@ -83,7 +83,7 @@ final class ModSwitch {
 	private static boolean areSwitchable(Set<String> jars, Set<String> ids) throws IOException {
 		if (switchable.contains(ids)) return true;
 		NativeCore.prepare(); // for the inspection of mixins
-		if (MixinInspector.changeWorld(ids)) return false;
+		if (MixinInspector.areNeeded(ids)) return false;
 		Map<String, Path> files = ModsFolder.byId(ModsFolder.jars());
 		for (String jar : jars) if (files.containsKey(jar) && ModsFolder.read(files.get(jar)).hasWorldContent(ids)) return false;
 		switchable.add(ids);

@@ -20,11 +20,13 @@ import net.minecraft.world.level.storage.ValueOutput;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.Overwrite;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import org.spongepowered.asm.mixin.gen.Invoker;
+import org.spongepowered.asm.mixin.injection.Inject;
 
 import static modinjector.mixin.Injectors.values;
 
@@ -57,23 +59,30 @@ public final class MixinInspector {
 		return targets(mixin).stream().map(target -> inspect(mixin, target)).max(Comparator.naturalOrder()).orElse(Support.ANY_TIME);
 	}
 
-	/** Whether the open world depends on the mods: they change what keeps the world, or methods that save or load its objects. */
-	public static boolean changeWorld(Collection<String> mods) {
+	/** Whether the game keeps something that only works with the mods: objects of the open world or constants. */
+	public static boolean areNeeded(Collection<String> mods) {
 		try {
-			for (IMixinInfo mixin : MixinConfigs.usedMixins(mods)) if (changesWorld(MixinConfigs.nodeOf(mixin))) return true;
+			for (IMixinInfo mixin : MixinConfigs.usedMixins(mods)) if (isNeeded(MixinConfigs.nodeOf(mixin))) return true;
 			return false;
 		} catch (ReflectiveOperationException e) {
 			throw new IllegalStateException(e);
 		}
 	}
 
-	private static boolean changesWorld(ClassNode mixin) {
-		return addsEntityData(mixin) || changesSaves(mixin) || targets(mixin).stream().anyMatch(target -> changesWorld(mixin, target));
+	private static boolean isNeeded(ClassNode mixin) {
+		return addsEntityData(mixin) || changesSaves(mixin) || changesConstants(mixin) || targets(mixin).stream().anyMatch(target -> changesWorld(mixin, target));
 	}
 
 	private static boolean changesSaves(ClassNode node) {
 		return node.methods.stream().filter(method -> (method.access & Opcodes.ACC_ABSTRACT) == 0)
 				.anyMatch(method -> SAVED_DATA.stream().anyMatch(method.desc::contains));
+	}
+
+	/** Whether the mixin replaces a field in a lambda of a static block: what the lambda makes becomes a part of constants. */
+	private static boolean changesConstants(ClassNode mixin) {
+		return mixin.methods.stream().filter(method -> Injectors.changes(method, "lambda$static$")).flatMap(Injectors::annotations)
+				.filter(annotation -> !annotation.desc.equals(Type.getDescriptor(Inject.class)))
+				.flatMap(annotation -> values(annotation, "at").stream()).anyMatch(at -> values((AnnotationNode) at, "value").contains("FIELD"));
 	}
 
 	private static ClassNode read(byte[] bytecode, int flags) {
