@@ -55,6 +55,7 @@ import static modinjector.bytecode.Redefinitions.applyRedefinitions;
 import static modinjector.bytecode.Redefinitions.applyToMods;
 import static modinjector.bytecode.Redefinitions.collect;
 import static modinjector.bytecode.Redefinitions.discard;
+import static modinjector.bytecode.Redefinitions.runAfterChange;
 import static modinjector.bytecode.Reflection.field;
 import static modinjector.bytecode.Reflection.get;
 import static modinjector.bytecode.Reflection.invoke;
@@ -114,10 +115,12 @@ public final class Injector {
 				EventReplay events = new EventReplay();
 				boolean hasNewEntries = register(mods); // mixins are enabled last, otherwise the game would call them before the mod is ready
 				ConstructorHooks.run(ids);
+				runAfterChange(ResourceReload::expect);
 				applyRedefinitions();
 				ModClasses.activate(replaced, folder);
 				attempt(() -> Callbacks.turnOn(ids));
-				attempt(() -> catchUp(mods, ids, changed, events, hasNewEntries));
+				attempt(() -> catchUp(ids, changed, events));
+				attempt(() -> ResourceReload.run(mods, changed, hasNewEntries));
 				System.out.println("[Injector] Finished");
 				return true;
 			} catch (Throwable throwable) {
@@ -135,14 +138,13 @@ public final class Injector {
 	}
 
 	/** The mods work already, here they get what they have missed since the start of the game. An error can't undo the loading anymore. */
-	private static void catchUp(Map<ModCandidateImpl, Map<String, byte[]>> mods, Set<String> ids, Set<Class<?>> changed, EventReplay events, boolean hasNewEntries) throws ReflectiveOperationException {
+	private static void catchUp(Set<String> ids, Set<Class<?>> changed, EventReplay events) throws ReflectiveOperationException {
 		patchesApplied();
 		forgetAddedMethods();
 		for (Class<?> target : changed) expose(target);
 		Object client = Game.client();
 		((Executor) client).execute(() -> attempt(() -> SoundRestart.run(client, ids)));
 		events.run();
-		ResourceReload.run(mods, changed, hasNewEntries);
 	}
 
 	private static void start() throws Exception {

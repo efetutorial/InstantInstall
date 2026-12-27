@@ -5,6 +5,7 @@ import java.util.Set;
 
 import instantinstall.settings.Setting;
 import modinjector.game.Callbacks;
+import modinjector.game.ResourceReload;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
@@ -35,6 +36,10 @@ public final class CrashGuard {
 
 	private static synchronized boolean handle(Throwable error, long start) {
 		if (start <= lastTurnedOff) return true; // the mod was still on then
+		if (ResourceReload.isRunning()) {
+			logger.warn("A frame is skipped because a new mod still waits for its files: {}", error.toString());
+			return true;
+		}
 		Optional<String> culprit = Setting.TURN_OFF_CRASHING_MODS.isOn() ? NativeCore.culprit(error) : Optional.empty();
 		if (culprit.isEmpty()) return false;
 		logger.error("{} is turned off because of a crash", culprit.get(), error);
