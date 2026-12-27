@@ -246,7 +246,7 @@ public final class Injector {
 			changed.addAll(MixinConfigs.switchHooks(on, Hooks.ALL));
 			addDependentTargets(changed);
 			Map<ClassNode, List<MethodNode>> after = MixinConfigs.changedMixins();
-			Redefinitions.runAfterChange(() -> ResourceReload.redrawTerrain(changed));
+			Redefinitions.runAfterChange(() -> ResourceReload.redraw(changed));
 			BuiltClasses.change(before, after, restoreBefore, () -> rebuild(changed, Map.of()));
 			forgetAddedMethods();
 			for (Class<?> target : changed) expose(target);
