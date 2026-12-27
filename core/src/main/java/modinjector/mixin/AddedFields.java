@@ -45,6 +45,7 @@ public final class AddedFields {
 
 	static void add(String owner, FieldNode field) {
 		String key = owner + "." + field.name;
+		if ((field.access & Opcodes.ACC_STATIC) == 0) FieldCarriers.addOwner(owner);
 		if (field.value != null) addedDefaults.put(key, field.value);
 		if ((field.access & Opcodes.ACC_VOLATILE) != 0) volatileFields.add(key);
 	}

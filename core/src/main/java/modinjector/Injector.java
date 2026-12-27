@@ -25,6 +25,7 @@ import modinjector.game.ResourceReload;
 import modinjector.game.SoundRestart;
 import modinjector.mixin.AddedInterfaces;
 import modinjector.mixin.ConstructorHooks;
+import modinjector.mixin.FieldCarriers;
 import modinjector.mixin.FieldStorage;
 import modinjector.mixin.MethodOverrides;
 import modinjector.mixin.MixinConfigs;
@@ -194,7 +195,8 @@ public final class Injector {
 		rebuild(changed, code.configs());
 		createBridge();
 		openWrittenFields();
-		if (AddedInterfaces.hasWrapped() || !overriddenJdkNames().isEmpty()) watchChangedClasses();
+		FieldCarriers.create();
+		if (AddedInterfaces.hasWrapped() || !overriddenJdkNames().isEmpty() || !FieldCarriers.replaced().isEmpty()) watchChangedClasses();
 		if (AccessWideners.hasOpened()) deoptimizeReaders(new String[0]);
 		for (Class<?> target : changed) exposeAgain(target);
 		return changed;
