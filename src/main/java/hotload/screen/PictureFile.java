@@ -26,6 +26,19 @@ final class PictureFile {
 		double scale = Math.min(maxScale, Math.min((double) maxWidth / image.getWidth(), (double) maxHeight / image.getHeight()));
 		int width = Math.max(1, (int) (image.getWidth() * scale));
 		int height = Math.max(1, (int) (image.getHeight() * scale));
+		return resize(image, width, height);
+	}
+
+	/** Cuts off the sides that do not fit into the proportions. */
+	static BufferedImage readCover(byte[] file, int width, int height) throws IOException {
+		BufferedImage image = read(file);
+		int usedWidth = Math.clamp((long) image.getHeight() * width / height, 1, image.getWidth());
+		int usedHeight = Math.clamp((long) image.getWidth() * height / width, 1, image.getHeight());
+		BufferedImage middle = image.getSubimage((image.getWidth() - usedWidth) / 2, (image.getHeight() - usedHeight) / 2, usedWidth, usedHeight);
+		return resize(middle, width, height);
+	}
+
+	private static BufferedImage resize(BufferedImage image, int width, int height) {
 		while (image.getWidth() >= 2 * width && image.getHeight() >= 2 * height) { // the last step alone would skip pixels
 			image = scale(image, image.getWidth() / 2, image.getHeight() / 2);
 		}

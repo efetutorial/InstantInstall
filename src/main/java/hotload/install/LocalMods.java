@@ -97,7 +97,7 @@ final class LocalMods {
 			String icon = mod.getIconPath(ICON_SIZE).orElse(null);
 			return new Project(
 					"local:" + mod.getId(), mod.getId(), clean(mod.getName()), authors.isEmpty() ? null : clean(authors), clean(mod.getDescription()),
-					0, null, null, clean(mod.getVersion().getFriendlyString()), icon == null ? null : read(zip, icon)
+					0, null, null, null, null, clean(mod.getVersion().getFriendlyString()), icon == null ? null : read(zip, icon)
 			);
 		}
 	}

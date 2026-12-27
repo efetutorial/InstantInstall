@@ -41,14 +41,28 @@ final class Pictures {
 		this.loaded = loaded;
 	}
 
+	private interface Reader {
+
+		BufferedImage read(byte[] file, int guiScale) throws IOException;
+	}
+
 	/** Starts to load the picture if it is new. It keeps its proportions and does not become larger than this. */
 	Picture get(String url, int maxWidth, int maxHeight) {
-		return get(url, () -> download(url), maxWidth, maxHeight);
+		return get(url, () -> download(url), maxWidth, maxHeight, whole(maxWidth, maxHeight));
+	}
+
+	/** Fills all of this size. */
+	Picture cover(String url, int width, int height) {
+		return get(url, () -> download(url), width, height, (file, guiScale) -> PictureFile.readCover(file, width * guiScale, height * guiScale));
 	}
 
 	Picture icon(Project project, int size) {
 		byte[] local = project.icon();
-		return get(project.id(), () -> local == null ? download(project.iconUrl()) : CompletableFuture.completedFuture(local), size, size);
+		return get(project.id(), () -> local == null ? download(project.iconUrl()) : CompletableFuture.completedFuture(local), size, size, whole(size, size));
+	}
+
+	private static Reader whole(int maxWidth, int maxHeight) {
+		return (file, guiScale) -> PictureFile.read(file, maxWidth * guiScale, maxHeight * guiScale, guiScale / PIXELS_PER_UNIT);
 	}
 
 	/** Strange addresses fail in the background and not in the game. */
@@ -56,11 +70,11 @@ final class Pictures {
 		return CompletableFuture.supplyAsync(() -> Links.parse(url).orElseThrow(), reader).thenCompose(Modrinth::picture);
 	}
 
-	private Picture get(String id, Supplier<CompletableFuture<byte[]>> file, int maxWidth, int maxHeight) {
+	private Picture get(String id, Supplier<CompletableFuture<byte[]>> file, int maxWidth, int maxHeight, Reader format) {
 		int guiScale = minecraft.getWindow().getGuiScale();
 		return pictures.computeIfAbsent(List.of(id, maxWidth, maxHeight, guiScale), key -> {
 			Picture picture = new Picture(guiScale);
-			files.computeIfAbsent(id, k -> file.get()).thenApplyAsync(content -> read(content, maxWidth * guiScale, maxHeight * guiScale, guiScale / PIXELS_PER_UNIT), reader)
+			files.computeIfAbsent(id, k -> file.get()).thenApplyAsync(content -> read(content, format, guiScale), reader)
 					.whenCompleteAsync((image, error) -> {
 						if (error != null) logger.debug("Can't show the picture {}", id, error);
 						picture.finish(image);
@@ -70,9 +84,9 @@ final class Pictures {
 		});
 	}
 
-	private static BufferedImage read(byte[] file, int maxWidth, int maxHeight, double maxScale) {
+	private static BufferedImage read(byte[] file, Reader format, int guiScale) {
 		try {
-			return PictureFile.read(file, maxWidth, maxHeight, maxScale);
+			return format.read(file, guiScale);
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}
