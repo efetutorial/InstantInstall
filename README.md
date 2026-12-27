@@ -46,7 +46,7 @@ With most of them. Instant Install checks each mod first and tells you if it nee
 | adds blocks, items or mobs | After you agree, your world is saved and closed, the mod is loaded, and the world opens again. |
 | changes how Minecraft starts, like Iris or Lithium | It is downloaded and works after a restart. |
 
-No check is perfect, so **back up worlds you care about** before you add blocks or items to them.
+An open world is backed up before a mod adds blocks or items to it. You can turn that off in the settings.
 
 ## Performance
 
