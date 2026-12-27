@@ -26,7 +26,7 @@ import net.fabricmc.loader.impl.metadata.NestedJarEntry;
 import net.fabricmc.loader.impl.metadata.ParseMetadataException;
 
 /** A downloaded jar. */
-public record ModFile(String name, byte[] content, LoaderModMetadata metadata, List<ModFile> nested, Support support, boolean changesSaves) {
+public record ModFile(String name, byte[] content, LoaderModMetadata metadata, List<ModFile> nested, Support support, boolean changesWorld) {
 
 	/** Of a jar and of all that is in it. No mod is close to it, and the game usually has only 2-4 GB of memory. */
 	public static final long MAX_SIZE = 512 * 1024 * 1024;
@@ -54,7 +54,7 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 			Map<String, byte[]> inside = unpack(jar.getFile(), file, left);
 			if (inside.containsKey("fabric.mod.json")) nested.add(read(jar.getFile(), file, inside, left)); // Fabric ignores the others too
 		}
-		return new ModFile(name, content, metadata, nested, inspect(metadata, nested, files), changesSaves(files));
+		return new ModFile(name, content, metadata, nested, inspect(metadata, nested, files), changesWorld(metadata, files));
 	}
 
 	/** A small archive can unpack to more than fits into the memory. */
@@ -80,12 +80,13 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 	}
 
 	/**
-	 * Whether a running game can go on without the mods from this file: it has to be able to take them back, and the world must not lose data.
+	 * Whether a running game can go on without the mods from this file and take them back later. What they do at startup has happened already,
+	 * but objects of the open world must not miss anything.
 	 *
 	 * @param ids - other mods inside the file stay
 	 */
 	public boolean isSwitchable(Set<String> ids) {
-		if (ids.contains(id()) && (support != Support.ANY_TIME || changesSaves)) return false;
+		if (ids.contains(id()) && changesWorld) return false;
 		return nested.stream().allMatch(mod -> mod.isSwitchable(ids));
 	}
 
@@ -128,8 +129,11 @@ public record ModFile(String name, byte[] content, LoaderModMetadata metadata, L
 		return path.endsWith(".class") ? MixinInspector.inspect(content) : Support.ANY_TIME;
 	}
 
-	private static boolean changesSaves(Map<String, byte[]> files) {
-		return files.entrySet().stream().anyMatch(file -> file.getKey().endsWith(".class") && MixinInspector.changesSaves(file.getValue()));
+	private static boolean changesWorld(LoaderModMetadata metadata, Map<String, byte[]> files) {
+		Support known = knownMods.get(metadata.getId());
+		if (known != null) return known == Support.RESTART; // the others came back into an open world
+		return files.entrySet().stream().anyMatch(file -> WORLD_CONTENT.matcher(file.getKey()).matches()
+				|| file.getKey().endsWith(".class") && MixinInspector.changesWorld(file.getValue()));
 	}
 
 	/** Constants of a loaded enum can't be changed. */
