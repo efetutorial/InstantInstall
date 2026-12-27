@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 public enum Setting {
 
 	ASK_ABOUT_LIBRARIES,
+	BACK_UP_WORLD,
 	REOPEN_WORLD,
 	TURN_OFF_CRASHING_MODS;
 
