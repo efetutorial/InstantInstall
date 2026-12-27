@@ -113,6 +113,7 @@
   "instant-install.downloads": "↓ %s",
   "instant-install.downloading": "%s of %s",
   "instant-install.turned_off": "Turned off",
+  "instant-install.crashed": "Crashed",
   "instant-install.failed": "See the game log",
   "instant-install.problem": "Something went wrong, the reason is in the game log",
   "instant-install.loading_page": "Loading...",

@@ -100,6 +100,12 @@ public final class Installer {
 		return project.isMod() && isLoaded(project) ? State.INSTALLED : State.AVAILABLE; // a part of another mod can't be removed
 	}
 
+	/** Whether the mod is off now, but its file is still on. */
+	public static boolean hasCrashed(Project project) {
+		Library.Entry entry = Library.get(project);
+		return entry != null && entry.isOn() && NativeCore.hasCrashed(entry.modId());
+	}
+
 	/** Nothing if the mod is not being downloaded right now. */
 	public static Optional<Progress> progress(Project project) {
 		return Downloader.progress(project).filter(progress -> state(project) == State.WORKING);
