@@ -1,9 +1,7 @@
 package modinjector.mixin;
 
-import java.io.File;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -36,7 +34,6 @@ import org.spongepowered.asm.service.MixinService;
 import static modinjector.Environment.classLoader;
 import static modinjector.bytecode.ClassTools.bytesAfterMixins;
 import static modinjector.bytecode.ClassTools.findClass;
-import static modinjector.bytecode.ClassTools.printDebugClasses;
 import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.supertypes;
 import static modinjector.bytecode.Redefinitions.classBytes;
@@ -105,8 +102,6 @@ public final class MixinConfigs {
 		}
 		return result;
 	}
-
-	// MIXINS
 
 	/** Remembers mixins, their targetClasses and the interfaces they add. Returns the targetClasses. */
 	public static Set<Class<?>> collectMixins(List<byte[]> mixins) throws Exception {
@@ -186,7 +181,6 @@ public final class MixinConfigs {
 
 		for (Class<?> aClass : keys) {
 			byte[] before = classBytes(aClass);
-			if (printDebugClasses) Files.write(new File("before_us_mixins.class").toPath(), before);
 			Class<?> oldHandlers = handlersOf(Type.getInternalName(aClass));
 			redefineClass(aClass, postApply(readClass(before), readClass(bytesAfter.get(aClass))));
 			if (handlersOf(Type.getInternalName(aClass)) != oldHandlers) overrideInherited(aClass); // the same - no mod changes the class anymore

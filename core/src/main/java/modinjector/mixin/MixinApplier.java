@@ -1,7 +1,5 @@
 package modinjector.mixin;
 
-import java.io.File;
-import java.nio.file.Files;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -43,7 +41,6 @@ import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.bytecode.ClassTools.findTarget;
 import static modinjector.bytecode.ClassTools.isAccessible;
 import static modinjector.bytecode.ClassTools.loadClass;
-import static modinjector.bytecode.ClassTools.printDebugClasses;
 import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.toByteArray;
 import static modinjector.bytecode.CodeComparison.compareMethods;
@@ -105,9 +102,7 @@ public final class MixinApplier {
 		}
 
 		if (ModClasses.contains(after.name)) redirect(after, null, Collections.emptySet(), Collections.emptyMap()); // a mixin into a mod
-		byte[] bytes = toByteArray(after, true);
-		if (printDebugClasses) Files.write(new File("after_patched.class").toPath(), bytes);
-		return bytes;
+		return toByteArray(after, true);
 	}
 
 	/** Leaves in after only the methods of before. Fills moved with name + desc of the others, returns new names -> names from before. */
@@ -244,10 +239,8 @@ public final class MixinApplier {
 		guardWrappers(external);
 		ClassWriter cw = new KnotClassWriter(ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES);
 		external.accept(new ClassRemapper(cw, new SimpleRemapper(types)));
-		byte[] bytes = cw.toByteArray();
-		if (printDebugClasses) Files.write(new File(external.name.substring(external.name.lastIndexOf('/') + 1) + ".class").toPath(), bytes);
 
-		Class<?> result = loadClass(bytes);
+		Class<?> result = loadClass(cw.toByteArray());
 		System.out.println("[Injector] Loaded generated class " + external.name + " for " + owner);
 		return result;
 	}

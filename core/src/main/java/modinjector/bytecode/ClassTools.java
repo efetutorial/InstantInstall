@@ -21,8 +21,6 @@ import static modinjector.bytecode.Reflection.invoke;
 
 public final class ClassTools {
 
-	/** Turn on to get generated classes as files in the folder of the game. */
-	public static final boolean printDebugClasses = false;
 	/** The major version of a class file, the upper half of ClassNode.version is the minor one. */
 	private static final int MAJOR_VERSION_MASK = 0xFFFF;
 
