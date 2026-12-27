@@ -11,8 +11,6 @@ import java.util.function.BiFunction;
 
 public final class Bridge {
 
-	// BRIDGE
-
 	/**
 	 * The JDK does not see Knot classes, so everything below that starts with "bridge" is copied to a new class in java.lang.
 	 * Only classes of java.base can be used here.
@@ -88,15 +86,17 @@ public final class Bridge {
 		array[index] = object == value || !array.getClass().getComponentType().isInstance(object) ? value : object;
 	}
 
+	/** Whether mixins have added members to the class. */
+	public static boolean bridgeHasAdded(Class<?> target) {
+		Class<?>[] holders = bridgeHolders;
+		for (int i = 0; i < holders.length; i += 2) if (holders[i + 1] == target) return true;
+		return false;
+	}
+
 	/** The reverse of {@link #bridgeOwner}: annotations have to be parsed with the constant pool of the real class. */
 	public static Class<?> bridgeHolder(Class<?> declaring, Object member) {
-		Class<?>[] holders = bridgeHolders;
-		for (int i = 0; i < holders.length; i += 2) {
-			if (holders[i + 1] != declaring) continue;
-			Object holder = bridgeUnreflect.apply(null, member);
-			return holder == null ? declaring : (Class<?>) holder;
-		}
-		return declaring;
+		Object holder = bridgeHasAdded(declaring) ? bridgeUnreflect.apply(null, member) : null;
+		return holder == null ? declaring : (Class<?>) holder;
 	}
 
 	public static Class<?> bridgeOwner(Class<?> declaring) {
@@ -107,21 +107,13 @@ public final class Bridge {
 
 	/** null - an ordinary member, the JDK can handle it. */
 	public static MethodHandle bridgeUnreflect(MethodHandles.Lookup lookup, Member member, boolean isSetter) {
-		Class<?> owner = member.getDeclaringClass();
-		Class<?>[] holders = bridgeHolders;
-		for (int i = 0; i < holders.length; i += 2) {
-			if (holders[i + 1] == owner) return (MethodHandle) bridgeUnreflect.apply(new Object[] {lookup, isSetter}, member);
-		}
-		return null;
+		if (!bridgeHasAdded(member.getDeclaringClass())) return null;
+		return (MethodHandle) bridgeUnreflect.apply(new Object[] {lookup, isSetter}, member);
 	}
 
 	public static VarHandle bridgeVarHandle(MethodHandles.Lookup lookup, Member member) {
-		Class<?> owner = member.getDeclaringClass();
-		Class<?>[] holders = bridgeHolders;
-		for (int i = 0; i < holders.length; i += 2) {
-			if (holders[i + 1] == owner) return (VarHandle) bridgeUnreflect.apply(new Object[] {lookup, null}, member);
-		}
-		return null;
+		if (!bridgeHasAdded(member.getDeclaringClass())) return null;
+		return (VarHandle) bridgeUnreflect.apply(new Object[] {lookup, null}, member);
 	}
 
 	public static VarHandle bridgeFindVarHandle(MethodHandles.Lookup lookup, Class<?> owner, String name) {
@@ -130,11 +122,8 @@ public final class Bridge {
 	}
 
 	public static Field bridgeFindField(Class<?> owner, String name) {
-		Class<?>[] holders = bridgeHolders;
-		for (int i = 0; i < holders.length; i += 2) {
-			if (holders[i + 1] != owner) continue;
-			for (Field field : owner.getDeclaredFields()) if (field.getName().equals(name)) return field;
-		}
+		if (!bridgeHasAdded(owner)) return null;
+		for (Field field : owner.getDeclaredFields()) if (field.getName().equals(name)) return field;
 		return null;
 	}
 

@@ -11,9 +11,9 @@ import java.util.regex.Pattern;
 import net.fabricmc.loader.impl.discovery.ModCandidateImpl;
 
 import static modinjector.bytecode.ClassTools.findClass;
-import static modinjector.game.EventReplay.attempt;
-import static modinjector.game.Game.get;
-import static modinjector.game.Game.invoke;
+import static modinjector.bytecode.Reflection.get;
+import static modinjector.bytecode.Reflection.invoke;
+import static modinjector.game.Game.attempt;
 
 /** Reloads resources in the background: unlike F3 + T, the game stays on the screen. */
 public final class ResourceReload {
@@ -28,7 +28,7 @@ public final class ResourceReload {
 		boolean hasData = false, hasAssets = hasNewEntries;
 		for (Map<String, byte[]> files : mods.values()) {
 			for (String name : files.keySet()) {
-				hasData |= name.startsWith("data/") && !name.endsWith("/");
+				hasData |= name.startsWith("data/");
 				hasAssets |= PREPARED.matcher(name).matches();
 			}
 		}

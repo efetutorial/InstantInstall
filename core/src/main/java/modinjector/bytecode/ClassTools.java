@@ -6,10 +6,9 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.security.CodeSource;
 import java.util.Set;
-import java.util.function.Consumer;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import modinjector.mods.ModClasses;
-import modinjector.redirect.ReflectionPatcher;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
@@ -18,36 +17,35 @@ import org.objectweb.asm.tree.ClassNode;
 
 import static modinjector.Environment.classLoader;
 import static modinjector.Environment.trusted;
+import static modinjector.bytecode.Reflection.get;
+import static modinjector.bytecode.Reflection.invoke;
 
 public final class ClassTools {
 
-	/** Turn on to get generated classes as files in the folder of the game. */
-	public static final boolean printDebugClasses = false;
 	/** The major version of a class file, the upper half of ClassNode.version is the minor one. */
 	private static final int MAJOR_VERSION_MASK = 0xFFFF;
+	private static final AtomicInteger names = new AtomicInteger();
 
-	/** Defines classes in Knot. A class that is already loaded (like an inner class of a mixin of the previous mod) stays as it is. */
-	public static void loadClasses(byte[][] classes, Consumer<Class<?>> loadedCallback) throws Exception {
-		ClassLoader loader = ClassTools.class.getClassLoader();
-		Method define = loader.getClass().getMethod("defineClassFwd", String.class, byte[].class, int.class, int.class, CodeSource.class);
+	/**
+	 * Defines a class in Knot. If it is already loaded (like an inner class of a mixin of the previous mod), it stays as it is.
+	 *
+	 * @return null for support of a mod that is not installed
+	 */
+	public static Class<?> loadClass(byte[] bytecode) throws Exception {
+		Method define = classLoader.getClass().getMethod("defineClassFwd", String.class, byte[].class, int.class, int.class, CodeSource.class);
 		define.setAccessible(true);
-
-		for (byte[] bytecode : classes) {
+		try {
+			return (Class<?>) define.invoke(classLoader, null, bytecode, 0, bytecode.length, null);
+		} catch (InvocationTargetException e) {
 			String name = new ClassReader(bytecode).getClassName();
-			Class<?> clazz;
-			try {
-				clazz = (Class<?>) define.invoke(loader, null, bytecode, 0, bytecode.length, null);
-			} catch (InvocationTargetException e) {
-				Throwable cause = e.getCause();
-				if (cause instanceof NoClassDefFoundError) { // support of a mod that is not installed
-					System.out.println("[Injector] Skipped " + name + ", it needs " + cause.getMessage());
-					continue;
-				}
-				boolean isDuplicate = cause instanceof LinkageError && String.valueOf(cause.getMessage()).contains("attempted duplicate");
-				if (!isDuplicate) throw new Exception("Can't load " + name, cause);
-				clazz = findClass(name);
+			Throwable cause = e.getCause();
+			if (cause instanceof NoClassDefFoundError) {
+				System.out.println("[Injector] Skipped " + name + ", it needs " + cause.getMessage());
+				return null;
 			}
-			if (loadedCallback != null) loadedCallback.accept(clazz);
+			boolean isDuplicate = cause instanceof LinkageError && String.valueOf(cause.getMessage()).contains("attempted duplicate");
+			if (!isDuplicate) throw new Exception("Can't load " + name, cause);
+			return findClass(name);
 		}
 	}
 
@@ -64,11 +62,13 @@ public final class ClassTools {
 	}
 
 	/** Bytecode of a class of the game after all mixins, as Knot would load it. */
-	public static byte[] bytesAfterMixins(Object knotClassDelegate, String className) throws ReflectiveOperationException {
-		Method getBytes = knotClassDelegate.getClass().getDeclaredMethod("getPostMixinClassByteArray", String.class, boolean.class);
-		getBytes.setAccessible(true);
-		// true is only used for a Log4j class, see MinecraftGameProvider.setupLogHandler
-		return (byte[]) getBytes.invoke(knotClassDelegate, className, false);
+	public static byte[] bytesAfterMixins(String className) throws ReflectiveOperationException {
+		return (byte[]) invoke(get(classLoader, "delegate"), "getPostMixinClassByteArray", className, false); // true is only used for a Log4j class, see MinecraftGameProvider.setupLogHandler
+	}
+
+	/** The class as it is in the game, without mixins. */
+	public static ClassNode classBeforeMixins(Class<?> clazz) throws ReflectiveOperationException {
+		return readClass((byte[]) invoke(get(classLoader, "delegate"), "getPreMixinClassByteArray", clazz.getName(), true));
 	}
 
 	public static Class<?> findTarget(String internalName) {
@@ -79,7 +79,7 @@ public final class ClassTools {
 		}
 	}
 
-	/** Unlike getDeclaredMethods, does not show the methods added by mods, see {@link ReflectionPatcher#expose}. */
+	/** Methods that the class really has, getDeclaredMethods also shows the ones added by mods. */
 	public static Method[] declaredMethods(Class<?> clazz) {
 		try {
 			MethodType type = MethodType.methodType(Method[].class, boolean.class);
@@ -110,6 +110,11 @@ public final class ClassTools {
 
 	public static Class<?> findClass(String internalName) throws ClassNotFoundException {
 		return Class.forName(internalName.replace('/', '.'), false, classLoader);
+	}
+
+	/** For a generated class or file. A mod can be loaded several times, so a name must never repeat. */
+	public static String newName(String prefix) {
+		return "modinjector/generated/" + prefix + "_" + names.incrementAndGet();
 	}
 
 	/** Whether the static initializer has run already. */
