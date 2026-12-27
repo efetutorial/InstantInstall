@@ -40,6 +40,9 @@ final class Initializers {
 	/** targetClass -> static block after mixins were applied last time: its tail has already been executed. */
 	private static final Map<String, MethodNode> appliedInitializers = Rollback.map();
 
+	/** targetClass -> what mixins have added to its static block, until it runs. */
+	private static final Map<String, Method> tails = Rollback.map();
+
 	private static final Set<Integer> ZEROS = Set.of(Opcodes.ACONST_NULL, Opcodes.ICONST_0, Opcodes.LCONST_0, Opcodes.FCONST_0, Opcodes.DCONST_0);
 	private static final String INITIALIZER = "initializer$tail";
 	private static final String FIELDS_INITIALIZER = "initializer$fields$";
@@ -172,10 +175,25 @@ final class Initializers {
 	 *
 	 * @param handlers - the generated class with the extracted code
 	 */
-	static void run(String owner, Class<?> handlers) throws ReflectiveOperationException {
+	static void collect(String owner, Class<?> handlers) throws ReflectiveOperationException {
 		for (Method m : handlers.getMethods()) {
-			if (m.getName().equals(INITIALIZER)) m.invoke(null);
+			if (m.getName().equals(INITIALIZER)) tails.put(owner, m);
 			if (m.getName().startsWith(FIELDS_INITIALIZER)) AddedFields.addInitializer(owner, m);
 		}
 	}
+	/** Runs added parts of static blocks in the order of the JVM: the classes that a block mentions are initialized before it goes on. */
+	static void runTails() throws ReflectiveOperationException {
+		for (String owner : List.copyOf(tails.keySet())) runTail(owner);
+	}
+
+	private static void runTail(String owner) throws ReflectiveOperationException {
+		Method tail = tails.remove(owner);
+		if (tail == null) return;
+		for (AbstractInsnNode insn : appliedInitializers.get(owner).instructions) {
+			if (insn instanceof FieldInsnNode field) runTail(field.owner);
+			if (insn instanceof MethodInsnNode call) runTail(call.owner);
+		}
+		tail.invoke(null);
+	}
+
 }

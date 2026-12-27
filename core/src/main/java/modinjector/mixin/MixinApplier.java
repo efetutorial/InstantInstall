@@ -104,7 +104,7 @@ public final class MixinApplier {
 			defineInnerClasses(external, target, types);
 			handlers.put(after.name, defineStatics(external, target, types));
 			redirect(after, target, Collections.emptySet(), types);
-			Initializers.run(after.name, handlers.get(after.name));
+			Initializers.collect(after.name, handlers.get(after.name));
 		}
 
 		if (ModClasses.contains(after.name)) redirect(after, null, Collections.emptySet(), Collections.emptyMap()); // a mixin into a mod
