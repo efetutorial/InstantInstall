@@ -28,6 +28,7 @@ import modinjector.mixin.BuiltClasses;
 import modinjector.mixin.ConstructorHooks;
 import modinjector.mixin.FieldCarriers;
 import modinjector.mixin.FieldStorage;
+import modinjector.mixin.Hooks;
 import modinjector.mixin.MethodOverrides;
 import modinjector.mixin.MixinConfigs;
 import modinjector.mods.ClassRenamer;
@@ -40,6 +41,7 @@ import modinjector.redirect.CodeRedirector;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
 import net.fabricmc.loader.impl.discovery.ModCandidateImpl;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
 import org.spongepowered.asm.launch.GlobalProperties;
 import org.spongepowered.asm.mixin.Mixins;
 
@@ -217,7 +219,7 @@ public final class Injector {
 	 */
 	public static void turnOffBroken(Collection<String> mods) {
 		synchronized (Environment.class) {
-			switchHooks(mods, Set.of());
+			switchHooks(mods, Hooks.NONE, Set.of());
 			attempt(() -> Callbacks.turnOff(mods, true));
 			System.out.println("[Injector] Turned off " + mods);
 		}
@@ -226,7 +228,7 @@ public final class Injector {
 	/** Mods that go off are ready to come back: they still get events about the world. */
 	public static void switchMods(Collection<String> off, Collection<String> on) {
 		synchronized (Environment.class) {
-			switchHooks(off, on);
+			switchHooks(off, Hooks.IN_CONSTRUCTORS, on);
 			attempt(() -> Callbacks.turnOff(off, false));
 			attempt(() -> Callbacks.turnOn(on));
 			System.out.println("[Injector] Turned off " + off + ", turned on " + on);
@@ -234,24 +236,25 @@ public final class Injector {
 	}
 
 	/** All classes change at the same moment. If anything goes wrong before it, nothing changes. */
-	private static void switchHooks(Collection<String> off, Collection<String> on) {
+	private static void switchHooks(Collection<String> off, Hooks kept, Collection<String> on) {
 		Runnable rollback = () -> {}, restoreBefore = BuiltClasses.snapshot();
 		try {
 			collect();
 			rollback = snapshot();
-			Set<ClassNode> before = MixinConfigs.mixinsWithoutHooks();
-			Set<Class<?>> changed = MixinConfigs.switchHooks(off, false);
-			changed.addAll(MixinConfigs.switchHooks(on, true));
+			Map<ClassNode, List<MethodNode>> before = MixinConfigs.changedMixins();
+			Set<Class<?>> changed = MixinConfigs.switchHooks(off, kept);
+			changed.addAll(MixinConfigs.switchHooks(on, Hooks.ALL));
 			addDependentTargets(changed);
-			Set<ClassNode> after = MixinConfigs.mixinsWithoutHooks();
+			Map<ClassNode, List<MethodNode>> after = MixinConfigs.changedMixins();
+			Redefinitions.runAfterChange(() -> ResourceReload.redrawTerrain(changed));
 			BuiltClasses.change(before, after, restoreBefore, () -> rebuild(changed, Map.of()));
 			forgetAddedMethods();
 			for (Class<?> target : changed) expose(target);
 		} catch (Throwable e) {
 			restoreBefore.run();
 			rollback.run();
-			attempt(() -> MixinConfigs.switchHooks(off, true));
-			attempt(() -> MixinConfigs.switchHooks(on, false));
+			attempt(() -> MixinConfigs.switchHooks(off, Hooks.ALL));
+			attempt(() -> MixinConfigs.switchHooks(on, kept));
 			throw ClassTools.<RuntimeException>sneaky(e);
 		} finally {
 			discard();
