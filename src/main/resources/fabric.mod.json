@@ -1,19 +1,19 @@
 {
   "schemaVersion": 1,
-  "id": "hotload",
+  "id": "instant-install",
   "version": "${version}",
-  "name": "Hotload",
+  "name": "Instant Install",
   "description": "In-game mod installer: download mods from Modrinth and use them right away, without restarting the game.",
   "license": "GPL-3.0-only",
   "contact": {
-    "sources": "https://github.com/efetutorial/Hotload"
+    "sources": "https://github.com/efetutorial/InstantInstall"
   },
   "environment": "client",
   "entrypoints": {
-    "client": ["hotload.Hotload"],
-    "modmenu": ["hotload.Hotload"]
+    "client": ["instantinstall.InstantInstall"],
+    "modmenu": ["instantinstall.InstantInstall"]
   },
-  "mixins": ["hotload.mixins.json"],
+  "mixins": ["instant-install.mixins.json"],
   "depends": {
     "fabricloader": ">=0.20.1",
     "fabric-api": "*",
