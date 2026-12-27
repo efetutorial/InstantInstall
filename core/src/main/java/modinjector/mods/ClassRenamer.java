@@ -16,12 +16,12 @@ import net.fabricmc.loader.impl.metadata.ParseMetadataException;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
-import org.objectweb.asm.Type;
 import org.objectweb.asm.commons.ClassRemapper;
 import org.objectweb.asm.commons.Remapper;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.util.Annotations;
 
 /**
  * Moves all classes of a mod to another folder: the JVM can't unload the old version of the mod, so their names are taken.
@@ -55,7 +55,6 @@ public final class ClassRenamer extends Remapper {
 		return className.startsWith(FOLDER) ? className.substring(0, className.indexOf('/')) : "";
 	}
 
-	/** @return the jar with the new names */
 	public static byte[] rename(byte[] jar, String folder) throws IOException, ParseMetadataException {
 		ClassRenamer renamer = new ClassRenamer(folder);
 		renamer.collectAll(jar);
@@ -96,36 +95,27 @@ public final class ClassRenamer extends Remapper {
 
 		for (String name = node.name; name.contains("/"); name = name.substring(0, name.lastIndexOf('/'))) names.add(name);
 		if (!ModReader.isMixin(bytecode)) return;
-		for (FieldNode field : node.fields) if ((field.access & Opcodes.ACC_PRIVATE) != 0 && !isShadow(field)) fields.add(node.name + "." + field.name);
-	}
-
-	private static boolean isShadow(FieldNode field) {
-		return field.visibleAnnotations != null
-				&& field.visibleAnnotations.stream().anyMatch(annotation -> annotation.desc.equals(Type.getDescriptor(Shadow.class)));
-	}
-
-	private void write(ZipOutputStream zip, String name, byte[] content) throws IOException, ParseMetadataException {
-		if (isClass(name)) {
-			ClassWriter writer = new ClassWriter(0);
-			new ClassReader(content).accept(new ClassRemapper(writer, this), 0);
-			add(zip, folder + "/" + name, writer.toByteArray());
-		} else if (isNewMod(name, content)) {
-			add(zip, name, renameAll(content));
-		} else if (name.startsWith(SERVICES)) {
-			add(zip, SERVICES + rename(name.substring(SERVICES.length())), rename(content));
-		} else {
-			boolean isAsset = name.startsWith("assets/") || name.startsWith("data/");
-			add(zip, name, name.endsWith(".json") && !isAsset ? rename(content) : content);
+		for (FieldNode field : node.fields) {
+			boolean isAdded = (field.access & Opcodes.ACC_PRIVATE) != 0 && Annotations.getVisible(field, Shadow.class) == null;
+			if (isAdded) fields.add(node.name + "." + field.name);
 		}
 	}
 
-	private static void add(ZipOutputStream zip, String name, byte[] content) throws IOException {
+	private void write(ZipOutputStream zip, String name, byte[] content) throws IOException, ParseMetadataException {
+		boolean isService = name.startsWith(SERVICES), isAsset = name.startsWith("assets/") || name.startsWith("data/");
+		if (isClass(name)) {
+			ClassWriter writer = new ClassWriter(0);
+			new ClassReader(content).accept(new ClassRemapper(writer, this), 0);
+			content = writer.toByteArray();
+			name = folder + "/" + name;
+		} else if (isNewMod(name, content)) {
+			content = renameAll(content);
+		} else if (isService || name.endsWith(".json") && !isAsset) {
+			content = rename(new String(content, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
+			if (isService) name = SERVICES + rename(name.substring(SERVICES.length()));
+		}
 		zip.putNextEntry(new ZipEntry(name));
 		zip.write(content);
-	}
-
-	private byte[] rename(byte[] text) {
-		return rename(new String(text, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
 	}
 
 	private String rename(String text) {

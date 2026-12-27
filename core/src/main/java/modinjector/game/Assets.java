@@ -16,7 +16,6 @@ import static modinjector.bytecode.Reflection.create;
 import static modinjector.bytecode.Reflection.field;
 import static modinjector.bytecode.Reflection.get;
 import static modinjector.bytecode.Reflection.invoke;
-import static modinjector.game.Game.attempt;
 
 public final class Assets {
 
@@ -35,7 +34,7 @@ public final class Assets {
 			String packs = "net/minecraft/server/packs/";
 			Object client = Game.client(), manager = invoke(client, "getResourceManager");
 			Object resources = get(manager, "resources");
-			Rollback.add(() -> attempt(() -> field(manager.getClass(), "resources").set(manager, resources)));
+			Rollback.add(() -> Game.attempt(() -> field(manager.getClass(), "resources").set(manager, resources)));
 			List<Object> opened = new ArrayList<>(((Stream<?>) invoke(manager, "listPacks")).toList());
 			for (ModCandidateImpl mod : added) {
 				Object title = invoke(findClass("net/minecraft/network/chat/Component"), "literal", mod.getMetadata().getName());
@@ -52,7 +51,7 @@ public final class Assets {
 			List<String> codes = code.equals("en_us") ? List.of(code) : List.of("en_us", code);
 			Class<?> language = findClass("net/minecraft/locale/Language");
 			Object current = invoke(language, "getInstance"), isRightToLeft = invoke(current, "isDefaultRightToLeft");
-			Rollback.add(() -> attempt(() -> invoke(language, "inject", current)));
+			Rollback.add(() -> Game.attempt(() -> invoke(language, "inject", current)));
 			invoke(language, "inject", invoke(findClass("net/minecraft/client/resources/language/ClientLanguage"), "loadFrom", manager, codes, isRightToLeft));
 		} catch (Throwable e) {
 			System.out.println("[Injector] Assets will appear after F3 + T: " + e);

@@ -74,15 +74,10 @@ public final class LateRegistration {
 			if (keys[i] == key || !invoke(keys[i], "getName").equals(name)) continue;
 			old = keys[i]; // of the previous version of the mod
 			keys[i] = key;
-			registeredKeys().remove(old);
+			((List<?>) get(findClass(KEYS), "MODDED_KEY_BINDINGS")).remove(old);
 		}
 		setField(field(options.getClass(), "keyMappings"), options, invoke(findClass(KEYS), "process", (Object) keys));
 		SavedKeys.add(name, key, old);
-	}
-
-	@SuppressWarnings("unchecked")
-	private static List<Object> registeredKeys() throws ReflectiveOperationException {
-		return (List<Object>) get(findClass(KEYS), "MODDED_KEY_BINDINGS");
 	}
 
 	/** If the mod fails, its keys disappear. A key replaces the old one with its name already when it is created. */
@@ -90,7 +85,7 @@ public final class LateRegistration {
 		if (Game.client() == null) return;
 		Object options = get(Game.client(), "options"), keys = ((Object[]) get(options, "keyMappings")).clone();
 		Rollback.add(Rollback.snapshot((Map<?, ?>) get(findClass(KEY), "ALL")));
-		Rollback.add(Rollback.snapshot(registeredKeys()));
+		Rollback.add(Rollback.snapshot((List<?>) get(findClass(KEYS), "MODDED_KEY_BINDINGS")));
 		Rollback.add(() -> attempt(() -> {
 			setField(field(options.getClass(), "keyMappings"), options, keys);
 			invoke(findClass(KEY), "resetMapping");

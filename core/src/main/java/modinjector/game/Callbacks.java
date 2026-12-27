@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.function.Consumer;
 
 import modinjector.mods.ModClasses;
@@ -35,17 +36,12 @@ public final class Callbacks {
 	private static final String EVENTS = "net/fabricmc/fabric/impl/base/event/EventFactoryImpl";
 	private static final String HUD_LAYER = "net/fabricmc/fabric/impl/client/rendering/hud/HudLayer$1"; // the only implementation
 
-	private static final Set<String> off = ConcurrentHashMap.newKeySet();
+	private static final Set<String> off = new CopyOnWriteArraySet<>(Set.of(ModClasses.INACTIVE));
 	/** Mods that are off because of an error. */
-	private static final Set<String> broken = ConcurrentHashMap.newKeySet();
+	private static final Set<String> broken = new CopyOnWriteArraySet<>(Set.of(ModClasses.INACTIVE));
 	/** Layer of the HUD -> id of its mod, an empty string for parts of the game. They are drawn in every frame, and looking it up is slow. */
 	private static final Map<Object, String> layers = new ConcurrentHashMap<>();
 	private static boolean isPrepared;
-
-	static {
-		off.add(ModClasses.INACTIVE);
-		broken.add(ModClasses.INACTIVE);
-	}
 
 	public static void turnOff(Collection<String> mods, boolean areBroken) throws ReflectiveOperationException {
 		prepare();
