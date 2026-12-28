@@ -12,7 +12,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CopyOnWriteArraySet;
-import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -154,7 +153,7 @@ public final class Injector {
 		forgetAddedMethods();
 		for (Class<?> target : changed) expose(target);
 		Object client = Game.client();
-		((Executor) client).execute(() -> attempt(() -> SoundRestart.run(client, ids)));
+		Game.execute(() -> attempt(() -> SoundRestart.run(client, ids)));
 		events.run();
 	}
 
