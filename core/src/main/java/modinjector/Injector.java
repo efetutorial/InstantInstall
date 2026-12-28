@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 
 import modinjector.bytecode.ClassTools;
 import modinjector.bytecode.Redefinitions;
+import modinjector.game.Assets;
 import modinjector.game.Callbacks;
 import modinjector.game.EventReplay;
 import modinjector.game.Game;
@@ -119,6 +120,7 @@ public final class Injector {
 				boolean hasNewEntries = register(mods); // mixins are enabled last, otherwise the game would call them before the mod is ready
 				ConstructorHooks.run(ids);
 				runAfterChange(ResourceReload::expect);
+				if (Assets.needsLanguageReload(changed)) runAfterChange(Assets::reloadLanguage);
 				applyRedefinitions();
 				ModClasses.activate(replaced, folder);
 				attempt(() -> Callbacks.turnOn(ids));
