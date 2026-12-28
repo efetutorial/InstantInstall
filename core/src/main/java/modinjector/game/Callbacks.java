@@ -82,6 +82,7 @@ public final class Callbacks {
 	}
 
 	private static void filterListeners(MethodNode method) {
+		if (!method.name.equals("update") && !method.name.startsWith("lambda$")) return;
 		List<FieldInsnNode> uses = new ArrayList<>();
 		for (AbstractInsnNode insn : method.instructions) if (insn instanceof FieldInsnNode field && field.name.equals("handlers")) uses.add(field);
 		if (uses.stream().anyMatch(insn -> insn.getOpcode() == Opcodes.PUTFIELD)) return; // the method adds listeners, it needs all of them

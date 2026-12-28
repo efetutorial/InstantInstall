@@ -24,6 +24,8 @@ import modinjector.mixin.AddedInterfaces;
 import modinjector.mixin.MixinConfigs;
 import modinjector.mods.ModClasses;
 import modinjector.mods.TypeNames;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.commons.SimpleRemapper;
@@ -69,6 +71,100 @@ public final class Linker {
 			if (findConverted(type, value) != null) return i;
 		}
 		return found;
+	}
+
+	/** Bootstrap for lambdas implementing an erased (inaccessible) functional interface. */
+	public static CallSite lambda(MethodHandles.Lookup ignored, String name, MethodType type,
+			String samName, String samDesc, MethodHandle impl, String instantiatedDesc, Object... extras) throws Throwable {
+		Class<?> sam = findClass(samName);
+		MethodType samType = MethodType.fromMethodDescriptorString(samDesc, classLoader);
+		MethodType instantiatedType = MethodType.fromMethodDescriptorString(instantiatedDesc, classLoader);
+		List<String> interfaces = new ArrayList<>();
+		interfaces.add(samName);
+		List<String> bridges = new ArrayList<>();
+		for (Object extra : extras) {
+			String value = (String) extra;
+			if (value.startsWith("(")) bridges.add(value);
+			else interfaces.add(value);
+		}
+
+		MethodHandle ctor = lambdaConstructor(sam, interfaces, name, samDesc, bridges);
+		int captured = type.parameterCount();
+		MethodHandle converted = convertArguments(impl);
+		List<Class<?>> capturedTypes = capturedTypes(converted, type, captured);
+		MethodHandle adapted = converted.asType(instantiatedType.insertParameterTypes(0, capturedTypes))
+				.asType(samType.insertParameterTypes(0, capturedTypes));
+		if (captured == 0) {
+			return new ConstantCallSite(MethodHandles.constant(type.returnType(), ctor.invoke(adapted)));
+		}
+		MethodType makeType = MethodType.methodType(Object.class, MethodHandle.class, MethodHandle.class, Object[].class);
+		MethodHandle factory = MethodHandles.lookup().findStatic(Linker.class, "makeLambda", makeType)
+				.bindTo(ctor).bindTo(adapted).asCollector(Object[].class, captured);
+		return new ConstantCallSite(factory.asType(type));
+	}
+
+	private static List<Class<?>> capturedTypes(MethodHandle impl, MethodType factoryType, int captured) {
+		MethodType implType = impl.type();
+		boolean fitsFixed = captured <= implType.parameterCount() && (!impl.isVarargsCollector() || captured < implType.parameterCount());
+		return (fitsFixed ? implType : factoryType).parameterList().subList(0, captured);
+	}
+
+	private static Object makeLambda(MethodHandle ctor, MethodHandle impl, Object... captured) throws Throwable {
+		return ctor.invoke(MethodHandles.insertArguments(impl, 0, captured));
+	}
+
+	/** Defines a hidden nestmate of sam so even private and package-private functional interfaces can be implemented. */
+	private static MethodHandle lambdaConstructor(Class<?> sam, List<String> interfaces, String methodName,
+			String samDesc, List<String> bridges) throws ReflectiveOperationException {
+		Class<?> nest = sam;
+		if (nest.getClassLoader() != classLoader) {
+			for (String itf : interfaces) {
+				Class<?> candidate = findClass(itf);
+				if (candidate.getClassLoader() == classLoader) {
+					nest = candidate;
+					break;
+				}
+			}
+		}
+		String className = Type.getInternalName(nest) + "$Lambda";
+		String handleDesc = Type.getDescriptor(MethodHandle.class);
+		ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+		cw.visit(Opcodes.V17, Opcodes.ACC_FINAL | Opcodes.ACC_SYNTHETIC, className, null, "java/lang/Object", interfaces.toArray(new String[0]));
+		cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "target", handleDesc, null, null).visitEnd();
+
+		MethodVisitor init = cw.visitMethod(0, "<init>", "(" + handleDesc + ")V", null, null);
+		init.visitCode();
+		init.visitVarInsn(Opcodes.ALOAD, 0);
+		init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+		init.visitVarInsn(Opcodes.ALOAD, 0);
+		init.visitVarInsn(Opcodes.ALOAD, 1);
+		init.visitFieldInsn(Opcodes.PUTFIELD, className, "target", handleDesc);
+		init.visitInsn(Opcodes.RETURN);
+		init.visitMaxs(0, 0);
+		init.visitEnd();
+
+		emitLambdaMethod(cw, className, handleDesc, methodName, samDesc, true);
+		for (String bridge : bridges) emitLambdaMethod(cw, className, handleDesc, methodName, bridge, false);
+		cw.visitEnd();
+
+		MethodHandles.Lookup hidden = lookupIn(nest).defineHiddenClass(cw.toByteArray(), true, MethodHandles.Lookup.ClassOption.NESTMATE);
+		return hidden.findConstructor(hidden.lookupClass(), MethodType.methodType(void.class, MethodHandle.class));
+	}
+
+	private static void emitLambdaMethod(ClassWriter cw, String className, String handleDesc, String name, String desc, boolean exact) {
+		MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, name, desc, null, null);
+		mv.visitCode();
+		mv.visitVarInsn(Opcodes.ALOAD, 0);
+		mv.visitFieldInsn(Opcodes.GETFIELD, className, "target", handleDesc);
+		int slot = 1;
+		for (Type arg : Type.getArgumentTypes(desc)) {
+			mv.visitVarInsn(arg.getOpcode(Opcodes.ILOAD), slot);
+			slot += arg.getSize();
+		}
+		mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, Type.getInternalName(MethodHandle.class), exact ? "invokeExact" : "invoke", desc, false);
+		mv.visitInsn(Type.getReturnType(desc).getOpcode(Opcodes.IRETURN));
+		mv.visitMaxs(0, 0);
+		mv.visitEnd();
 	}
 
 	/**
