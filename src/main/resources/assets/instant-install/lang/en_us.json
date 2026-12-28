@@ -45,6 +45,8 @@
   "instant-install.settings.ask_about_libraries.description": "Off: other mods that a mod needs are installed together with it without a question.",
   "instant-install.settings.back_up_world": "Back up the world automatically",
   "instant-install.settings.back_up_world.description": "If a mod can be installed only without a world, make a backup of the world before. It is in the backups folder.",
+  "instant-install.settings.keep_one_backup": "Keep only the last backup",
+  "instant-install.settings.keep_one_backup.description": "A new automatic backup replaces the previous one of the same world. Backups that you make yourself are never deleted.",
   "instant-install.settings.reopen_world": "Open the world again",
   "instant-install.settings.reopen_world.description": "If a mod can be installed only without a world, return to the world afterwards.",
   "instant-install.settings.turn_off_crashing_mods": "Turn off mods that crash the game",

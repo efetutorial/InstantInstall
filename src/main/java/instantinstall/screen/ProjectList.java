@@ -34,8 +34,22 @@ final class ProjectList extends ContainerObjectSelectionList<ProjectList.Row> {
 
 	/** @param areInstalled - whether the player looks at own mods and may want to turn them off */
 	void show(List<Project> projects, boolean areInstalled) {
-		replaceEntries(Lists.partition(projects, columns()).stream().map(row -> new Row(row, areInstalled)).toList());
+		clearEntries();
+		showMore(projects, areInstalled);
 		setScrollAmount(0);
+	}
+
+	/** @param projects - those that are shown already and new ones after them */
+	void showMore(List<Project> projects, boolean areInstalled) {
+		int columns = columns();
+		if (!children().isEmpty() && children().getLast().cards.size() < columns) removeEntry(children().getLast()); // it has a place for new ones
+		List<Project> added = projects.subList(children().size() * columns, projects.size());
+		for (List<Project> row : Lists.partition(added, columns)) addEntry(new Row(row, areInstalled));
+	}
+
+	/** Whether less than one more screen is left below. */
+	boolean isNearEnd() {
+		return scrollAmount() >= maxScrollAmount() - height;
 	}
 
 	/** Of a page in the middle of the screen. */
