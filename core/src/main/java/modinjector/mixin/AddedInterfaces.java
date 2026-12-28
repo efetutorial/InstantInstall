@@ -39,7 +39,13 @@ public final class AddedInterfaces {
 	static void add(String name, List<String> targets) throws ClassNotFoundException {
 		ClassNode node = ModClasses.get(name);
 		if (node == null) {
-			Class<?> itf = findClass(name);
+			Class<?> itf;
+			try {
+				itf = findClass(name);
+			} catch (ClassNotFoundException | NoClassDefFoundError e) {
+				System.out.println("[Injector] Skipped added interface " + name + ", there is no such class");
+				return;
+			}
 			List<String> missing = new ArrayList<>(targets);
 			for (String target : targets) if (itf.isAssignableFrom(findClass(target))) missing.remove(target);
 			if (missing.isEmpty()) return;
