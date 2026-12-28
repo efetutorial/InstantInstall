@@ -32,6 +32,8 @@ public final class Registries {
 
 	private static final String[] MAPS = {"byLocation", "byKey", "byValue", "registrationInfos"};
 
+	private static boolean isOpen;
+
 	private final List<Object> registries = new ArrayList<>(), stateIds = new ArrayList<>();
 	private final Map<Object, Map<String, Object>> originals = new IdentityHashMap<>();
 	private final Map<Object, Integer> sizes = new IdentityHashMap<>();
@@ -40,6 +42,16 @@ public final class Registries {
 
 	private Registries() throws ReflectiveOperationException {
 		root = get(findClass("net/minecraft/core/registries/BuiltInRegistries"), "REGISTRY");
+	}
+
+	/** The action can't run while a mod registers something: the game would try to freeze the registries once more. {@link ResourceReload#startNext} is called after that. */
+	static synchronized void ifClosed(Game.Action action) {
+		if (!isOpen) Game.attempt(action);
+	}
+
+	private static synchronized void setOpen(boolean isOpen) {
+		Registries.isOpen = isOpen;
+		if (!isOpen) Game.execute(ResourceReload::startNext);
 	}
 
 	public static Registries open() throws ReflectiveOperationException {
@@ -51,6 +63,7 @@ public final class Registries {
 		result.stateIds.add(get(findClass("net/minecraft/world/level/material/Fluid"), "FLUID_STATE_REGISTRY"));
 		result.knownComponents = ((List<?>) get(componentInitializers(), "initializers")).size();
 		Rollback.add(() -> Game.attempt(result::restore));
+		setOpen(true);
 		for (Object ids : result.stateIds) {
 			result.replace(ids, "tToId", new LayeredIds<>((Reference2IntMap<?>) get(ids, "tToId")));
 			result.replace(ids, "idToT", new ObjectArrayList<>((List<?>) get(ids, "idToT")));
@@ -113,6 +126,7 @@ public final class Registries {
 		for (Object registry : (Iterable<?>) root) {
 			if (!registries.contains(registry) && !(boolean) get(registry, "frozen")) invoke(registry, "freeze"); // created by the mod
 		}
+		setOpen(false);
 		if (changed.isEmpty()) return false;
 
 		bindComponents();
@@ -133,6 +147,7 @@ public final class Registries {
 			field(owner.getClass(), "unregisteredIntrusiveHolders").set(owner, null);
 			field(owner.getClass(), "frozen").set(owner, true);
 		}
+		setOpen(false);
 	}
 
 	/** Undoes {@link #replace} for all fields of the object. */

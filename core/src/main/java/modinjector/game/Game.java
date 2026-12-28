@@ -6,7 +6,8 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.Executor;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
@@ -20,6 +21,9 @@ public final class Game {
 
 	/** The render thread can be waiting for the injector itself, so it must not be waited for forever. */
 	private static final int TIMEOUT_SECONDS = 10;
+
+	/** Work for the render thread. The game would forget its own when the player leaves a world. */
+	private static final Queue<Runnable> tasks = new ConcurrentLinkedQueue<>();
 
 	public static Object client() throws ReflectiveOperationException {
 		return invoke(findClass("net/minecraft/client/Minecraft"), "getInstance");
@@ -61,6 +65,16 @@ public final class Game {
 		return server != null && (boolean) invoke(server, "isReady") ? server : null;
 	}
 
+	/** Runs the task in the render thread before the next frame. */
+	public static void execute(Runnable task) {
+		tasks.add(task);
+	}
+
+	/** Called before every frame. */
+	public static void runTasks() {
+		for (Runnable task = tasks.poll(); task != null; task = tasks.poll()) task.run();
+	}
+
 	public interface Task {
 		void run() throws Throwable;
 	}
@@ -76,7 +90,8 @@ public final class Game {
 				throw ClassTools.<RuntimeException>sneaky(e);
 			}
 		}, null);
-		((Executor) client()).execute(future);
+		if ((boolean) invoke(client(), "isSameThread")) future.run(); // a broken mod is turned off after its frame
+		else execute(future);
 		try {
 			future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 		} finally {
