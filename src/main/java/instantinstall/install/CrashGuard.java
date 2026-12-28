@@ -26,13 +26,18 @@ public final class CrashGuard {
 
 	private CrashGuard() {}
 
-	/** @param work - a part of the main loop of the game that can be left unfinished */
-	public static void run(Runnable work) {
+	/**
+	 * @param work - a part of the main loop of the game that can be left unfinished
+	 * @return whether it is finished
+	 */
+	public static boolean run(Runnable work) {
 		long start = System.currentTimeMillis();
 		try {
 			work.run();
+			return true;
 		} catch (RuntimeException | LinkageError | StackOverflowError | AssertionError e) {
 			if (!handle(e, start)) throw e;
+			return false;
 		}
 	}
 
