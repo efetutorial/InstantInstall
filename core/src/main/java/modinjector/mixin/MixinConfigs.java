@@ -276,6 +276,9 @@ public final class MixinConfigs {
 			return null;
 		}
 		((IMixinConfig) mixinConfig).decorate(FabricUtil.KEY_MOD_ID, modId);
+		Class<?> decorator = Class.forName("net.fabricmc.loader.impl.launch.FabricMixinBootstrap$MixinConfigDecorator");
+		((IMixinConfig) mixinConfig).decorate(FabricUtil.KEY_COMPATIBILITY,
+				invoke(decorator, "getMixinCompat", FabricLoader.getInstance().getModContainer(modId).orElseThrow()));
 		modIds.add(modId);
 
 		invoke(mixinConfig, "select", MixinEnvironment.getCurrentEnvironment());
