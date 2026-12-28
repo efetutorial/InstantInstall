@@ -309,8 +309,10 @@ public final class MixinApplier {
 		Set<String> present = new HashSet<>(existing);
 		for (MethodNode m : external.methods) present.add(m.name + m.desc.replace("(L" + target.name + ";", "("));
 
-		for (String itf : AddedInterfaces.accessorsOf(target.name)) {
-			for (MethodNode m : ModClasses.get(itf).methods) {
+		for (String itf : AddedInterfaces.of(target.name)) {
+			ClassNode node = ModClasses.get(itf);
+			if (node == null) continue;
+			for (MethodNode m : node.methods) {
 				if ((m.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_STATIC)) == 0 && present.add(m.name + m.desc)) {
 					external.methods.add(toStatic(target.name, m));
 				}
