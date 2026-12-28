@@ -3,7 +3,7 @@ package instantinstall.mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import instantinstall.install.CrashGuard;
-import modinjector.game.ResourceReload;
+import modinjector.game.Game;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 
@@ -13,7 +13,7 @@ abstract class MinecraftMixin {
 	@WrapMethod(method = "runTick")
 	private void instantinstall$guardFrame(boolean advanceGameTime, Operation<Void> original) {
 		CrashGuard.run(() -> {
-			ResourceReload.runTasks();
+			Game.runTasks();
 			original.call(advanceGameTime);
 		});
 	}
