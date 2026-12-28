@@ -22,6 +22,7 @@ import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.IincInsnNode;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
@@ -116,15 +117,69 @@ final class LateValues {
 		List<Integer> boundaries = boundaries(before.name, method);
 		for (MethodInsnNode call : calls) {
 			int position = method.instructions.indexOf(call);
-			int start = boundaries.stream().filter(boundary -> boundary <= position).reduce(0, Math::max);
-			int end = boundaries.stream().filter(boundary -> boundary > position).reduce(method.instructions.size(), Math::min) - 1;
-			while (method.instructions.get(end).getOpcode() < 0) end--; // labels and line numbers of the next statement
-			if (!(method.instructions.get(end) instanceof FieldInsnNode assignment) || !canRepeat(before, method, start, assignment, owners)) {
+			int end = findEnd(method, boundaries, position);
+			int start = findStart(method, boundaries, position, end);
+			if (start < 0 || !(method.instructions.get(end) instanceof FieldInsnNode assignment)
+					|| !canRepeat(before, method, start, assignment, owners)) {
 				throw new IllegalStateException(call.name + " changes a value of " + before.name + " that the game uses already");
 			}
 			String name = PREFIX + assignment.name;
 			if (external.methods.stream().noneMatch(added -> added.name.equals(name))) external.methods.add(copy(before.name, method, start, end, name));
 		}
+	}
+
+	/** Index of the last instruction of the statement, following local stores between chained injectors. */
+	private static int findEnd(MethodNode method, List<Integer> boundaries, int position) {
+		int next = 0;
+		while (next < boundaries.size() && boundaries.get(next) <= position) next++;
+		int end = lastCode(method, (next < boundaries.size() ? boundaries.get(next) : method.instructions.size()) - 1);
+		while (next < boundaries.size() && isStore(method.instructions.get(end))) {
+			next++;
+			end = lastCode(method, (next < boundaries.size() ? boundaries.get(next) : method.instructions.size()) - 1);
+		}
+		return end;
+	}
+
+	/** Index of the first instruction of the statement, walking back across temporary local stores like Mixin's storeArgs. */
+	private static int findStart(MethodNode method, List<Integer> boundaries, int position, int end) {
+		if (boundaries.isEmpty()) return -1;
+		int index = boundaries.size() - 1;
+		while (index > 0 && boundaries.get(index) > position) index--;
+		int params = method.name.equals("<init>") ? Type.getArgumentsAndReturnSizes(method.desc) >> 2 : 0; // the lowest 2 bits are the size of the result
+		int start = boundaries.get(index);
+		Set<Integer> missing = missingLocals(method, start, end);
+		while (!missing.isEmpty() && index > 0) {
+			if (missing.stream().anyMatch(var -> var < params)) return -1;
+			int prevEnd = lastCode(method, start - 1);
+			if (!(method.instructions.get(prevEnd) instanceof VarInsnNode store)
+					|| !isStore(store) || !missing.contains(store.var)) return -1;
+			start = boundaries.get(--index);
+			missing = missingLocals(method, start, end);
+		}
+		return missing.isEmpty() ? start : -1;
+	}
+
+	private static int lastCode(MethodNode method, int index) {
+		while (index > 0 && method.instructions.get(index).getOpcode() < 0) index--;
+		return index;
+	}
+
+	private static boolean isStore(AbstractInsnNode insn) {
+		int opcode = insn.getOpcode();
+		return opcode >= Opcodes.ISTORE && opcode <= Opcodes.ASTORE;
+	}
+
+	private static Set<Integer> missingLocals(MethodNode method, int start, int end) {
+		Set<Integer> stored = new HashSet<>(), missing = new HashSet<>();
+		if (method.name.equals("<init>")) stored.add(0); // this
+		for (int i = start; i < end; i++) {
+			AbstractInsnNode insn = method.instructions.get(i);
+			if (insn instanceof IincInsnNode inc && !stored.contains(inc.var)) missing.add(inc.var);
+			if (!(insn instanceof VarInsnNode variable)) continue;
+			if (isStore(insn)) stored.add(variable.var);
+			else if (!stored.contains(variable.var)) missing.add(variable.var);
+		}
+		return missing;
 	}
 
 	/** Numbers of the instructions that statements begin with: the stack is empty there. */
@@ -145,14 +200,10 @@ final class LateValues {
 		if (!isAssignment || !assignment.owner.equals(before.name) || !isOwnConstant(before, assignment.name)) return false;
 
 		int end = method.instructions.indexOf(assignment);
-		Set<Integer> stored = new HashSet<>();
-		if (method.name.equals("<init>")) stored.add(0); // this
 		for (int i = start; i < end; i++) {
 			AbstractInsnNode insn = method.instructions.get(i);
 			if (insn instanceof JumpInsnNode) return false;
-			if (!(insn instanceof VarInsnNode variable)) continue;
-			if (insn.getOpcode() >= Opcodes.ISTORE) stored.add(variable.var);
-			else if (!stored.contains(variable.var)) return false; // an argument of the constructor
+			if (insn instanceof FieldInsnNode write && (write.getOpcode() == Opcodes.PUTFIELD || write.getOpcode() == Opcodes.PUTSTATIC)) return false;
 		}
 
 		Class<?> target = findTarget(before.name);
@@ -221,7 +272,13 @@ final class LateValues {
 
 	@SuppressWarnings("unchecked")
 	private static void fill(Object container, Object old) {
-		if (container instanceof Collection<?> collection && old instanceof Collection<?> values) ((Collection<Object>) collection).addAll(values);
-		if (container instanceof Map<?, ?> map && old instanceof Map<?, ?> values) ((Map<Object, Object>) map).putAll(values);
+		if (container instanceof Collection<?> collection && old instanceof Collection<?> values) {
+			for (Object value : values) if (!collection.contains(value)) ((Collection<Object>) collection).add(value);
+		}
+		if (container instanceof Map<?, ?> map && old instanceof Map<?, ?> values) {
+			values.forEach((key, value) -> {
+				if (!map.containsKey(key)) ((Map<Object, Object>) map).put(key, value);
+			});
+		}
 	}
 }
