@@ -37,7 +37,7 @@ public final class ResourceReload {
 	/** The package with the code of particles. */
 	private static final String PARTICLES = "net/minecraft/client/particle/";
 
-	private static volatile boolean isRunning, isReloading;
+	private static volatile boolean isRunning, isReloading, isNeeded;
 
 	/** Of the mods that wait for the next reload, used by the client thread. */
 	private static final List<String> newFiles = new ArrayList<>();
@@ -81,9 +81,15 @@ public final class ResourceReload {
 		if (hasAssets) Game.execute(() -> {
 			newFiles.addAll(files);
 			newChanges.addAll(changed);
-			if (!isReloading) attempt(() -> reloadAssets(client)); // two at once break each other
+			isNeeded = true;
+			startNext();
 		});
-		else isRunning = isReloading;
+		else isRunning = isReloading || isNeeded;
+	}
+
+	/** Two reloads at once would break each other. */
+	static void startNext() {
+		if (isNeeded && !isReloading) Registries.ifClosed(() -> reloadAssets(Game.client()));
 	}
 
 	private static boolean contain(List<String> files, Pattern pattern) {
@@ -109,7 +115,7 @@ public final class ResourceReload {
 		Set<Class<?>> changed = Set.copyOf(newChanges);
 		newFiles.clear();
 		newChanges.clear();
-		isRunning = false;
+		isNeeded = isRunning = false;
 		if (findClass("net/minecraft/client/gui/screens/LoadingOverlay").isInstance(invoke(get(client, "gui"), "overlay"))) {
 			invoke(client, "reloadResourcePacks"); // the game is already reloading, it will do this once more
 			return;
@@ -131,10 +137,11 @@ public final class ResourceReload {
 		}
 		isRunning = isReloading = true;
 		((CompletableFuture<?>) invoke(reload, "done")).whenCompleteAsync((result, e) -> {
-			isRunning = isReloading = false;
+			isReloading = false;
+			isRunning = isNeeded;
 			if (e == null) attempt(ResourceReload::redrawTerrain);
 			report("Models, textures and sounds", e);
-			if (!newFiles.isEmpty()) attempt(() -> reloadAssets(client));
+			startNext();
 		}, Game::execute);
 	}
 
