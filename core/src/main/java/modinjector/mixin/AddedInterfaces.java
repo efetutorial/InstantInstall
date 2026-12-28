@@ -1,5 +1,7 @@
 package modinjector.mixin;
 
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -9,6 +11,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import modinjector.Rollback;
 import modinjector.mods.ModClasses;
 import modinjector.mods.TypeNames;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
@@ -24,6 +27,8 @@ public final class AddedInterfaces {
 	private static final Map<String, List<String>> accessors = Rollback.map();
 	/** An interface that has to stay itself -> targetClasses. Such objects need a wrapper. */
 	private static final Map<String, List<String>> wrapped = Rollback.map();
+	/** Non-static method name + desc of an added interface -> targetClasses that received it. */
+	private static final Map<String, List<String>> methods = Rollback.map();
 
 	static void addAccessor(String name, List<String> targets) {
 		addTargets(accessors, name, targets);
@@ -40,6 +45,11 @@ public final class AddedInterfaces {
 			if (missing.isEmpty()) return;
 
 			addTargets(wrapped, name, missing);
+			for (Method method : itf.getMethods()) {
+				if (!Modifier.isStatic(method.getModifiers()) && method.getDeclaringClass() != Object.class) {
+					addTargets(methods, method.getName() + Type.getMethodDescriptor(method), missing);
+				}
+			}
 			for (Class<?> parent : itf.getInterfaces()) add(Type.getInternalName(parent), missing);
 			return;
 		}
@@ -47,6 +57,11 @@ public final class AddedInterfaces {
 		// A lambda needs the real type of the interface, so such an interface can't be replaced with Object
 		if (ModClasses.all().stream().anyMatch(c -> isLambdaIn(name, c))) addTargets(wrapped, name, targets);
 		else addAccessor(name, targets);
+		for (MethodNode method : node.methods) {
+			if ((method.access & Opcodes.ACC_STATIC) == 0 && !method.name.startsWith("<")) {
+				addTargets(methods, method.name + method.desc, targets);
+			}
+		}
 		for (String parent : node.interfaces) add(parent, targets);
 	}
 
@@ -81,6 +96,28 @@ public final class AddedInterfaces {
 
 	public static boolean hasWrapped() {
 		return !wrapped.isEmpty();
+	}
+
+	public static boolean hasAny() {
+		return !accessors.isEmpty() || !wrapped.isEmpty();
+	}
+
+	/** Whether an added interface of owner or one of its supertypes declares the method. */
+	public static boolean isAddedMethod(String owner, String name, String desc) {
+		List<String> targets = methods.get(name + desc);
+		if (targets == null) return false;
+		if (targets.contains(owner)) return true;
+		try {
+			Class<?> clazz = findClass(owner);
+			for (String target : targets) if (findClass(target).isAssignableFrom(clazz)) return true;
+		} catch (ClassNotFoundException | NoClassDefFoundError ignored) {
+		}
+		return false;
+	}
+
+	/** An erased interface -> its targetClasses. */
+	public static Map<String, List<String>> accessors() {
+		return Collections.unmodifiableMap(accessors);
 	}
 
 	/** An interface that needs a wrapper -> its targetClasses. */
