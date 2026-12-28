@@ -52,7 +52,10 @@ import static modinjector.bytecode.Methods.cloneMethod;
 import static modinjector.bytecode.Methods.declaration;
 import static modinjector.bytecode.Methods.delegate;
 import static modinjector.bytecode.Methods.toStatic;
+import static modinjector.mods.TypeNames.isHidden;
+import static modinjector.redirect.CodeRedirector.hideSelf;
 import static modinjector.redirect.CodeRedirector.redirect;
+import static modinjector.redirect.CodeRedirector.remap;
 import static modinjector.redirect.GameRewriter.guardWrappers;
 
 public final class MixinApplier {
@@ -131,10 +134,15 @@ public final class MixinApplier {
 	private static ClassNode patchModTarget(ClassNode before, ClassNode after, Map<String, String> types) {
 		redirect(after, null, Collections.emptySet(), types);
 		guardWrappers(after);
-		after.innerClasses.removeIf(inner -> types.containsKey(inner.name));
+		after.innerClasses.removeIf(inner -> types.containsKey(inner.name)
+				|| inner.outerName != null && isHidden(inner.outerName, types) && (!ModClasses.contains(inner.outerName) || ModClasses.isMixin(inner.outerName)));
 		if (types.isEmpty()) return after;
-		ClassNode remapped = new ClassNode();
-		after.accept(new ClassRemapper(remapped, new SimpleRemapper(types)));
+		if (isHidden(after.name, types)) { // the interface stays itself, but objects of this type are Object in its code too
+			String name = after.name;
+			after = hideSelf(after);
+			types.put(after.name, name);
+		}
+		ClassNode remapped = remap(after, types);
 		restoreSchema(before, remapped);
 		return remapped;
 	}

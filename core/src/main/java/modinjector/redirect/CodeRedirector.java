@@ -71,6 +71,17 @@ public final class CodeRedirector {
 	}
 
 	private static byte[] write(ClassNode node, Map<String, String> types) {
+		ClassNode result = remap(node, types);
+		Set<String> signatures = new HashSet<>(); // Object replaces the hidden type, so a method may match its own bridge
+		for (MethodNode m : result.methods) if ((m.access & Opcodes.ACC_BRIDGE) == 0) signatures.add(m.name + m.desc);
+		result.methods.removeIf(m -> (m.access & Opcodes.ACC_BRIDGE) != 0 && !signatures.add(m.name + m.desc));
+		ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+		result.accept(cw);
+		return cw.toByteArray();
+	}
+
+	/** Remaps types while keeping real class names in hierarchy and nest metadata. */
+	public static ClassNode remap(ClassNode node, Map<String, String> types) {
 		ClassNode result = new ClassNode();
 		node.accept(new ClassRemapper(result, new SimpleRemapper(types)) {
 			@Override
@@ -99,12 +110,7 @@ public final class CodeRedirector {
 			}
 		});
 		result.interfaces = node.interfaces.stream().map(TypeNames::current).toList();
-		Set<String> signatures = new HashSet<>(); // Object replaces the hidden type, so a method may match its own bridge
-		for (MethodNode m : result.methods) if ((m.access & Opcodes.ACC_BRIDGE) == 0) signatures.add(m.name + m.desc);
-		result.methods.removeIf(m -> (m.access & Opcodes.ACC_BRIDGE) != 0 && !signatures.add(m.name + m.desc));
-		ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-		result.accept(cw);
-		return cw.toByteArray();
+		return result;
 	}
 
 	private static boolean hasDynamicCalls(ClassNode node) {
@@ -132,7 +138,7 @@ public final class CodeRedirector {
 	}
 
 	/** A copy where the name of the interface is replaced with a temporary one wherever it means the class and not the type of an object. */
-	private static ClassNode hideSelf(ClassNode source) {
+	public static ClassNode hideSelf(ClassNode source) {
 		ClassNode node = new ClassNode();
 		source.accept(node);
 		String self = source.name;
