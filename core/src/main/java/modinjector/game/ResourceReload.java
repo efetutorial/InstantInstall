@@ -2,6 +2,7 @@ package modinjector.game;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,7 +37,11 @@ public final class ResourceReload {
 	/** The package with the code of particles. */
 	private static final String PARTICLES = "net/minecraft/client/particle/";
 
-	private static volatile boolean isRunning;
+	private static volatile boolean isRunning, isReloading;
+
+	/** Of the mods that wait for the next reload, used by the client thread. */
+	private static final List<String> newFiles = new ArrayList<>();
+	private static final Set<Class<?>> newChanges = new HashSet<>();
 
 	/** Whether new mods may still lack what they read from their files. */
 	public static boolean isRunning() {
@@ -73,8 +78,12 @@ public final class ResourceReload {
 		boolean hasAssets = hasNewEntries || contain(files, PREPARED) || listenerCount() > oldListeners;
 		Object client = Game.client(), server = Game.server();
 		if (hasData && server != null) ((Executor) server).execute(() -> attempt(() -> reloadData(server)));
-		if (hasAssets) ((Executor) client).execute(() -> attempt(() -> reloadAssets(client, files, changed)));
-		else isRunning = false;
+		if (hasAssets) ((Executor) client).execute(() -> {
+			newFiles.addAll(files);
+			newChanges.addAll(changed);
+			if (!isReloading) attempt(() -> reloadAssets(client)); // two at once break each other
+		});
+		else isRunning = isReloading;
 	}
 
 	private static boolean contain(List<String> files, Pattern pattern) {
@@ -95,7 +104,11 @@ public final class ResourceReload {
 		}).thenCompose(future -> future).whenComplete((result, e) -> report("Recipes, tags and loot tables", e));
 	}
 
-	private static void reloadAssets(Object client, List<String> files, Set<Class<?>> changed) throws ReflectiveOperationException {
+	private static void reloadAssets(Object client) throws ReflectiveOperationException {
+		List<String> files = List.copyOf(newFiles);
+		Set<Class<?>> changed = Set.copyOf(newChanges);
+		newFiles.clear();
+		newChanges.clear();
 		isRunning = false;
 		if (findClass("net/minecraft/client/gui/screens/LoadingOverlay").isInstance(invoke(client, "getOverlay"))) {
 			invoke(client, "reloadResourcePacks"); // the game is already reloading, it will do this once more
@@ -116,11 +129,12 @@ public final class ResourceReload {
 			listeners.clear();
 			listeners.addAll(all);
 		}
-		isRunning = true;
+		isRunning = isReloading = true;
 		((CompletableFuture<?>) invoke(reload, "done")).whenCompleteAsync((result, e) -> {
-			isRunning = false;
+			isRunning = isReloading = false;
 			if (e == null) attempt(ResourceReload::redrawTerrain);
 			report("Models, textures and sounds", e);
+			if (!newFiles.isEmpty()) attempt(() -> reloadAssets(client));
 		}, (Executor) client);
 	}
 
