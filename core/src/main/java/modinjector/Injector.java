@@ -2,10 +2,10 @@ package modinjector;
 
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -68,7 +68,7 @@ import static modinjector.mixin.MixinConfigs.collectDeferred;
 import static modinjector.mixin.MixinConfigs.collectMixins;
 import static modinjector.mixin.MixinConfigs.initMixins;
 import static modinjector.mixin.MixinConfigs.mixinConfigs;
-import static modinjector.mods.ModReader.readMod;
+import static modinjector.mods.ModReader.readMods;
 import static modinjector.mods.ModReader.sortClasses;
 import static modinjector.redirect.AccessWideners.applyAccessWidener;
 import static modinjector.redirect.BridgeInstaller.createBridge;
@@ -103,11 +103,12 @@ public final class Injector {
 				String folder = ClassRenamer.nextFolder();
 				for (String mod : replaced) ModRegistry.remove(mod);
 
-				Map<ModCandidateImpl, Map<String, byte[]>> mods = new LinkedHashMap<>();
+				List<byte[]> prepared = new ArrayList<>(jars.size());
 				for (byte[] jar : jars) {
 					boolean isUpdate = !replaced.isEmpty() && jar == jars.get(jars.size() - 1);
-					readMod(isUpdate ? ClassRenamer.rename(jar, folder) : jar, "injected mod", mods);
+					prepared.add(isUpdate ? ClassRenamer.rename(jar, folder) : jar);
 				}
+				Map<ModCandidateImpl, Map<String, byte[]>> mods = readMods(prepared);
 				if (mods.isEmpty()) throw new IllegalStateException("Nothing to load");
 				for (ModCandidateImpl mod : mods.keySet()) ids.add(mod.getId());
 				Callbacks.hold(ids.stream().filter(id -> !replaced.contains(id)).toList()); // the old versions go on
