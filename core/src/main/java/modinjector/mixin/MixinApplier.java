@@ -86,6 +86,7 @@ public final class MixinApplier {
 		String handlersName = newName("StaticHandlers") + "_" + after.name.replace('/', '_');
 		ClassNode external = new ClassNode(), holder = new ClassNode(); // code of new methods; declarations of new members for reflection
 		external.visit(after.version, Opcodes.ACC_PUBLIC, handlersName, null, "java/lang/Object", null);
+		external.sourceFile = after.sourceFile;
 		holder.visit(after.version, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, handlersName.replace("StaticHandlers_", "Members_"), null, "java/lang/Object", null);
 
 		LateValues.extract(before, after, external);
