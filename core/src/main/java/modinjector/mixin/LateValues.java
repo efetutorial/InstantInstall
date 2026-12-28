@@ -22,6 +22,7 @@ import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.IincInsnNode;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
@@ -74,7 +75,7 @@ final class LateValues {
 			if (calls.isEmpty()) continue;
 			List<Object> owners = isConstructor ? parts(target) : Collections.singletonList(null);
 			if (owners.isEmpty()) continue; // the next objects will be made with the hooks
-			extract(before, method, calls, owners, external);
+			extract(before, after, method, calls, owners, external);
 		}
 		hooks.values().forEach(hook -> used.add(key(hook)));
 	}
@@ -112,7 +113,7 @@ final class LateValues {
 		return mixinOf(hook) + "$" + parts[parts.length - 1];
 	}
 
-	private static void extract(ClassNode before, MethodNode method, List<MethodInsnNode> calls, List<Object> owners, ClassNode external)
+	private static void extract(ClassNode before, ClassNode after, MethodNode method, List<MethodInsnNode> calls, List<Object> owners, ClassNode external)
 			throws ReflectiveOperationException {
 		List<Integer> boundaries = boundaries(before.name, method);
 		for (MethodInsnNode call : calls) {
@@ -120,7 +121,7 @@ final class LateValues {
 			int end = findEnd(method, boundaries, position);
 			int start = findStart(method, boundaries, position, end);
 			if (start < 0 || !(method.instructions.get(end) instanceof FieldInsnNode assignment)
-					|| !canRepeat(before, method, start, assignment, owners)) {
+					|| !canRepeat(before, after, method, start, assignment, owners)) {
 				throw new IllegalStateException(call.name + " changes a value of " + before.name + " that the game uses already");
 			}
 			String name = PREFIX + assignment.name;
@@ -195,9 +196,9 @@ final class LateValues {
 	}
 
 	/** Whether nobody else has got the old value, and the new one can be made of what is still here. */
-	private static boolean canRepeat(ClassNode before, MethodNode method, int start, FieldInsnNode assignment, List<Object> owners) throws ReflectiveOperationException {
+	private static boolean canRepeat(ClassNode before, ClassNode after, MethodNode method, int start, FieldInsnNode assignment, List<Object> owners) throws ReflectiveOperationException {
 		boolean isAssignment = assignment.getOpcode() == Opcodes.PUTFIELD || assignment.getOpcode() == Opcodes.PUTSTATIC;
-		if (!isAssignment || !assignment.owner.equals(before.name) || !isOwnConstant(before, assignment.name)) return false;
+		if (!isAssignment || !assignment.owner.equals(before.name) || !isOwnConstant(before, after, assignment.name)) return false;
 
 		int end = method.instructions.indexOf(assignment);
 		for (int i = start; i < end; i++) {
@@ -218,9 +219,17 @@ final class LateValues {
 		return true;
 	}
 
-	private static boolean isOwnConstant(ClassNode owner, String name) {
-		int required = Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL;
-		return owner.fields.stream().filter(field -> field.name.equals(name)).anyMatch(field -> (field.access & required) == required);
+	private static boolean isOwnConstant(ClassNode before, ClassNode after, String name) {
+		if (before.fields.stream().noneMatch(field -> field.name.equals(name))) return false;
+		return after.fields.stream().filter(field -> field.name.equals(name)).anyMatch(LateValues::isOwnConstant);
+	}
+
+	private static boolean isOwnConstant(FieldNode field) {
+		if ((field.access & Opcodes.ACC_FINAL) == 0) return false;
+		if ((field.access & Opcodes.ACC_PRIVATE) != 0) return true;
+		return (field.access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED)) == 0
+				&& field.invisibleAnnotations != null
+				&& field.invisibleAnnotations.stream().anyMatch(annotation -> annotation.desc.endsWith("/VisibleForTesting;"));
 	}
 
 	private static boolean isContainer(Object value) {
