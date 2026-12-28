@@ -1,5 +1,6 @@
 package modinjector.game;
 
+import java.lang.reflect.Field;
 import java.util.Collection;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -13,6 +14,7 @@ import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
+import static modinjector.Natives.deoptimizeReaders;
 import static modinjector.Natives.setField;
 import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.bytecode.ClassTools.readClass;
@@ -78,7 +80,9 @@ public final class EntityAttributes {
 		try {
 			current.putAll(updated);
 		} catch (UnsupportedOperationException e) {
-			setField(field(defaults, "SUPPLIERS"), null, updated);
+			Field suppliers = field(defaults, "SUPPLIERS");
+			setField(suppliers, null, updated);
+			deoptimizeReaders(new String[] {Type.getInternalName(defaults), suppliers.getName()});
 		}
 	}
 }
