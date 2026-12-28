@@ -10,6 +10,7 @@ import instantinstall.modrinth.Details;
 import instantinstall.modrinth.Modrinth;
 import instantinstall.modrinth.Project;
 import instantinstall.screen.Markdown.Block;
+import modinjector.game.Game;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
@@ -65,7 +66,7 @@ public final class ProjectScreen extends Screen {
 			page = loaded;
 			if (error != null) status = Problems.describe(error);
 			rebuildWidgets();
-		}, Minecraft.getInstance());
+		}, Game::execute);
 	}
 
 	@Override
