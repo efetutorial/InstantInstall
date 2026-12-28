@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 import modinjector.game.Registries;
+import modinjector.mixin.ConstructorHooks;
 import modinjector.mixin.Initializers;
 import modinjector.mods.TypeNames;
 import net.fabricmc.api.ClientModInitializer;
@@ -72,6 +73,7 @@ final class ModRegistry {
 		addAssets(mods);
 		Registries registries = Registries.open();
 		Initializers.runTails();
+		ConstructorHooks.runBootstraps(mods.keySet().stream().map(ModCandidateImpl::getId).toList());
 		callEntrypoints(mods, "preLaunch", PreLaunchEntrypoint.class, PreLaunchEntrypoint::onPreLaunch);
 		callEntrypoints(mods, "main", ModInitializer.class, ModInitializer::onInitialize);
 		callEntrypoints(mods, "client", ClientModInitializer.class, ClientModInitializer::onInitializeClient);
