@@ -83,7 +83,7 @@ public final class MixinApplier {
 		String handlersName = newName("StaticHandlers") + "_" + after.name.replace('/', '_');
 		ClassNode external = new ClassNode(), holder = new ClassNode(); // code of new methods; declarations of new members for reflection
 		external.visit(after.version, Opcodes.ACC_PUBLIC, handlersName, null, "java/lang/Object", null);
-		holder.visit(after.version, Opcodes.ACC_PUBLIC, handlersName.replace("StaticHandlers_", "Members_"), null, "java/lang/Object", null);
+		holder.visit(after.version, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, handlersName.replace("StaticHandlers_", "Members_"), null, "java/lang/Object", null);
 
 		LateValues.extract(before, after, external);
 		Map<String, String> modTypes = ModClasses.contains(after.name) ? modTypes(before) : null;
@@ -171,13 +171,16 @@ public final class MixinApplier {
 				else if (tail != null || applied != null) after.methods.set(after.methods.indexOf(mn), old);
 			} else if (old == null) {
 				after.methods.remove(mn);
-				moved.add(mn.name + mn.desc);
 				if ((mn.access & Opcodes.ACC_SYNTHETIC) == 0) holder.methods.add(declaration(mn));
-				external.methods.add(toStatic(after.name, mn));
-			} else if (isOurs(mn) && !isOurs(old)) { // @Overwrite
+				if ((mn.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) == 0) {
+					moved.add(mn.name + mn.desc);
+					external.methods.add(toStatic(after.name, mn));
+				}
+			} else if (isOurs(mn) && !isOurs(old) && (mn.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) == 0) { // @Overwrite
 				MethodNode body = toStatic(after.name, mn);
 				external.methods.add(body);
-				after.methods.set(after.methods.indexOf(mn), delegate(old, external.name, body.desc));
+				after.methods.set(after.methods.indexOf(mn),
+						(old.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0 ? old : delegate(old, external.name, body.desc));
 			}
 			if (old != null) mn.access = old.access;
 		}
@@ -309,8 +312,10 @@ public final class MixinApplier {
 		Set<String> present = new HashSet<>(existing);
 		for (MethodNode m : external.methods) present.add(m.name + m.desc.replace("(L" + target.name + ";", "("));
 
-		for (String itf : AddedInterfaces.accessorsOf(target.name)) {
-			for (MethodNode m : ModClasses.get(itf).methods) {
+		for (String itf : AddedInterfaces.of(target.name)) {
+			ClassNode node = ModClasses.get(itf);
+			if (node == null) continue;
+			for (MethodNode m : node.methods) {
 				if ((m.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_STATIC)) == 0 && present.add(m.name + m.desc)) {
 					external.methods.add(toStatic(target.name, m));
 				}
