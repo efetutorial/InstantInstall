@@ -2,10 +2,10 @@ package modinjector;
 
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -14,9 +14,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import modinjector.bytecode.ClassTools;
 import modinjector.bytecode.Redefinitions;
+import modinjector.game.Assets;
 import modinjector.game.Callbacks;
 import modinjector.game.EventReplay;
 import modinjector.game.Game;
@@ -63,10 +65,11 @@ import static modinjector.game.Game.attempt;
 import static modinjector.mixin.MethodOverrides.applyForcedOverrides;
 import static modinjector.mixin.MethodOverrides.hasJumps;
 import static modinjector.mixin.MethodOverrides.overriddenJdkNames;
+import static modinjector.mixin.MixinConfigs.collectDeferred;
 import static modinjector.mixin.MixinConfigs.collectMixins;
 import static modinjector.mixin.MixinConfigs.initMixins;
 import static modinjector.mixin.MixinConfigs.mixinConfigs;
-import static modinjector.mods.ModReader.readMod;
+import static modinjector.mods.ModReader.readMods;
 import static modinjector.mods.ModReader.sortClasses;
 import static modinjector.redirect.AccessWideners.applyAccessWidener;
 import static modinjector.redirect.BridgeInstaller.createBridge;
@@ -101,11 +104,12 @@ public final class Injector {
 				String folder = ClassRenamer.nextFolder();
 				for (String mod : replaced) ModRegistry.remove(mod);
 
-				Map<ModCandidateImpl, Map<String, byte[]>> mods = new LinkedHashMap<>();
+				List<byte[]> prepared = new ArrayList<>(jars.size());
 				for (byte[] jar : jars) {
 					boolean isUpdate = !replaced.isEmpty() && jar == jars.get(jars.size() - 1);
-					readMod(isUpdate ? ClassRenamer.rename(jar, folder) : jar, "injected mod", mods);
+					prepared.add(isUpdate ? ClassRenamer.rename(jar, folder) : jar);
 				}
+				Map<ModCandidateImpl, Map<String, byte[]>> mods = readMods(prepared);
 				if (mods.isEmpty()) throw new IllegalStateException("Nothing to load");
 				for (ModCandidateImpl mod : mods.keySet()) ids.add(mod.getId());
 				Callbacks.hold(ids.stream().filter(id -> !replaced.contains(id)).toList()); // the old versions go on
@@ -116,6 +120,7 @@ public final class Injector {
 				boolean hasNewEntries = register(mods); // mixins are enabled last, otherwise the game would call them before the mod is ready
 				ConstructorHooks.run(ids);
 				runAfterChange(ResourceReload::expect);
+				if (Assets.needsLanguageReload(changed)) runAfterChange(Assets::reloadLanguage);
 				applyRedefinitions();
 				ModClasses.activate(replaced, folder);
 				attempt(() -> Callbacks.turnOn(ids));
@@ -187,9 +192,10 @@ public final class Injector {
 
 		List<ClassNode> classes = code.classes().parallelStream().map(ClassTools::readClass).toList();
 		classes.forEach(ModClasses::add);
-		Set<Class<?>> changed = collectMixins(code.mixins());
+		Set<String> newClasses = classes.stream().map(node -> node.name).collect(Collectors.toSet());
+		Set<String> deferred = new LinkedHashSet<>();
+		Set<Class<?>> changed = collectMixins(code.mixins(), newClasses, deferred);
 		changed.addAll(MixinConfigs.removeMixins(replaced));
-		addDependentTargets(changed);
 		for (Map.Entry<ModCandidateImpl, Map<String, byte[]>> mod : mods.entrySet()) {
 			String accessWidener = mod.getKey().getMetadata().getClassTweaker();
 			if (accessWidener != null) applyAccessWidener(new String(mod.getValue().get(accessWidener), StandardCharsets.UTF_8));
@@ -201,6 +207,8 @@ public final class Injector {
 		byte[][] patched = writers.parallelStream().map(Supplier::get).toArray(byte[][]::new);
 		for (byte[] bytecode : patched) loadClass(bytecode);
 		System.out.println("[Injector] Loaded " + patched.length + " classes and " + code.mixins().size() + " mixins");
+		collectDeferred(deferred, changed);
+		addDependentTargets(changed);
 
 		rebuild(changed, code.configs());
 		createBridge();
