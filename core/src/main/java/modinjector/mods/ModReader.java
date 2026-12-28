@@ -148,10 +148,16 @@ public final class ModReader {
 			JsonObject config = new Gson().fromJson(content, JsonObject.class);
 			code.configs.put(name, new ConfigFile(content, mod.getId(), parentOf(content)));
 
-			String folder = config.has("package") ? config.get("package").getAsString().replace('.', '/') + "/" : "";
-			if (config.has("plugin")) plugged.add(folder);
+			JsonElement pkg = config.get("package");
+			String folder = pkg != null && !pkg.isJsonNull() ? pkg.getAsString().replace('.', '/') + "/" : "";
+			if (config.has("plugin") && !config.get("plugin").isJsonNull()) plugged.add(folder);
 			for (String list : new String[] {"mixins", environment == EnvType.CLIENT ? "client" : "server"}) {
-				if (config.has(list)) config.getAsJsonArray(list).forEach(mixin -> listed.add(folder + mixin.getAsString().replace('.', '/')));
+				JsonElement entries = config.get(list);
+				if (entries != null && entries.isJsonArray()) {
+					entries.getAsJsonArray().forEach(mixin -> {
+						if (mixin != null && !mixin.isJsonNull()) listed.add(folder + mixin.getAsString().replace('.', '/'));
+					});
+				}
 			}
 		}
 
@@ -188,7 +194,7 @@ public final class ModReader {
 
 	private static String parentOf(String config) {
 		JsonElement parent = new Gson().fromJson(config, JsonObject.class).get("parent");
-		return parent == null ? null : parent.getAsString();
+		return parent == null || parent.isJsonNull() ? null : parent.getAsString();
 	}
 
 	public static boolean isMixin(byte[] bytecode) {
