@@ -139,6 +139,7 @@ public final class ModReader {
 			mod.getPaths().forEach(FabricLauncherBase.getLauncher()::addToClassPath);
 			return;
 		}
+		for (Path path : mod.getPaths()) ModResources.addJar(path, files.keySet());
 		EnvType environment = FabricLoaderImpl.INSTANCE.getEnvironmentType();
 		Set<String> listed = new HashSet<>(), plugged = new HashSet<>();
 		for (String name : withParents(mod.getMetadata().getMixinConfigs(environment), files)) {

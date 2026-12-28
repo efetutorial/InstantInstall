@@ -73,6 +73,7 @@ import static modinjector.mods.ModReader.readMods;
 import static modinjector.mods.ModReader.sortClasses;
 import static modinjector.redirect.AccessWideners.applyAccessWidener;
 import static modinjector.redirect.BridgeInstaller.createBridge;
+import static modinjector.redirect.BridgeInstaller.patchClassLoader;
 import static modinjector.redirect.BridgeInstaller.patchesApplied;
 import static modinjector.redirect.FinalFields.openWrittenFields;
 import static modinjector.redirect.GameRewriter.watchChangedClasses;
@@ -153,7 +154,7 @@ public final class Injector {
 		events.run();
 	}
 
-	private static void start() throws Exception {
+	private static void start() throws Throwable {
 		if (!classLoader.getClass().getName().endsWith("KnotClassLoader")) {
 			throw new IllegalStateException("Loaded by " + classLoader + ", not by KnotClassLoader");
 		}
@@ -168,6 +169,7 @@ public final class Injector {
 		collect(); // each change stops the game
 		LateRegistration.allow();
 		Callbacks.prepare();
+		patchClassLoader();
 		applyNow();
 		Thread cleaner = new Thread(FieldStorage::clean, "Added fields cleaner");
 		cleaner.setDaemon(true);
