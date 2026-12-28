@@ -245,7 +245,7 @@ public final class Linker {
 
 	/** The method that mixins added to the class or to the nearest of its parents, null if there is none. */
 	private static MethodHandle findAdded(Class<?> type, String name, String args) throws IllegalAccessException {
-		for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+		for (Class<?> c : supertypes(type, new LinkedHashSet<>())) {
 			MethodHandle method = findStatic(handlersOf(Type.getInternalName(c)), name, args, false);
 			if (method != null) return method;
 		}
@@ -259,12 +259,15 @@ public final class Linker {
 		} catch (NoSuchMethodException e) {
 			String args = desc.substring(1);
 			MethodHandle result = findAdded(owner, name, args);
-			if (result == null) {
+			List<Class<?>> children = overriding(Set.of(owner), name, args);
+			if (result == null && children.isEmpty()) {
 				args = patchedDesc(desc).substring(1);
 				result = findAdded(owner, name, args);
+				children = overriding(Set.of(owner), name, args);
 			}
-			if (result == null) throw e;
-			for (Class<?> child : overriding(Set.of(owner), name, args)) result = ifInstance(child, findAdded(child, name, args).asType(result.type()), result);
+			if (result == null && children.isEmpty()) throw e;
+			if (result == null) result = findOwn(owner, name, MethodType.fromMethodDescriptorString("(" + args, classLoader));
+			for (Class<?> child : children) result = ifInstance(child, findAdded(child, name, args).asType(result.type()), result);
 			return result;
 		}
 	}
