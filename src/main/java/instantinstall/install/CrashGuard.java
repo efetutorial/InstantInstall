@@ -6,6 +6,7 @@ import java.util.Set;
 import instantinstall.settings.Setting;
 import modinjector.bytecode.Redefinitions;
 import modinjector.game.Callbacks;
+import modinjector.game.Game;
 import modinjector.game.ResourceReload;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -54,7 +55,7 @@ public final class CrashGuard {
 		NativeCore.turnOffBroken(mods);
 		String name = FabricLoader.getInstance().getModContainer(mod).map(container -> container.getMetadata().getName()).orElse(mod); // it is gone if it was still loading
 		Minecraft minecraft = Minecraft.getInstance();
-		minecraft.execute(() -> {
+		Game.execute(() -> {
 			if (minecraft.gui.screen() != null && Callbacks.isFrom(mods, minecraft.gui.screen())) minecraft.gui.setScreen(null);
 			SystemToast.add(minecraft.gui.toastManager(), SystemToastId.PERIODIC_NOTIFICATION, Component.translatable("instant-install.crash.title", name), Component.translatable("instant-install.crash.message"));
 		});

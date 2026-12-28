@@ -4,6 +4,7 @@ import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
 import instantinstall.settings.Profiles;
+import modinjector.game.Game;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -54,6 +55,6 @@ public final class ProfileActions {
 			}
 			logger.error("Failed to use a profile", error);
 			Dialogs.show(Component.translatable("instant-install.profiles.failed"), Component.translatable("instant-install.profiles.failed.message"));
-		}, minecraft);
+		}, Game::execute);
 	}
 }
