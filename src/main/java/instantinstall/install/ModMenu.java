@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import com.google.common.collect.Multimap;
 import modinjector.Environment;
@@ -11,9 +12,9 @@ import modinjector.bytecode.ClassTools;
 import modinjector.bytecode.Redefinitions;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
-import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,6 +26,7 @@ import static modinjector.bytecode.Reflection.invoke;
 public final class ModMenu {
 
 	private static final Logger logger = LoggerFactory.getLogger("Instant Install");
+	private static final Set<String> SKIPPED_CALLS = Set.of("register", "checkForUpdates"); // static, without arguments
 	private static volatile boolean isOutdated;
 
 	private ModMenu() {}
@@ -49,7 +51,7 @@ public final class ModMenu {
 
 	private static void restart(ClientModInitializer modMenu) throws ReflectiveOperationException {
 		Class<?> type = modMenu.getClass();
-		skipRegistration(Class.forName(type.getPackageName() + ".event.ModMenuEventHandler", true, type.getClassLoader()));
+		skipCalls(type);
 		Map<?, ?> mods = (Map<?, ?>) get(type, "MODS"), roots = (Map<?, ?>) get(type, "ROOT_MODS");
 		Multimap<?, ?> children = (Multimap<?, ?>) get(type, "PARENT_MAP");
 		mods.clear();
@@ -64,19 +66,21 @@ public final class ModMenu {
 		roots.values().removeAll(off);
 		children.values().removeAll(off);
 		invoke(type, "clearModCountCache");
+		invoke(type, "checkForUpdates");
 	}
 
-	/** Its button and key are there already, a second start must not add them again. */
-	private static void skipRegistration(Class<?> events) {
+	/** Its button and key are there already, and the check for updates reads the list in the background, so it has to wait until the list is ready. */
+	private static void skipCalls(Class<?> modMenu) {
 		synchronized (Environment.class) {
-			ClassNode node = ClassTools.readClass(Redefinitions.classBytes(events));
-			MethodNode register = node.methods.stream().filter(method -> method.name.equals("register")).findFirst().orElseThrow();
-			if (register.instructions.size() == 1) return;
-			register.instructions.clear();
-			register.tryCatchBlocks.clear();
-			register.localVariables = null;
-			register.instructions.add(new InsnNode(Opcodes.RETURN));
-			Redefinitions.redefineClass(events, ClassTools.toByteArray(node, false));
+			ClassNode node = ClassTools.readClass(Redefinitions.classBytes(modMenu));
+			MethodNode start = node.methods.stream().filter(method -> method.name.equals("onInitializeClient")).findFirst().orElseThrow();
+			boolean isChanged = false;
+			for (AbstractInsnNode instruction : start.instructions.toArray()) {
+				if (!(instruction instanceof MethodInsnNode call) || !SKIPPED_CALLS.contains(call.name)) continue;
+				start.instructions.remove(call);
+				isChanged = true;
+			}
+			if (isChanged) Redefinitions.redefineClass(modMenu, ClassTools.toByteArray(node, false));
 		}
 	}
 }
