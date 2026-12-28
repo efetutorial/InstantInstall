@@ -70,7 +70,7 @@ public final class EventReplay {
 		if (added.isEmpty()) return;
 		Object client = Game.client(), server = Game.server();
 		if (server != null) ((Executor) server).execute(() -> attempt(() -> replayServer(server)));
-		((Executor) client).execute(() -> attempt(() -> replayClient(client)));
+		Game.execute(() -> attempt(() -> replayClient(client)));
 	}
 
 	private void replayServer(Object server) throws ReflectiveOperationException {
