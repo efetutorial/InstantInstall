@@ -31,6 +31,7 @@ public final class Registries {
 	private static final String[] MAPS = {"byLocation", "byKey", "byValue", "registrationInfos"};
 
 	private static boolean isOpen;
+	private static volatile int openings;
 
 	private final List<Object> registries = new ArrayList<>(), stateIds = new ArrayList<>();
 	private final Map<Object, Map<String, Object>> originals = new IdentityHashMap<>();
@@ -46,8 +47,14 @@ public final class Registries {
 		if (!isOpen) Game.attempt(action);
 	}
 
+	/** How many times a mod could register something. */
+	static int openings() {
+		return openings;
+	}
+
 	private static synchronized void setOpen(boolean isOpen) {
 		Registries.isOpen = isOpen;
+		if (isOpen) openings++;
 		if (!isOpen) Game.execute(ResourceReload::startNext);
 	}
 
