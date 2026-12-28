@@ -171,6 +171,7 @@ public final class Injector {
 
 		collect(); // each change stops the game
 		LateRegistration.allow();
+		LateRegistration.shareKeys();
 		Callbacks.prepare();
 		patchClassLoader();
 		applyNow();
