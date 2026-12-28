@@ -1,6 +1,7 @@
 package instantinstall;
 
 import instantinstall.install.Installer;
+import instantinstall.install.ModMenu;
 import instantinstall.install.ModsFolder;
 import instantinstall.screen.OpenButton;
 import net.fabricmc.api.ClientModInitializer;
@@ -18,6 +19,7 @@ public final class InstantInstall implements ClientModInitializer {
 	public void onInitializeClient() {
 		ModsFolder.deleteCleared();
 		ClientTickEvents.END_CLIENT_TICK.register(minecraft -> Installer.installWaiting());
+		ScreenEvents.BEFORE_INIT.register((minecraft, screen, width, height) -> ModMenu.refresh());
 		ScreenEvents.AFTER_INIT.addPhaseOrdering(Event.DEFAULT_PHASE, LAST);
 		ScreenEvents.AFTER_INIT.register(LAST, (minecraft, screen, width, height) -> OpenButton.addTo(screen));
 	}
