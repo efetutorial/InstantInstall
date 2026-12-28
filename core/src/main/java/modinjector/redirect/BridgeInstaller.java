@@ -78,11 +78,7 @@ public final class BridgeInstaller {
 	public static void patchClassLoader() throws Throwable {
 		if (bridge == null) defineBridge();
 		Class<?> clazz = Class.forName(bridge.replace('/', '.'));
-		BiFunction<String, Object, Object> resources = (name, existing) -> {
-			@SuppressWarnings("unchecked")
-			Enumeration<URL> urls = (Enumeration<URL>) existing;
-			return ModResources.findResources(name, urls);
-		};
+		BiFunction<String, Enumeration<URL>, Enumeration<URL>> resources = ModResources::findResources;
 		Bridge.bridgeResources = resources;
 		clazz.getField("bridgeResources").set(null, resources);
 
