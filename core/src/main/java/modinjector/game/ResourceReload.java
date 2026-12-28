@@ -47,11 +47,29 @@ public final class ResourceReload {
 		isRunning = true;
 	}
 
+	/** Number of registered client resource reload listeners (vanilla + Fabric API), to detect newly added ones. */
+	public static int listenerCount() {
+		int count = 0;
+		try {
+			count += ((List<?>) get(get(Game.client(), "resourceManager"), "listeners")).size();
+			Object clientPacks = get(findClass("net/minecraft/server/packs/PackType"), "CLIENT_RESOURCES");
+			try {
+				Object v1 = invoke(findClass("net/fabricmc/fabric/impl/resource/ResourceLoaderImpl"), "get", clientPacks);
+				count += ((Map<?, ?>) get(v1, "addedReloaders")).size();
+			} catch (ReflectiveOperationException ignored) {}
+			try {
+				Object v0 = invoke(findClass("net/fabricmc/fabric/impl/resource/loader/ResourceManagerHelperImpl"), "get", clientPacks);
+				count += ((Collection<?>) get(v0, "addedListenerIds")).size();
+			} catch (ReflectiveOperationException ignored) {}
+		} catch (ReflectiveOperationException ignored) {}
+		return count;
+	}
+
 	/** @param changed - classes that the mods change */
-	public static void run(Map<ModCandidateImpl, Map<String, byte[]>> mods, Set<Class<?>> changed, boolean hasNewEntries) throws ReflectiveOperationException {
+	public static void run(Map<ModCandidateImpl, Map<String, byte[]>> mods, Set<Class<?>> changed, boolean hasNewEntries, int oldListeners) throws ReflectiveOperationException {
 		List<String> files = mods.values().stream().flatMap(mod -> mod.keySet().stream()).toList();
 		boolean hasData = files.stream().anyMatch(name -> name.startsWith("data/"));
-		boolean hasAssets = hasNewEntries || contain(files, PREPARED);
+		boolean hasAssets = hasNewEntries || contain(files, PREPARED) || listenerCount() > oldListeners;
 		Object client = Game.client(), server = Game.server();
 		if (hasData && server != null) ((Executor) server).execute(() -> attempt(() -> reloadData(server)));
 		if (hasAssets) ((Executor) client).execute(() -> attempt(() -> reloadAssets(client, files, changed)));
