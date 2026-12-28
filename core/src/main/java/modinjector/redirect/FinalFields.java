@@ -99,13 +99,22 @@ public final class FinalFields {
 	}
 
 	/** Prepares fields in advance, so that the pause for dropping code happens while the mod is loading and not on the first write. */
-	public static void openWrittenFields() throws ClassNotFoundException {
+	public static void openWrittenFields() {
 		List<Field> fields = new ArrayList<>();
 		for (List<String> entry : written) {
-			Field field = ModClasses.contains(entry.get(0)) ? null : findField(findClass(entry.get(0)), entry.get(1));
+			if (ModClasses.contains(entry.get(0))) continue;
+			Field field = findLoadedField(entry.get(0), entry.get(1));
 			if (field != null && isConstant(field) && isInitialized(field.getDeclaringClass())) fields.add(field);
 		}
 		openFields(fields);
+	}
+
+	private static Field findLoadedField(String owner, String name) {
+		try {
+			return findField(findClass(owner), name);
+		} catch (ClassNotFoundException | LinkageError e) {
+			return null; // code for an optional mod that is not installed
+		}
 	}
 
 	private static boolean openFields(List<Field> fields) {
