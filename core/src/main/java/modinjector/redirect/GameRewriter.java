@@ -122,10 +122,10 @@ public final class GameRewriter {
 
 	/** The same as {@link #rewrite}, but for code of the mod: it is loaded before {@link BridgeInstaller#bridge} appears. */
 	public static void guardWrappers(ClassNode node) {
-		if (!AddedInterfaces.hasWrapped()) return;
+		if (!AddedInterfaces.hasAny()) return;
 		for (MethodNode method : node.methods) {
 			redirectTypeChecks(method, Type.getInternalName(Bridge.class), true);
-			unwrapObjects(method, Type.getInternalName(Bridge.class));
+			if (AddedInterfaces.hasWrapped()) unwrapObjects(method, Type.getInternalName(Bridge.class));
 		}
 	}
 
@@ -194,7 +194,7 @@ public final class GameRewriter {
 	}
 
 	private static boolean redirectTypeCheck(MethodNode method, MethodInsnNode call, String owner) {
-		if (isReflectiveCall(call.owner, call.name)) {
+		if (AddedInterfaces.hasWrapped() && isReflectiveCall(call.owner, call.name)) {
 			convertReflectiveCall(method, call, owner);
 			return true;
 		}
