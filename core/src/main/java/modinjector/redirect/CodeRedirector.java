@@ -276,6 +276,7 @@ public final class CodeRedirector {
 	private boolean isRestricted(String owner, String name, String desc) {
 		if (TypeNames.isRenamed(owner)) return inheritsHidden(owner, name, desc);
 		if (types.containsKey(owner) || hierarchy.contains(owner)) return true;
+		if (!hierarchy.isEmpty() && AddedInterfaces.isWrapped(owner)) return true;
 		if (!hierarchy.isEmpty() && desc.startsWith("(")) { // this of a mixin is passed as an added interface without a cast
 			for (Type argument : Type.getArgumentTypes(desc)) {
 				if (argument.getSort() == Type.OBJECT && AddedInterfaces.isWrapped(argument.getInternalName())) return true;
