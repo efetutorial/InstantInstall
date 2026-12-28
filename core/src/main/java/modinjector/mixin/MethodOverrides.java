@@ -318,9 +318,18 @@ public final class MethodOverrides {
 			for (MethodNode m : node.methods) {
 				if (!m.name.equals(name) || !m.desc.equals(desc)) continue;
 				m.name += OVERRIDE;
-				if (parent == node) forcedOverrides.add(new ForcedOverride(owner, name, desc, node.name));
+				if (!declaresInAncestor(node, name, desc)) forcedOverrides.add(new ForcedOverride(owner, name, desc, node.name));
 			}
 		}
+	}
+
+	private static boolean declaresInAncestor(ClassNode node, String name, String desc) {
+		for (ClassNode parent = ModClasses.get(node.superName); parent != null; parent = ModClasses.get(parent.superName)) {
+			for (MethodNode m : parent.methods) {
+				if (m.desc.equals(desc) && (m.name.equals(name) || m.name.equals(name + OVERRIDE))) return true;
+			}
+		}
+		return false;
 	}
 
 	/** Adds jumps to the overrides that do not have them: new ones and those whose owner has just been rebuilt. */
