@@ -273,30 +273,48 @@ public final class MethodOverrides {
 		}
 		if (!isCloneable) throw new CloneNotSupportedException(self.getClass().getName());
 
-		Class<?> unsafeClass = Class.forName("jdk.internal.misc.Unsafe");
-		Object unsafe = trusted.findStatic(unsafeClass, "getUnsafe", MethodType.methodType(unsafeClass)).invoke();
-		Object copy = trusted.findVirtual(unsafeClass, "allocateInstance", MethodType.methodType(Object.class, Class.class))
-				.invoke(unsafe, self.getClass());
-		MethodHandle getFields = trusted.findVirtual(Class.class, "getDeclaredFields0", MethodType.methodType(Field[].class, boolean.class));
-		MethodHandle getOffset = trusted.findVirtual(unsafeClass, "objectFieldOffset", MethodType.methodType(long.class, Field.class)).bindTo(unsafe);
-		for (Class<?> c = self.getClass(); c != null; c = c.getSuperclass()) {
-			for (Field field : (Field[]) getFields.invoke(c, false)) {
-				if (Modifier.isStatic(field.getModifiers())) continue;
-				copyField(unsafeClass, unsafe, self, copy, (long) getOffset.invoke(field), field.getType());
-			}
-		}
+		Object copy = Cloner.copy(self);
 		if (copy instanceof FieldCarrier carrier) carrier.injector$setValues(null);
 		FieldStorage.copyValues(self, copy);
 		return copy;
 	}
 
-	private static void copyField(Class<?> unsafeClass, Object unsafe, Object from, Object to, long offset, Class<?> type) throws Throwable {
-		String kind = type.isPrimitive() ? Character.toUpperCase(type.getName().charAt(0)) + type.getName().substring(1) : "Reference";
-		Class<?> valueType = type.isPrimitive() ? type : Object.class;
-		Object value = trusted.findVirtual(unsafeClass, "get" + kind, MethodType.methodType(valueType, Object.class, long.class))
-				.invoke(unsafe, from, offset);
-		trusted.findVirtual(unsafeClass, "put" + kind, MethodType.methodType(void.class, Object.class, long.class, valueType))
-				.invoke(unsafe, to, offset, value);
+	/** Cached Unsafe handles for shallow-copying objects in {@link #cloneObject}, loaded only if needed. */
+	private static final class Cloner {
+
+		private static final MethodHandle ALLOCATE, GET_FIELDS, GET_OFFSET;
+		private static final Map<Class<?>, MethodHandle[]> ACCESSORS = new HashMap<>();
+
+		static {
+			try {
+				Class<?> unsafeClass = Class.forName("jdk.internal.misc.Unsafe");
+				Object unsafe = trusted.findStatic(unsafeClass, "getUnsafe", MethodType.methodType(unsafeClass)).invoke();
+				ALLOCATE = trusted.findVirtual(unsafeClass, "allocateInstance", MethodType.methodType(Object.class, Class.class)).bindTo(unsafe);
+				GET_FIELDS = trusted.findVirtual(Class.class, "getDeclaredFields0", MethodType.methodType(Field[].class, boolean.class));
+				GET_OFFSET = trusted.findVirtual(unsafeClass, "objectFieldOffset", MethodType.methodType(long.class, Field.class)).bindTo(unsafe);
+				for (Class<?> type : new Class<?>[] {boolean.class, byte.class, short.class, char.class, int.class, long.class, float.class, double.class, Object.class}) {
+					String kind = type.isPrimitive() ? Character.toUpperCase(type.getName().charAt(0)) + type.getName().substring(1) : "Reference";
+					MethodHandle getter = trusted.findVirtual(unsafeClass, "get" + kind, MethodType.methodType(type, Object.class, long.class)).bindTo(unsafe);
+					MethodHandle setter = trusted.findVirtual(unsafeClass, "put" + kind, MethodType.methodType(void.class, Object.class, long.class, type)).bindTo(unsafe);
+					ACCESSORS.put(type, new MethodHandle[] {getter, setter});
+				}
+			} catch (Throwable e) {
+				throw new ExceptionInInitializerError(e);
+			}
+		}
+
+		static Object copy(Object self) throws Throwable {
+			Object copy = ALLOCATE.invoke(self.getClass());
+			for (Class<?> c = self.getClass(); c != null; c = c.getSuperclass()) {
+				for (Field field : (Field[]) GET_FIELDS.invoke(c, false)) {
+					if (Modifier.isStatic(field.getModifiers())) continue;
+					long offset = (long) GET_OFFSET.invoke(field);
+					MethodHandle[] pair = ACCESSORS.get(field.getType().isPrimitive() ? field.getType() : Object.class);
+					pair[1].invoke(copy, offset, pair[0].invoke(self, offset));
+				}
+			}
+			return copy;
+		}
 	}
 
 	private static boolean declares(Class<?> clazz, String name, MethodType type) {

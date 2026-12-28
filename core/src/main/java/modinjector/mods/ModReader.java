@@ -21,8 +21,10 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
 import net.fabricmc.loader.impl.discovery.ModCandidateImpl;
@@ -139,6 +141,7 @@ public final class ModReader {
 			mod.getPaths().forEach(FabricLauncherBase.getLauncher()::addToClassPath);
 			return;
 		}
+		for (Path path : mod.getPaths()) ModResources.addJar(path, files.keySet());
 		EnvType environment = FabricLoaderImpl.INSTANCE.getEnvironmentType();
 		Set<String> listed = new HashSet<>(), plugged = new HashSet<>();
 		for (String name : withParents(mod.getMetadata().getMixinConfigs(environment), files)) {
@@ -147,22 +150,49 @@ public final class ModReader {
 			JsonObject config = new Gson().fromJson(content, JsonObject.class);
 			code.configs.put(name, new ConfigFile(content, mod.getId(), parentOf(content)));
 
-			String folder = config.has("package") ? config.get("package").getAsString().replace('.', '/') + "/" : "";
-			if (config.has("plugin")) plugged.add(folder);
+			String folder = config.get("package") instanceof JsonPrimitive pkg && pkg.isString() ? pkg.getAsString().replace('.', '/') + "/" : "";
+			if (config.get("plugin") instanceof JsonPrimitive) plugged.add(folder);
 			for (String list : new String[] {"mixins", environment == EnvType.CLIENT ? "client" : "server"}) {
-				if (config.has(list)) config.getAsJsonArray(list).forEach(mixin -> listed.add(folder + mixin.getAsString().replace('.', '/')));
+				if (config.get(list) instanceof JsonArray entries) {
+					for (JsonElement mixin : entries) {
+						if (mixin instanceof JsonPrimitive entry && entry.isString()) listed.add(folder + entry.getAsString().replace('.', '/'));
+					}
+				}
 			}
 		}
 
+		Map<String, byte[]> classFiles = new LinkedHashMap<>();
+		Set<String> allMixins = new HashSet<>(), activeMixins = new HashSet<>();
 		for (Map.Entry<String, byte[]> file : files.entrySet()) {
 			String name = file.getKey();
 			if (!isSkippedMeta(name) && !name.equals("fabric.mod.json")) ModResources.add(mod.getId(), name, file.getValue());
 			if (!name.endsWith(".class") || name.startsWith("META-INF/") || name.endsWith("module-info.class")) continue;
 			name = name.substring(0, name.length() - ".class".length());
 			ModClasses.setOwner(name, mod.getId());
-			if (!isMixin(file.getValue())) code.classes.add(file.getValue());
-			else if (listed.contains(name) || plugged.stream().anyMatch(name::startsWith)) code.mixins.add(file.getValue());
+			if (isMixin(file.getValue())) {
+				allMixins.add(name);
+				if (listed.contains(name) || plugged.stream().anyMatch(name::startsWith)) {
+					activeMixins.add(name);
+					code.mixins.add(file.getValue());
+				}
+			} else {
+				classFiles.put(name, file.getValue());
+			}
 		}
+		for (Map.Entry<String, byte[]> entry : classFiles.entrySet()) {
+			if (!isSkippedMixinInner(entry.getKey(), allMixins, activeMixins)) code.classes.add(entry.getValue());
+		}
+	}
+
+	/** Inner classes of inactive mixins and anonymous/local classes of any mixin are not loaded as ordinary mod classes. */
+	private static boolean isSkippedMixinInner(String name, Set<String> allMixins, Set<String> activeMixins) {
+		for (int dollar = name.lastIndexOf('$'); dollar > 0; dollar = name.lastIndexOf('$', dollar - 1)) {
+			String outer = name.substring(0, dollar);
+			if (!allMixins.contains(outer)) continue;
+			if (!activeMixins.contains(outer)) return true;
+			if (dollar + 1 < name.length() && Character.isDigit(name.charAt(dollar + 1))) return true;
+		}
+		return false;
 	}
 
 	private static boolean isSkippedMeta(String name) {
@@ -187,7 +217,7 @@ public final class ModReader {
 
 	private static String parentOf(String config) {
 		JsonElement parent = new Gson().fromJson(config, JsonObject.class).get("parent");
-		return parent == null ? null : parent.getAsString();
+		return parent == null || parent.isJsonNull() ? null : parent.getAsString();
 	}
 
 	public static boolean isMixin(byte[] bytecode) {

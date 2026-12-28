@@ -20,6 +20,7 @@ import modinjector.bytecode.ClassTools;
 import modinjector.bytecode.Redefinitions;
 import modinjector.game.Assets;
 import modinjector.game.Callbacks;
+import modinjector.game.EntityAttributes;
 import modinjector.game.EventReplay;
 import modinjector.game.Game;
 import modinjector.game.LateRegistration;
@@ -73,6 +74,7 @@ import static modinjector.mods.ModReader.readMods;
 import static modinjector.mods.ModReader.sortClasses;
 import static modinjector.redirect.AccessWideners.applyAccessWidener;
 import static modinjector.redirect.BridgeInstaller.createBridge;
+import static modinjector.redirect.BridgeInstaller.patchClassLoader;
 import static modinjector.redirect.BridgeInstaller.patchesApplied;
 import static modinjector.redirect.FinalFields.openWrittenFields;
 import static modinjector.redirect.GameRewriter.watchChangedClasses;
@@ -117,15 +119,17 @@ public final class Injector {
 				Set<Class<?>> changed = applyMods(mods, replaced);
 				applyToMods();
 				EventReplay events = new EventReplay();
+				int oldListeners = ResourceReload.listenerCount();
 				boolean hasNewEntries = register(mods); // mixins are enabled last, otherwise the game would call them before the mod is ready
 				ConstructorHooks.run(ids);
 				runAfterChange(ResourceReload::expect);
 				if (Assets.needsLanguageReload(changed)) runAfterChange(Assets::reloadLanguage);
+				if (EntityAttributes.needsRefresh(ids, changed)) runAfterChange(EntityAttributes::refresh);
 				applyRedefinitions();
 				ModClasses.activate(replaced, folder);
 				attempt(() -> Callbacks.turnOn(ids));
 				attempt(() -> catchUp(ids, changed, events));
-				attempt(() -> ResourceReload.run(mods, changed, hasNewEntries));
+				attempt(() -> ResourceReload.run(mods, changed, hasNewEntries, oldListeners));
 				System.out.println("[Injector] Finished");
 				return true;
 			} catch (Throwable throwable) {
@@ -152,7 +156,7 @@ public final class Injector {
 		events.run();
 	}
 
-	private static void start() throws Exception {
+	private static void start() throws Throwable {
 		if (!classLoader.getClass().getName().endsWith("KnotClassLoader")) {
 			throw new IllegalStateException("Loaded by " + classLoader + ", not by KnotClassLoader");
 		}
@@ -167,6 +171,7 @@ public final class Injector {
 		collect(); // each change stops the game
 		LateRegistration.allow();
 		Callbacks.prepare();
+		patchClassLoader();
 		applyNow();
 		Thread cleaner = new Thread(FieldStorage::clean, "Added fields cleaner");
 		cleaner.setDaemon(true);
