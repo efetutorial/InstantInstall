@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import modinjector.Rollback;
@@ -47,14 +48,31 @@ public final class Assets {
 			field(manager.getClass(), "resources").set(manager, create(findClass(packs + "resources/MultiPackResourceManager"), type, opened));
 
 			if (added.stream().noneMatch(mod -> mods.get(mod).keySet().stream().anyMatch(name -> name.matches("assets/[^/]+/lang/.*")))) return;
-			String code = (String) invoke(invoke(client, "getLanguageManager"), "getSelected");
-			List<String> codes = code.equals("en_us") ? List.of(code) : List.of("en_us", code);
 			Class<?> language = findClass("net/minecraft/locale/Language");
-			Object current = invoke(language, "getInstance"), isRightToLeft = invoke(current, "isDefaultRightToLeft");
+			Object current = invoke(language, "getInstance");
 			Rollback.add(() -> Game.attempt(() -> invoke(language, "inject", current)));
-			invoke(language, "inject", invoke(findClass("net/minecraft/client/resources/language/ClientLanguage"), "loadFrom", manager, codes, isRightToLeft));
+			reloadLanguage();
 		} catch (Throwable e) {
 			System.out.println("[Injector] Assets will appear after F3 + T: " + e);
 		}
+	}
+
+	/** Whether mixins changed the classes that build or hold translations, so the old instance has to be replaced after redefinition. */
+	public static boolean needsLanguageReload(Set<Class<?>> changed) {
+		try {
+			return changed.contains(findClass("net/minecraft/locale/Language"))
+					|| changed.contains(findClass("net/minecraft/client/resources/language/ClientLanguage"));
+		} catch (ClassNotFoundException e) {
+			return false;
+		}
+	}
+
+	public static void reloadLanguage() throws ReflectiveOperationException {
+		Object client = Game.client(), manager = invoke(client, "getResourceManager");
+		String code = (String) invoke(invoke(client, "getLanguageManager"), "getSelected");
+		List<String> codes = code.equals("en_us") ? List.of(code) : List.of("en_us", code);
+		Class<?> language = findClass("net/minecraft/locale/Language");
+		Object current = invoke(language, "getInstance"), isRightToLeft = invoke(current, "isDefaultRightToLeft");
+		invoke(language, "inject", invoke(findClass("net/minecraft/client/resources/language/ClientLanguage"), "loadFrom", manager, codes, isRightToLeft));
 	}
 }

@@ -1,12 +1,16 @@
 package modinjector.redirect;
 
 import java.lang.invoke.CallSite;
+import java.lang.invoke.LambdaMetafactory;
+import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -50,6 +54,11 @@ public final class CodeRedirector {
 			CallSite.class, MethodHandles.Lookup.class, String.class, MethodType.class, // passed by the JVM
 			int.class, String.class, String.class, String.class, String.class // opcode, owner, name, desc, caller
 	).toMethodDescriptorString();
+	/** Descriptor of {@link Linker#lambda}. */
+	private static final String LAMBDA_DESC = MethodType.methodType(
+			CallSite.class, MethodHandles.Lookup.class, String.class, MethodType.class, // passed by the JVM
+			String.class, String.class, MethodHandle.class, String.class, Object[].class // sam, samDesc, impl, instantiatedDesc, extras
+	).toMethodDescriptorString();
 
 	/** Redirects the code of a loaded mod class. The result writes its bytecode and may run in any thread. */
 	public static Supplier<byte[]> patchModClass(String name) {
@@ -59,7 +68,8 @@ public final class CodeRedirector {
 		redirect(node, null, Collections.emptySet(), types);
 		guardWrappers(node);
 		if (!supportsDynamicCalls(node) && hasDynamicCalls(node)) node = upgrade(node);
-		node.innerClasses.removeIf(inner -> types.containsKey(inner.name));
+		node.innerClasses.removeIf(inner -> types.containsKey(inner.name)
+				|| inner.outerName != null && isHidden(inner.outerName, types) && (!ModClasses.contains(inner.outerName) || ModClasses.isMixin(inner.outerName)));
 
 		if (isHidden(node.name, types)) { // the interface stays itself, but objects of this type are Object in its code too
 			node = hideSelf(node);
@@ -70,15 +80,46 @@ public final class CodeRedirector {
 	}
 
 	private static byte[] write(ClassNode node, Map<String, String> types) {
-		ClassNode result = new ClassNode();
-		node.accept(new ClassRemapper(result, new SimpleRemapper(types)));
-		result.interfaces = node.interfaces;
+		ClassNode result = remap(node, types);
 		Set<String> signatures = new HashSet<>(); // Object replaces the hidden type, so a method may match its own bridge
 		for (MethodNode m : result.methods) if ((m.access & Opcodes.ACC_BRIDGE) == 0) signatures.add(m.name + m.desc);
 		result.methods.removeIf(m -> (m.access & Opcodes.ACC_BRIDGE) != 0 && !signatures.add(m.name + m.desc));
 		ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
 		result.accept(cw);
 		return cw.toByteArray();
+	}
+
+	/** Remaps types while keeping real class names in hierarchy and nest metadata. */
+	public static ClassNode remap(ClassNode node, Map<String, String> types) {
+		ClassNode result = new ClassNode();
+		node.accept(new ClassRemapper(result, new SimpleRemapper(types)) {
+			@Override
+			public void visitInnerClass(String name, String outerName, String innerName, int access) {
+				cv.visitInnerClass(TypeNames.current(name), outerName == null ? null : TypeNames.current(outerName), innerName, access);
+			}
+
+			@Override
+			public void visitOuterClass(String owner, String name, String descriptor) {
+				cv.visitOuterClass(TypeNames.current(owner), name, descriptor == null ? null : remapper.mapMethodDesc(descriptor));
+			}
+
+			@Override
+			public void visitNestHost(String nestHost) {
+				cv.visitNestHost(TypeNames.current(nestHost));
+			}
+
+			@Override
+			public void visitNestMember(String nestMember) {
+				cv.visitNestMember(TypeNames.current(nestMember));
+			}
+
+			@Override
+			public void visitPermittedSubclass(String permittedSubclass) {
+				cv.visitPermittedSubclass(TypeNames.current(permittedSubclass));
+			}
+		});
+		result.interfaces = node.interfaces.stream().map(TypeNames::current).toList();
+		return result;
 	}
 
 	private static boolean hasDynamicCalls(ClassNode node) {
@@ -106,7 +147,7 @@ public final class CodeRedirector {
 	}
 
 	/** A copy where the name of the interface is replaced with a temporary one wherever it means the class and not the type of an object. */
-	private static ClassNode hideSelf(ClassNode source) {
+	public static ClassNode hideSelf(ClassNode source) {
 		ClassNode node = new ClassNode();
 		source.accept(node);
 		String self = source.name;
@@ -193,6 +234,7 @@ public final class CodeRedirector {
 				replacement = redirectCall(call);
 			} else if (insn instanceof InvokeDynamicInsnNode indy) {
 				redirectHandles(indy);
+				if (isOwnCode) replacement = redirectLambda(indy);
 			} else if (insn.getOpcode() == Opcodes.NEW) {
 				allocations.push((TypeInsnNode) insn);
 			} else if (isOwnCode && insn instanceof TypeInsnNode type) {
@@ -241,6 +283,44 @@ public final class CodeRedirector {
 	private void redirectHandles(InvokeDynamicInsnNode indy) {
 		Object[] args = indy.bsmArgs = indy.bsmArgs.clone(); // the array is shared with copies of the method
 		for (int i = 0; i < args.length; i++) if (args[i] instanceof Handle handle) args[i] = redirectHandle(handle);
+	}
+
+	/** Lambdas of erased (inaccessible) functional interfaces cannot use LambdaMetafactory after erasure to Object. */
+	private AbstractInsnNode redirectLambda(InvokeDynamicInsnNode indy) {
+		if (!indy.bsm.getOwner().equals("java/lang/invoke/LambdaMetafactory")) return null;
+		Type returnType = Type.getReturnType(indy.desc);
+		if (returnType.getSort() != Type.OBJECT) return null;
+		String sam = returnType.getInternalName();
+
+		int arg = 0;
+		Type samType = (Type) indy.bsmArgs[arg++];
+		Handle impl = (Handle) indy.bsmArgs[arg++];
+		Type instantiated = (Type) indy.bsmArgs[arg++];
+		List<Object> extras = new ArrayList<>();
+		boolean hasHiddenMarker = false;
+		if (indy.bsm.getName().equals("altMetafactory")) {
+			int flags = (Integer) indy.bsmArgs[arg++];
+			if ((flags & LambdaMetafactory.FLAG_SERIALIZABLE) != 0) extras.add("java/io/Serializable");
+			if ((flags & LambdaMetafactory.FLAG_MARKERS) != 0) {
+				for (int i = 0, count = (Integer) indy.bsmArgs[arg++]; i < count; i++) {
+					String marker = ((Type) indy.bsmArgs[arg++]).getInternalName();
+					extras.add(marker);
+					if (isHidden(marker, types)) hasHiddenMarker = true;
+				}
+			}
+			if ((flags & LambdaMetafactory.FLAG_BRIDGES) != 0) {
+				for (int i = 0, count = (Integer) indy.bsmArgs[arg++]; i < count; i++) {
+					extras.add(((Type) indy.bsmArgs[arg++]).getDescriptor());
+				}
+			}
+		}
+		if (!isHidden(sam, types) && !hasHiddenMarker) return null;
+
+		List<Object> args = new ArrayList<>();
+		Collections.addAll(args, sam, samType.getDescriptor(), impl, instantiated.getDescriptor());
+		args.addAll(extras);
+		Handle bootstrap = new Handle(Opcodes.H_INVOKESTATIC, Type.getInternalName(Linker.class), "lambda", LAMBDA_DESC, false);
+		return new InvokeDynamicInsnNode(indy.name, indy.desc, bootstrap, args.toArray());
 	}
 
 	private AbstractInsnNode redirectType(TypeInsnNode insn) {
