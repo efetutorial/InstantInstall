@@ -26,11 +26,10 @@ public final class Bridge {
 	public static Class<?>[] bridgeHolders = {};
 	public static BiFunction<Object, Class<?>, Object> bridgeConvert;
 	public static BiFunction<Object, Object, Object> bridgeUnreflect;
-	public static BiFunction<String, Object, Object> bridgeResources;
+	public static BiFunction<String, Enumeration<URL>, Enumeration<URL>> bridgeResources;
 
-	@SuppressWarnings("unchecked")
 	public static Enumeration<URL> bridgeFindResources(String name, Enumeration<URL> existing) {
-		return bridgeResources == null ? existing : (Enumeration<URL>) bridgeResources.apply(name, existing);
+		return bridgeResources == null ? existing : bridgeResources.apply(name, existing);
 	}
 
 	public static boolean bridgeIsRelevant(Object object) {
