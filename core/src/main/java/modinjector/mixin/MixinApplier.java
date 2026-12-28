@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
 import modinjector.Rollback;
@@ -51,11 +52,10 @@ import static modinjector.bytecode.CodeComparison.normalize;
 import static modinjector.bytecode.Methods.cloneMethod;
 import static modinjector.bytecode.Methods.declaration;
 import static modinjector.bytecode.Methods.delegate;
+import static modinjector.bytecode.Methods.removeDuplicateBridges;
 import static modinjector.bytecode.Methods.toStatic;
-import static modinjector.mods.TypeNames.isHidden;
-import static modinjector.redirect.CodeRedirector.hideSelf;
+import static modinjector.redirect.CodeRedirector.patchModTarget;
 import static modinjector.redirect.CodeRedirector.redirect;
-import static modinjector.redirect.CodeRedirector.remap;
 import static modinjector.redirect.GameRewriter.guardWrappers;
 
 public final class MixinApplier {
@@ -86,6 +86,7 @@ public final class MixinApplier {
 		String handlersName = newName("StaticHandlers") + "_" + after.name.replace('/', '_');
 		ClassNode external = new ClassNode(), holder = new ClassNode(); // code of new methods; declarations of new members for reflection
 		external.visit(after.version, Opcodes.ACC_PUBLIC, handlersName, null, "java/lang/Object", null);
+		external.sourceFile = after.sourceFile;
 		holder.visit(after.version, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, handlersName.replace("StaticHandlers_", "Members_"), null, "java/lang/Object", null);
 
 		LateValues.extract(before, after, external);
@@ -114,7 +115,10 @@ public final class MixinApplier {
 			LateValues.run(findTarget(after.name), handlers.get(after.name));
 		}
 
-		if (modTypes != null) after = patchModTarget(before, after, modTypes); // a mixin into a mod
+		if (modTypes != null) {
+			after = patchModTarget(after, modTypes); // a mixin into a mod
+			restoreSchema(before, after);
+		}
 		return toByteArray(after, true);
 	}
 
@@ -131,29 +135,9 @@ public final class MixinApplier {
 				|| node.methods.stream().anyMatch(method -> method.desc.contains(desc));
 	}
 
-	private static ClassNode patchModTarget(ClassNode before, ClassNode after, Map<String, String> types) {
-		redirect(after, null, Collections.emptySet(), types);
-		guardWrappers(after);
-		after.innerClasses.removeIf(inner -> types.containsKey(inner.name)
-				|| inner.outerName != null && isHidden(inner.outerName, types) && (!ModClasses.contains(inner.outerName) || ModClasses.isMixin(inner.outerName)));
-		if (types.isEmpty()) return after;
-		if (isHidden(after.name, types)) { // the interface stays itself, but objects of this type are Object in its code too
-			String name = after.name;
-			after = hideSelf(after);
-			types.put(after.name, name);
-		}
-		ClassNode remapped = remap(after, types);
-		restoreSchema(before, remapped);
-		return remapped;
-	}
-
 	/** Leaves in after only the methods of before. Fills moved with name + desc of the others, returns new names -> names from before. */
 	private static Map<String, String> moveMethods(ClassNode before, ClassNode after, ClassNode external, ClassNode holder, Set<String> moved, SimpleRemapper remapper) {
-		if (remapper != null) {
-			Set<String> signatures = new HashSet<>(); // Object replaces an erased type, so a method may match its own bridge
-			for (MethodNode m : after.methods) if ((m.access & Opcodes.ACC_BRIDGE) == 0) signatures.add(m.name + remapper.mapMethodDesc(m.desc));
-			after.methods.removeIf(m -> (m.access & Opcodes.ACC_BRIDGE) != 0 && !signatures.add(m.name + remapper.mapMethodDesc(m.desc)));
-		}
+		if (remapper != null) removeDuplicateBridges(after, remapper::mapMethodDesc);
 		Map<String, MethodNode> original = new HashMap<>(), missing = new LinkedHashMap<>(); // missing - not present in after
 		for (MethodNode m : before.methods) {
 			original.put(m.name + m.desc, m);
@@ -297,9 +281,7 @@ public final class MixinApplier {
 		guardWrappers(external);
 		ClassNode remapped = new ClassNode();
 		external.accept(new ClassRemapper(remapped, new SimpleRemapper(types)));
-		Set<String> signatures = new HashSet<>(); // Object replaces an erased type, so a method may match its own bridge
-		for (MethodNode m : remapped.methods) if ((m.access & Opcodes.ACC_BRIDGE) == 0) signatures.add(m.name + m.desc);
-		remapped.methods.removeIf(m -> (m.access & Opcodes.ACC_BRIDGE) != 0 && !signatures.add(m.name + m.desc));
+		removeDuplicateBridges(remapped, UnaryOperator.identity());
 		for (MethodNode m : remapped.methods) m.access &= ~Opcodes.ACC_BRIDGE;
 		ClassWriter cw = new KnotClassWriter(ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES);
 		remapped.accept(cw);
