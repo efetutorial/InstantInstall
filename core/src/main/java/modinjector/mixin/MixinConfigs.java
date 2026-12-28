@@ -163,7 +163,7 @@ public final class MixinConfigs {
 		for (Map.Entry<ClassNode, List<String>> entry : nodes.entrySet()) {
 			ClassNode node = entry.getKey();
 			if ((node.access & Opcodes.ACC_INTERFACE) != 0) AddedInterfaces.addAccessor(node.name, entry.getValue());
-			else for (String itf : node.interfaces) AddedInterfaces.add(itf, entry.getValue());
+			for (String itf : node.interfaces) AddedInterfaces.add(itf, entry.getValue());
 		}
 		return found;
 	}
