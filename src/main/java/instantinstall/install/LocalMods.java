@@ -17,10 +17,10 @@ import java.util.zip.ZipFile;
 import instantinstall.inspection.ModFile;
 import instantinstall.modrinth.Kind;
 import instantinstall.modrinth.Project;
+import modinjector.game.Game;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.metadata.Person;
 import net.fabricmc.loader.impl.metadata.LoaderModMetadata;
-import net.minecraft.client.Minecraft;
 import net.minecraft.util.StringUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -50,7 +50,7 @@ final class LocalMods {
 				agreed.accept(List.copyOf(mods.keySet()));
 			});
 			if (!refused.isEmpty()) Dialogs.showRefused(refused);
-		}, Minecraft.getInstance());
+		}, Game::execute);
 	}
 
 	private static void read(Path jar, Map<Project, ModFile> mods, List<String> refused) {
