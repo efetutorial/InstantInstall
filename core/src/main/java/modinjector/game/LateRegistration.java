@@ -2,7 +2,6 @@ package modinjector.game;
 
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Executor;
 
 import modinjector.Rollback;
 import modinjector.mixin.OwnChanges;
@@ -87,12 +86,12 @@ public final class LateRegistration {
 
 	/** The game looks for a key by its button in a map, which only the main thread can change. */
 	private static void updateButtons() throws ReflectiveOperationException {
-		((Executor) Game.client()).execute(() -> attempt(() -> invoke(findClass(KEY), "resetMapping")));
+		Game.execute(() -> attempt(() -> invoke(findClass(KEY), "resetMapping")));
 	}
 
 	public static void addPicture(Object factory) throws ReflectiveOperationException {
 		Object client = Game.client();
-		((Executor) client).execute(() -> attempt(() -> addPicture(factory, client))); // only the render thread may create renderers
+		Game.execute(() -> attempt(() -> addPicture(factory, client))); // only the render thread may create renderers
 	}
 
 	@SuppressWarnings("unchecked")
