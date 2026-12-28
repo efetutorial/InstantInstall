@@ -287,8 +287,14 @@ public final class MixinApplier {
 
 		redirect(external, target, hierarchy, types);
 		guardWrappers(external);
+		ClassNode remapped = new ClassNode();
+		external.accept(new ClassRemapper(remapped, new SimpleRemapper(types)));
+		Set<String> signatures = new HashSet<>(); // Object replaces an erased type, so a method may match its own bridge
+		for (MethodNode m : remapped.methods) if ((m.access & Opcodes.ACC_BRIDGE) == 0) signatures.add(m.name + m.desc);
+		remapped.methods.removeIf(m -> (m.access & Opcodes.ACC_BRIDGE) != 0 && !signatures.add(m.name + m.desc));
+		for (MethodNode m : remapped.methods) m.access &= ~Opcodes.ACC_BRIDGE;
 		ClassWriter cw = new KnotClassWriter(ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES);
-		external.accept(new ClassRemapper(cw, new SimpleRemapper(types)));
+		remapped.accept(cw);
 
 		Class<?> result = loadClass(cw.toByteArray());
 		System.out.println("[Injector] Loaded generated class " + external.name + " for " + owner);
