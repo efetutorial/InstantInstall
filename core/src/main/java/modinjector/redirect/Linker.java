@@ -318,6 +318,16 @@ public final class Linker {
 		throw new AbstractMethodError(message);
 	}
 
+	/** An existing method of targetClass with the same name as an @Accessor or @Invoker, null if there is none. */
+	private static MethodHandle findExisting(Class<?> target, String name, MethodType type, boolean isStatic) throws IllegalAccessException {
+		MethodHandles.Lookup lookup = lookupIn(target);
+		try {
+			return isStatic ? lookup.findStatic(target, name, type) : lookup.findVirtual(target, name, type);
+		} catch (NoSuchMethodException e) {
+			return null;
+		}
+	}
+
 	private static MethodHandle linkAccessor(MethodType type, int opcode, String owner, String name, String desc) throws ReflectiveOperationException {
 		boolean isStatic = opcode == Opcodes.INVOKESTATIC;
 		boolean isMixin = ModClasses.isMixin(owner);
@@ -338,7 +348,7 @@ public final class Linker {
 		if (!isStatic) implementors.addAll(overriding(implementors, name, args));
 		for (Class<?> implementor : parentsFirst(implementors)) { // the last one is checked first
 			MethodHandle handle = isStatic ? findStatic(handlersOf(Type.getInternalName(implementor)), name, args, true) : findAdded(implementor, name, args);
-			if (handle == null && !isMixin) handle = findOwn(implementor, name, method);
+			if (handle == null) handle = isMixin ? findExisting(implementor, name, method, isStatic) : findOwn(implementor, name, method);
 			if (handle == null) continue;
 			handle = handle.asType(type);
 			result = result == null || isStatic ? handle : ifInstance(implementor, handle, result);
