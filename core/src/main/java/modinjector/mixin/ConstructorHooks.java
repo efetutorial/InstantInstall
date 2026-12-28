@@ -2,20 +2,26 @@ package modinjector.mixin;
 
 import java.lang.reflect.Array;
 import java.lang.reflect.Method;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
 
 import modinjector.game.Game;
 import modinjector.mods.ModClasses;
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
@@ -94,12 +100,16 @@ public final class ConstructorHooks {
 		for (String target : bootstrapTargets()) {
 			Class<?> handlers = MixinApplier.handlersOf(target);
 			if (handlers == null) continue;
+			Set<String> called = null;
 			for (ClassNode mixin : mixinsOf(mods, target)) {
 				String mod = ModClasses.owner(mixin.name);
 				for (MethodNode hook : mixin.methods) {
 					if (!isBootstrapHook(hook)) continue;
+					if (called == null) called = calledHandlers(findClass(target), handlers, m -> (m.access & Opcodes.ACC_STATIC) != 0 && m.desc.equals("()V"));
 					for (Method method : handlers.getMethods()) {
-						if (isHookMethod(method, mod, hook.name, CALLBACK_ONLY)) method.invoke(null, new CallbackInfo("bootstrap", false));
+						if (called.contains(method.getName()) && isHookMethod(method, mod, hook.name, CALLBACK_ONLY)) {
+							method.invoke(null, new CallbackInfo("bootstrap", false));
+						}
 					}
 				}
 			}
@@ -153,16 +163,50 @@ public final class ConstructorHooks {
 		String target = Type.getInternalName(object.getClass());
 		Class<?> handlers = MixinApplier.handlersOf(target);
 		if (handlers == null) return;
+		Set<String> called = null;
 		for (ClassNode mixin : mixinsOf(mods, target)) {
 			String mod = ModClasses.owner(mixin.name);
 			for (MethodNode hook : mixin.methods) {
 				if (!waitsForObject(hook)) continue;
+				if (called == null) called = calledHandlers(object.getClass(), handlers, m -> m.name.equals("<init>"));
 				Object argument = waitsForResources(hook) ? finishedReload(object) : null; // the others don't use theirs
 				String desc = withSelf(target, hook.desc);
 				for (Method method : handlers.getMethods()) {
-					if (isHookMethod(method, mod, hook.name, desc)) calls.add(call(method, object, argument));
+					if (called.contains(method.getName()) && isHookMethod(method, mod, hook.name, desc)) calls.add(call(method, object, argument));
 				}
 			}
+		}
+	}
+
+	/** Names of handler methods that the matching methods of target actually invoke (skips unused @Group or optional hooks). */
+	private static Set<String> calledHandlers(Class<?> target, Class<?> handlers, Predicate<MethodNode> roots) {
+		ClassNode targetNode = readClass(classBytes(target));
+		ClassNode handlersNode = readClass(classBytes(handlers));
+		Set<String> called = new HashSet<>();
+		Set<MethodNode> seen = new HashSet<>();
+		Deque<MethodNode> queue = new ArrayDeque<>();
+		for (MethodNode m : targetNode.methods) if (roots.test(m) && seen.add(m)) queue.add(m);
+		while (!queue.isEmpty()) {
+			for (AbstractInsnNode insn : queue.poll().instructions) {
+				if (insn instanceof MethodInsnNode call) {
+					visitCall(call.owner, call.name, call.desc, targetNode, handlersNode, called, seen, queue);
+				} else if (insn instanceof InvokeDynamicInsnNode indy) {
+					for (Object arg : indy.bsmArgs) {
+						if (arg instanceof Handle h) visitCall(h.getOwner(), h.getName(), h.getDesc(), targetNode, handlersNode, called, seen, queue);
+					}
+				}
+			}
+		}
+		return called;
+	}
+
+	private static void visitCall(String owner, String name, String desc, ClassNode target, ClassNode handlers,
+			Set<String> called, Set<MethodNode> seen, Deque<MethodNode> queue) {
+		if (owner.equals(handlers.name)) {
+			called.add(name);
+			for (MethodNode m : handlers.methods) if (m.name.equals(name) && m.desc.equals(desc) && seen.add(m)) queue.add(m);
+		} else if (owner.equals(target.name) && name.contains("$")) {
+			for (MethodNode m : target.methods) if (m.name.equals(name) && m.desc.equals(desc) && seen.add(m)) queue.add(m);
 		}
 	}
 
