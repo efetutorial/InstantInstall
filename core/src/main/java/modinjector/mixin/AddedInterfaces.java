@@ -83,6 +83,15 @@ public final class AddedInterfaces {
 		return !wrapped.isEmpty();
 	}
 
+	public static boolean hasAny() {
+		return !accessors.isEmpty() || !wrapped.isEmpty();
+	}
+
+	/** An erased interface -> its targetClasses. */
+	public static Map<String, List<String>> accessors() {
+		return Collections.unmodifiableMap(accessors);
+	}
+
 	/** An interface that needs a wrapper -> its targetClasses. */
 	public static Map<String, List<String>> wrapped() {
 		return Collections.unmodifiableMap(wrapped);

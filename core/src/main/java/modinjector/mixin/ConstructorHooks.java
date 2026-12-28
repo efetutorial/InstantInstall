@@ -4,7 +4,9 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 
@@ -12,14 +14,19 @@ import modinjector.game.Game;
 import modinjector.mods.ModClasses;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.bytecode.ClassTools.findTarget;
+import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.Methods.withSelf;
+import static modinjector.bytecode.Redefinitions.classBytes;
 import static modinjector.bytecode.Reflection.get;
 import static modinjector.bytecode.Reflection.invoke;
 import static modinjector.mixin.Injectors.annotations;
@@ -32,6 +39,9 @@ public final class ConstructorHooks {
 
 	/** From MixinExtras, which the injector is compiled without. */
 	private static final String MODIFY_VALUE = "Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;";
+	/** Startup classes whose static bootstrap method calls all other one-time bootstraps of the game. */
+	private static final List<String> BOOTSTRAP_ROOTS = List.of("net/minecraft/server/Bootstrap", "net/minecraft/client/ClientBootstrap");
+	private static final String CALLBACK_ONLY = "(" + Type.getDescriptor(CallbackInfo.class) + ")V";
 
 	/** Whether a hook of code that has run already can do its work now. */
 	public static boolean canRunLate(MethodNode hook) {
@@ -79,6 +89,53 @@ public final class ConstructorHooks {
 		return false;
 	}
 
+	/** Runs static @Inject hooks into one-time bootstrap methods that already ran before the game started. */
+	public static void runBootstraps(Collection<String> mods) throws ReflectiveOperationException {
+		for (String target : bootstrapTargets()) {
+			Class<?> handlers = MixinApplier.handlersOf(target);
+			if (handlers == null) continue;
+			for (ClassNode mixin : mixinsOf(mods, target)) {
+				String mod = ModClasses.owner(mixin.name);
+				for (MethodNode hook : mixin.methods) {
+					if (!isBootstrapHook(hook)) continue;
+					for (Method method : handlers.getMethods()) {
+						if (isHookMethod(method, mod, hook.name, CALLBACK_ONLY)) method.invoke(null, new CallbackInfo("bootstrap", false));
+					}
+				}
+			}
+		}
+	}
+
+	private static boolean isBootstrapHook(MethodNode hook) {
+		return isInject(hook) && (hook.access & Opcodes.ACC_STATIC) != 0 && hook.desc.equals(CALLBACK_ONLY)
+				&& (changes(hook, "bootStrap") || changes(hook, "bootstrap"));
+	}
+
+	/** Internal names of Bootstrap, ClientBootstrap and the classes whose static ()V methods they call. */
+	private static Set<String> bootstrapTargets() {
+		Set<String> targets = new LinkedHashSet<>();
+		for (String root : BOOTSTRAP_ROOTS) {
+			Class<?> clazz;
+			try {
+				clazz = findClass(root);
+			} catch (ClassNotFoundException e) {
+				continue; // ClientBootstrap does not exist in older versions
+			}
+			ClassNode node = readClass(classBytes(clazz));
+			targets.add(node.name);
+			int required = Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC;
+			for (MethodNode method : node.methods) {
+				if ((method.access & required) != required || !method.desc.equals("()V")) continue;
+				for (AbstractInsnNode insn : method.instructions) {
+					if (insn instanceof MethodInsnNode call && call.getOpcode() == Opcodes.INVOKESTATIC && call.desc.equals("()V")) {
+						targets.add(call.owner);
+					}
+				}
+			}
+		}
+		return targets;
+	}
+
 	/**
 	 * Calls hooks of the mods for everything that the game has created at its start, in the render thread like the constructors.
 	 * Fails if they do: the game would not start with such a mod either.
@@ -103,10 +160,17 @@ public final class ConstructorHooks {
 				Object argument = waitsForResources(hook) ? finishedReload(object) : null; // the others don't use theirs
 				String desc = withSelf(target, hook.desc);
 				for (Method method : handlers.getMethods()) {
-					if (method.getName().endsWith("$" + mod + "$" + hook.name) && Type.getMethodDescriptor(method).equals(desc)) calls.add(call(method, object, argument));
+					if (isHookMethod(method, mod, hook.name, desc)) calls.add(call(method, object, argument));
 				}
 			}
 		}
+	}
+
+	/** Fabric adds the mod id to the name of an injector unless the name already begins with it. */
+	private static boolean isHookMethod(Method method, String mod, String hookName, String desc) {
+		if (!Type.getMethodDescriptor(method).equals(desc)) return false;
+		String name = method.getName();
+		return name.endsWith("$" + mod + "$" + hookName) || hookName.startsWith(mod + "$") && name.endsWith("$" + hookName);
 	}
 
 	/** The game doesn't keep the real one. Without listeners there is nothing to wait for. */
