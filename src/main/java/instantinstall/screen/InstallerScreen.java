@@ -17,6 +17,7 @@ import instantinstall.modrinth.Kind;
 import instantinstall.modrinth.Modrinth;
 import instantinstall.modrinth.Project;
 import instantinstall.modrinth.Sorting;
+import modinjector.game.Game;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -159,7 +160,7 @@ public final class InstallerScreen extends Screen {
 			if (error != null) show(List.of(), Problems.describe(error));
 			else show(found, Component.translatable("instant-install.nothing_found"));
 			hasMore = !showsInstalled && !projects.isEmpty();
-		}, minecraft);
+		}, Game::execute);
 	}
 
 	private void loadMore() {
@@ -168,7 +169,7 @@ public final class InstallerScreen extends Screen {
 		Modrinth.search(query, kind, category, sorting, offset).whenCompleteAsync((found, error) -> {
 			if (number != searches) return;
 			if (error != null) {
-				CompletableFuture.delayedExecutor(RETRY_DELAY, TimeUnit.SECONDS, minecraft).execute(() -> hasMore |= number == searches);
+				CompletableFuture.delayedExecutor(RETRY_DELAY, TimeUnit.SECONDS, Game::execute).execute(() -> hasMore |= number == searches);
 				return;
 			}
 			offset += found.size();
@@ -176,7 +177,7 @@ public final class InstallerScreen extends Screen {
 			Set<String> shown = projects.stream().map(Project::key).collect(Collectors.toSet()); // the order can change between two pages
 			projects = Stream.concat(projects.stream(), found.stream().filter(project -> !shown.contains(project.key()))).toList();
 			list.showMore(projects, showsInstalled);
-		}, minecraft);
+		}, Game::execute);
 	}
 
 	private CompletableFuture<List<Project>> findInstalled() {
