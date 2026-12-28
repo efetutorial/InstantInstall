@@ -1,7 +1,9 @@
 package modinjector.game;
 
+import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import modinjector.Rollback;
 import modinjector.mixin.OwnChanges;
@@ -13,6 +15,7 @@ import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
+import static modinjector.Natives.deoptimizeReaders;
 import static modinjector.Natives.setField;
 import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.bytecode.Redefinitions.isCollecting;
@@ -30,6 +33,14 @@ public final class LateRegistration {
 
 	public static void allow() throws ClassNotFoundException {
 		allow(KEYS, "registerKeyBinding", "addKey");
+	}
+
+	/** Mods create keys in another thread while the game goes through all of them. */
+	public static void shareKeys() throws ReflectiveOperationException {
+		Class<?> key = findClass(KEY);
+		Field all = field(key, "ALL");
+		setField(all, null, new ConcurrentHashMap<>((Map<?, ?>) all.get(null)));
+		deoptimizeReaders(new String[] {Type.getInternalName(key), all.getName()});
 	}
 
 	/** @param action - a method of this class that gets the first argument of the registration, null if there is nothing to do */
