@@ -59,7 +59,8 @@ public final class CodeRedirector {
 		redirect(node, null, Collections.emptySet(), types);
 		guardWrappers(node);
 		if (!supportsDynamicCalls(node) && hasDynamicCalls(node)) node = upgrade(node);
-		node.innerClasses.removeIf(inner -> types.containsKey(inner.name));
+		node.innerClasses.removeIf(inner -> types.containsKey(inner.name)
+				|| inner.outerName != null && isHidden(inner.outerName, types) && (!ModClasses.contains(inner.outerName) || ModClasses.isMixin(inner.outerName)));
 
 		if (isHidden(node.name, types)) { // the interface stays itself, but objects of this type are Object in its code too
 			node = hideSelf(node);
@@ -71,8 +72,33 @@ public final class CodeRedirector {
 
 	private static byte[] write(ClassNode node, Map<String, String> types) {
 		ClassNode result = new ClassNode();
-		node.accept(new ClassRemapper(result, new SimpleRemapper(types)));
-		result.interfaces = node.interfaces;
+		node.accept(new ClassRemapper(result, new SimpleRemapper(types)) {
+			@Override
+			public void visitInnerClass(String name, String outerName, String innerName, int access) {
+				cv.visitInnerClass(TypeNames.current(name), outerName == null ? null : TypeNames.current(outerName), innerName, access);
+			}
+
+			@Override
+			public void visitOuterClass(String owner, String name, String descriptor) {
+				cv.visitOuterClass(TypeNames.current(owner), name, descriptor == null ? null : remapper.mapMethodDesc(descriptor));
+			}
+
+			@Override
+			public void visitNestHost(String nestHost) {
+				cv.visitNestHost(TypeNames.current(nestHost));
+			}
+
+			@Override
+			public void visitNestMember(String nestMember) {
+				cv.visitNestMember(TypeNames.current(nestMember));
+			}
+
+			@Override
+			public void visitPermittedSubclass(String permittedSubclass) {
+				cv.visitPermittedSubclass(TypeNames.current(permittedSubclass));
+			}
+		});
+		result.interfaces = node.interfaces.stream().map(TypeNames::current).toList();
 		Set<String> signatures = new HashSet<>(); // Object replaces the hidden type, so a method may match its own bridge
 		for (MethodNode m : result.methods) if ((m.access & Opcodes.ACC_BRIDGE) == 0) signatures.add(m.name + m.desc);
 		result.methods.removeIf(m -> (m.access & Opcodes.ACC_BRIDGE) != 0 && !signatures.add(m.name + m.desc));
