@@ -13,6 +13,7 @@ import java.util.function.Supplier;
 
 import instantinstall.modrinth.Modrinth;
 import instantinstall.modrinth.Project;
+import modinjector.game.Game;
 import net.minecraft.client.Minecraft;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -79,7 +80,7 @@ final class Pictures {
 						if (error != null) logger.debug("Can't show the picture {}", id, error);
 						picture.finish(image);
 						loaded.run();
-					}, minecraft);
+					}, Game::execute);
 			return picture;
 		});
 	}
