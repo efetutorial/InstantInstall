@@ -21,6 +21,7 @@ import modinjector.mods.ModClasses;
 import modinjector.mods.ModReader.ConfigFile;
 import modinjector.mods.ModResources;
 import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.loader.impl.launch.FabricLauncherBase;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AnnotationNode;
@@ -138,8 +139,11 @@ public final class MixinConfigs {
 		return result;
 	}
 
-	/** Remembers mixins, their targetClasses and the interfaces they add. Returns the targetClasses. */
-	public static Set<Class<?>> collectMixins(List<byte[]> mixins) throws Exception {
+	/**
+	 * Remembers mixins, their targetClasses and the interfaces they add. Returns the targetClasses already loaded or outside newClasses.
+	 * Targets in newClasses are added to deferred so they are patched before loading.
+	 */
+	public static Set<Class<?>> collectMixins(List<byte[]> mixins, Set<String> newClasses, Set<String> deferred) throws Exception {
 		Set<Class<?>> found = new HashSet<>();
 		Map<ClassNode, List<String>> nodes = new LinkedHashMap<>();
 		for (byte[] mixin : mixins) {
@@ -148,7 +152,11 @@ public final class MixinConfigs {
 			for (String target : mixinTargets(node)) {
 				try {
 					if (ModClasses.isLeftover(target)) throw new ClassNotFoundException(target);
-					found.add(findClass(target));
+					if (newClasses.contains(target) && !FabricLauncherBase.getLauncher().isClassLoaded(target.replace('/', '.'))) {
+						deferred.add(target);
+					} else {
+						found.add(findClass(target));
+					}
 					names.add(target);
 				} catch (ClassNotFoundException | NoClassDefFoundError e) {
 					System.out.println("[Injector] " + node.name + " skips " + target + ", there is no such class");
@@ -166,6 +174,21 @@ public final class MixinConfigs {
 			for (String itf : node.interfaces) AddedInterfaces.add(itf, entry.getValue());
 		}
 		return found;
+	}
+
+	/** Adds newly loaded mod classes that mixins target, skipping ones that cannot be linked without optional dependencies. */
+	public static void collectDeferred(Set<String> deferred, Set<Class<?>> changed) {
+		for (String target : deferred) {
+			if (!FabricLauncherBase.getLauncher().isClassLoaded(target.replace('/', '.'))) continue;
+			try {
+				Class<?> clazz = findClass(target);
+				clazz.getDeclaredMethods();
+				changed.add(clazz);
+				targets.add(clazz);
+			} catch (ClassNotFoundException | LinkageError e) {
+				System.out.println("[Injector] Skipped mixin target " + target + ", it needs " + e.getMessage());
+			}
+		}
 	}
 
 	/** Mixins of the mods into the class. */
@@ -220,7 +243,14 @@ public final class MixinConfigs {
 		keys.sort(Comparator.comparingInt(klass -> supertypes(klass, new HashSet<>()).size()));
 
 		for (Class<?> aClass : keys) {
-			byte[] before = classBytes(aClass);
+			byte[] before;
+			try {
+				before = classBytes(aClass);
+			} catch (IllegalStateException e) {
+				if (!ModClasses.contains(Type.getInternalName(aClass))) throw e;
+				System.out.println("[Injector] Skipped mixin target " + aClass.getName() + ", it can't be linked");
+				continue;
+			}
 			Class<?> oldHandlers = handlersOf(Type.getInternalName(aClass));
 			redefineClass(aClass, postApply(readClass(before), OwnChanges.repeat(aClass, readClass(bytesAfter.get(aClass)))));
 			if (handlersOf(Type.getInternalName(aClass)) != oldHandlers) overrideInherited(aClass); // the same - no mod changes the class anymore
@@ -246,6 +276,9 @@ public final class MixinConfigs {
 			return null;
 		}
 		((IMixinConfig) mixinConfig).decorate(FabricUtil.KEY_MOD_ID, modId);
+		Class<?> decorator = Class.forName("net.fabricmc.loader.impl.launch.FabricMixinBootstrap$MixinConfigDecorator");
+		((IMixinConfig) mixinConfig).decorate(FabricUtil.KEY_COMPATIBILITY,
+				invoke(decorator, "getMixinCompat", FabricLoader.getInstance().getModContainer(modId).orElseThrow()));
 		modIds.add(modId);
 
 		invoke(mixinConfig, "select", MixinEnvironment.getCurrentEnvironment());

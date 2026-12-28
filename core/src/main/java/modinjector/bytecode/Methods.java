@@ -16,7 +16,7 @@ public final class Methods {
 	public static MethodNode toStatic(String owner, MethodNode method) {
 		MethodNode copy = cloneMethod(method);
 		if ((method.access & Opcodes.ACC_STATIC) == 0) copy.desc = withSelf(owner, method.desc);
-		copy.access = Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC;
+		copy.access = Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | (method.access & Opcodes.ACC_BRIDGE);
 		copy.signature = null;
 		copy.visibleAnnotations = copy.invisibleAnnotations = null;
 		copy.visibleParameterAnnotations = copy.invisibleParameterAnnotations = null;

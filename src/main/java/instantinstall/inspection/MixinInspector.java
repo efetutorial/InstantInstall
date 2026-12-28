@@ -16,6 +16,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.StateHolder;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import org.objectweb.asm.ClassReader;
@@ -99,7 +100,7 @@ public final class MixinInspector {
 
 		boolean changesConstructor = changes(mixin, "<init>"), changesInitializer = changes(mixin, "<clinit>");
 		if (type.isEnum() && (changesConstructor || changesInitializer || createsObjects(mixin))) return Support.RESTART; // all constants exist already
-		if (type == StateDefinition.class && changesCode(mixin)) return Support.RESTART; // it has created all states of blocks already
+		if ((type == StateDefinition.class || type == StateHolder.class) && changesCode(mixin)) return Support.RESTART; // all states of blocks exist already
 		if (addsEntityData(mixin)) return Support.RESTART; // its number may belong to the data of a subclass already
 
 		Support support = changesConstructor && isWorldObject(type) || isWorldClass(target) ? Support.WORLD_CLOSED : Support.ANY_TIME;

@@ -56,21 +56,37 @@ public final class ModReader {
 		}
 	}
 
-	public static void readMod(byte[] jar, String name, Map<ModCandidateImpl, Map<String, byte[]>> mods) throws Exception {
-		readMod(jar, name, true, mods);
+	/** Reads root jars and their nested jars, skipping nested ones whose id or provides is already taken. */
+	public static Map<ModCandidateImpl, Map<String, byte[]>> readMods(List<byte[]> jars) throws Exception {
+		EnvType environment = FabricLoaderImpl.INSTANCE.getEnvironmentType();
+		List<Map<String, byte[]>> rootFiles = new ArrayList<>(jars.size());
+		Set<String> rootIds = new HashSet<>();
+		for (byte[] jar : jars) {
+			Map<String, byte[]> files = readJar(jar);
+			rootFiles.add(files);
+			byte[] json = files.get("fabric.mod.json");
+			if (json == null) continue;
+			LoaderModMetadata metadata = readMetadata(json, "injected mod");
+			if (metadata.loadsInEnvironment(environment)) rootIds.add(metadata.getId());
+		}
+		Map<ModCandidateImpl, Map<String, byte[]>> mods = new LinkedHashMap<>();
+		for (int i = 0; i < jars.size(); i++) readMod(jars.get(i), rootFiles.get(i), "injected mod", true, rootIds, mods);
+		return mods;
 	}
 
 	/** @return null if there is nothing to load */
-	private static ModCandidateImpl readMod(byte[] jar, String name, boolean isRoot, Map<ModCandidateImpl, Map<String, byte[]>> mods) throws Exception {
+	private static ModCandidateImpl readMod(byte[] jar, Map<String, byte[]> files, String name, boolean isRoot,
+			Set<String> rootIds, Map<ModCandidateImpl, Map<String, byte[]>> mods) throws Exception {
 		FabricLoaderImpl loader = FabricLoaderImpl.INSTANCE;
-		Map<String, byte[]> files = readJar(jar);
 		if (!files.containsKey("fabric.mod.json")) {
 			System.out.println("[Injector] No fabric.mod.json in " + name);
 			return null;
 		}
 		LoaderModMetadata metadata = readMetadata(files.get("fabric.mod.json"), name);
 		if (!metadata.loadsInEnvironment(loader.getEnvironmentType())) return null;
-		if (loader.isModLoaded(metadata.getId()) || mods.keySet().stream().anyMatch(mod -> hasId(mod, metadata.getId()))) {
+		boolean isTaken = isLoaded(metadata.getId(), mods) || !isRoot && (rootIds.contains(metadata.getId())
+				|| metadata.getProvides().stream().anyMatch(id -> rootIds.contains(id) || isLoaded(id, mods)));
+		if (isTaken) {
 			System.out.println("[Injector] " + metadata.getId() + " is already loaded");
 			return null;
 		}
@@ -78,7 +94,7 @@ public final class ModReader {
 		List<ModCandidateImpl> nestedMods = new ArrayList<>();
 		for (NestedJarEntry nested : metadata.getJars()) {
 			byte[] content = files.get(nested.getFile());
-			ModCandidateImpl mod = content == null ? null : readMod(content, nested.getFile(), false, mods);
+			ModCandidateImpl mod = content == null ? null : readMod(content, readJar(content), nested.getFile(), false, rootIds, mods);
 			if (mod != null) nestedMods.add(mod);
 		}
 		Path path = Files.createTempFile("fabric-" + metadata.getId() + "-", ".jar"); // Fabric reads mod resources only from the disk
@@ -92,6 +108,10 @@ public final class ModReader {
 		for (ModCandidateImpl nested : nestedMods) nested.getParentMods().add(mod);
 		mods.put(mod, files);
 		return mod;
+	}
+
+	private static boolean isLoaded(String id, Map<ModCandidateImpl, Map<String, byte[]>> mods) {
+		return FabricLoaderImpl.INSTANCE.isModLoaded(id) || mods.keySet().stream().anyMatch(mod -> hasId(mod, id));
 	}
 
 	public static LoaderModMetadata readMetadata(byte[] json, String name) throws ParseMetadataException {
