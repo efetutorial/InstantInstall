@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 import modinjector.mixin.AddedInterfaces;
 import modinjector.mixin.MethodOverrides;
@@ -39,6 +40,7 @@ import static modinjector.bytecode.ClassTools.readClass;
 import static modinjector.bytecode.ClassTools.supportsDynamicCalls;
 import static modinjector.bytecode.ClassTools.toByteArray;
 import static modinjector.bytecode.Methods.loadArguments;
+import static modinjector.bytecode.Methods.removeDuplicateBridges;
 import static modinjector.bytecode.Methods.withSelf;
 import static modinjector.mixin.AddedInterfaces.isConvertible;
 import static modinjector.mods.TypeNames.isHidden;
@@ -65,32 +67,40 @@ public final class CodeRedirector {
 		ClassNode node = ModClasses.get(name);
 		Map<String, String> types = TypeNames.replacements();
 		if (!TypeNames.isRenamed(node.superName)) types.remove(node.superName); // the subclass is in the same package
+		ClassNode patched = prepareMod(node, types);
+		return () -> write(patched, types);
+	}
+
+	/** Applies redirection and type erasure to a loaded mod class after mixins modified it. */
+	public static ClassNode patchModTarget(ClassNode node, Map<String, String> types) {
+		ClassNode prepared = prepareMod(node, types);
+		return types.isEmpty() ? prepared : remap(prepared, types);
+	}
+
+	private static ClassNode prepareMod(ClassNode node, Map<String, String> types) {
 		redirect(node, null, Collections.emptySet(), types);
 		guardWrappers(node);
 		if (!supportsDynamicCalls(node) && hasDynamicCalls(node)) node = upgrade(node);
 		node.innerClasses.removeIf(inner -> types.containsKey(inner.name)
 				|| inner.outerName != null && isHidden(inner.outerName, types) && (!ModClasses.contains(inner.outerName) || ModClasses.isMixin(inner.outerName)));
-
 		if (isHidden(node.name, types)) { // the interface stays itself, but objects of this type are Object in its code too
+			String self = node.name;
 			node = hideSelf(node);
-			types.put(node.name, name);
+			types.put(node.name, self);
 		}
-		ClassNode patched = node;
-		return () -> write(patched, types);
+		return node;
 	}
 
 	private static byte[] write(ClassNode node, Map<String, String> types) {
 		ClassNode result = remap(node, types);
-		Set<String> signatures = new HashSet<>(); // Object replaces the hidden type, so a method may match its own bridge
-		for (MethodNode m : result.methods) if ((m.access & Opcodes.ACC_BRIDGE) == 0) signatures.add(m.name + m.desc);
-		result.methods.removeIf(m -> (m.access & Opcodes.ACC_BRIDGE) != 0 && !signatures.add(m.name + m.desc));
+		removeDuplicateBridges(result, UnaryOperator.identity());
 		ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
 		result.accept(cw);
 		return cw.toByteArray();
 	}
 
 	/** Remaps types while keeping real class names in hierarchy and nest metadata. */
-	public static ClassNode remap(ClassNode node, Map<String, String> types) {
+	private static ClassNode remap(ClassNode node, Map<String, String> types) {
 		ClassNode result = new ClassNode();
 		node.accept(new ClassRemapper(result, new SimpleRemapper(types)) {
 			@Override
@@ -147,7 +157,7 @@ public final class CodeRedirector {
 	}
 
 	/** A copy where the name of the interface is replaced with a temporary one wherever it means the class and not the type of an object. */
-	public static ClassNode hideSelf(ClassNode source) {
+	private static ClassNode hideSelf(ClassNode source) {
 		ClassNode node = new ClassNode();
 		source.accept(node);
 		String self = source.name;
@@ -387,19 +397,16 @@ public final class CodeRedirector {
 		String self = tag == Opcodes.H_INVOKESTATIC || tag == Opcodes.H_NEWINVOKESPECIAL ? "" : "L" + handle.getOwner() + ";";
 		String desc = "(" + self + handle.getDesc().substring(1);
 		// LambdaMetafactory requires exact type equality for captured params of a static impl, unlike virtual receivers
-		String capturedSelf = !self.isEmpty() && indy.bsm.getOwner().equals("java/lang/invoke/LambdaMetafactory")
-				&& Type.getArgumentTypes(indy.desc).length > 0 ? Type.getArgumentTypes(indy.desc)[0].getDescriptor() : self;
+		Type[] captured = !self.isEmpty() && indy.bsm.getOwner().equals("java/lang/invoke/LambdaMetafactory")
+				? Type.getArgumentTypes(indy.desc) : new Type[0];
+		String capturedSelf = captured.length > 0 ? captured[0].getDescriptor() : self;
 		String bridgedDesc = "(" + capturedSelf + handle.getDesc().substring(1);
 
-		if (target != null && target.hasMoved(handle.getOwner(), handle.getName() + handle.getDesc())) {
-			if (capturedSelf.equals(self)) {
-				return new Handle(Opcodes.H_INVOKESTATIC, target.handlers, handle.getName(), remapper.mapMethodDesc(desc), false);
-			}
-			MethodNode bridge = bridgeTo(handle, bridgedDesc);
-			node.methods.add(bridge);
-			return new Handle(Opcodes.H_INVOKESTATIC, node.name, bridge.name, bridge.desc, (node.access & Opcodes.ACC_INTERFACE) != 0);
+		boolean isMoved = target != null && target.hasMoved(handle.getOwner(), handle.getName() + handle.getDesc());
+		if (isMoved && capturedSelf.equals(self)) {
+			return new Handle(Opcodes.H_INVOKESTATIC, target.handlers, handle.getName(), remapper.mapMethodDesc(desc), false);
 		}
-		if (!isOwnCode || !isRestricted(handle.getOwner(), handle.getName(), handle.getDesc())) return handle;
+		if (!isMoved && (!isOwnCode || !isRestricted(handle.getOwner(), handle.getName(), handle.getDesc()))) return handle;
 
 		MethodNode bridge = bridgeTo(handle, tag == Opcodes.H_NEWINVOKESPECIAL ? factoryDesc(handle.getOwner(), desc) : bridgedDesc);
 		node.methods.add(bridge);
