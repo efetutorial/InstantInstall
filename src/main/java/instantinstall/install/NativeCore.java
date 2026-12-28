@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 import instantinstall.inspection.ModFile;
 import modinjector.Injector;
@@ -52,6 +53,7 @@ final class NativeCore {
 		boolean isLoaded = Injector.load(mods.stream().map(ModFile::content).toList(), replaced);
 		if (isLoaded) crashed.removeAll(replaced);
 		else ids.forEach(running::remove);
+		ModMenu.expectRefresh();
 		return isLoaded;
 	}
 
@@ -64,6 +66,7 @@ final class NativeCore {
 		if (!running.removeAll(mods)) return;
 		Injector.turnOffBroken(mods);
 		crashed.addAll(mods);
+		ModMenu.expectRefresh();
 	}
 
 	static boolean hasCrashed(String mod) {
@@ -80,6 +83,12 @@ final class NativeCore {
 		found.forEach(crashed::remove);
 		running.removeAll(leaving);
 		off.addAll(leaving);
+		ModMenu.expectRefresh();
+	}
+
+	/** Ids of the mods that are loaded, but do nothing. */
+	static Stream<String> off() {
+		return Stream.concat(off.stream(), crashed.stream());
 	}
 
 	/** The installed mod to blame for the error, maybe because of a mod inside of it. If no code of mods is near, it is the last installed one: the game worked before it. */
