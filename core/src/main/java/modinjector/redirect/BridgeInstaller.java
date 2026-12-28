@@ -5,9 +5,11 @@ import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Enumeration;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +19,7 @@ import java.util.function.Consumer;
 
 import modinjector.mixin.AddedInterfaces;
 import modinjector.mods.ModClasses;
+import modinjector.mods.ModResources;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
@@ -37,6 +40,7 @@ import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
+import static modinjector.Environment.classLoader;
 import static modinjector.Environment.trusted;
 import static modinjector.bytecode.ClassTools.findClass;
 import static modinjector.bytecode.ClassTools.readClass;
@@ -68,6 +72,40 @@ public final class BridgeInstaller {
 		node.accept(new ClassRemapper(cw, new SimpleRemapper(injection, name)));
 		trusted.in(Object.class).defineClass(cw.toByteArray());
 		bridge = name;
+	}
+
+	/** Lets KnotClassLoader.getResources/findResources return package jar URLs of loaded mods for classpath scanners. */
+	public static void patchClassLoader() throws Throwable {
+		if (bridge == null) defineBridge();
+		Class<?> clazz = Class.forName(bridge.replace('/', '.'));
+		BiFunction<String, Enumeration<URL>, Enumeration<URL>> resources = ModResources::findResources;
+		Bridge.bridgeResources = resources;
+		clazz.getField("bridgeResources").set(null, resources);
+
+		Class<?> loaderClass = classLoader.getClass();
+		ClassNode node = new ClassNode();
+		new ClassReader(classBytes(loaderClass)).accept(node, 0);
+		for (MethodNode m : node.methods) patchResources(m);
+		ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES) {
+			@Override
+			protected ClassLoader getClassLoader() {
+				return loaderClass.getClassLoader();
+			}
+		};
+		node.accept(cw);
+		redefineClass(loaderClass, cw.toByteArray());
+	}
+
+	private static void patchResources(MethodNode m) {
+		if (!m.desc.equals("(Ljava/lang/String;)Ljava/util/Enumeration;")) return;
+		if (!m.name.equals("findResources") && !m.name.equals("getResources")) return;
+		for (AbstractInsnNode insn : m.instructions.toArray()) {
+			if (insn.getOpcode() != Opcodes.ARETURN) continue;
+			m.instructions.insertBefore(insn, new VarInsnNode(Opcodes.ALOAD, 1));
+			m.instructions.insertBefore(insn, new InsnNode(Opcodes.SWAP));
+			m.instructions.insertBefore(insn, bridgeCall("bridgeFindResources",
+					"(Ljava/lang/String;Ljava/util/Enumeration;)Ljava/util/Enumeration;"));
+		}
 	}
 
 	public static void createBridge() throws Throwable {
