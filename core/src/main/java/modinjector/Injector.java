@@ -20,6 +20,7 @@ import modinjector.bytecode.ClassTools;
 import modinjector.bytecode.Redefinitions;
 import modinjector.game.Assets;
 import modinjector.game.Callbacks;
+import modinjector.game.EntityAttributes;
 import modinjector.game.EventReplay;
 import modinjector.game.Game;
 import modinjector.game.LateRegistration;
@@ -123,6 +124,7 @@ public final class Injector {
 				ConstructorHooks.run(ids);
 				runAfterChange(ResourceReload::expect);
 				if (Assets.needsLanguageReload(changed)) runAfterChange(Assets::reloadLanguage);
+				if (EntityAttributes.needsRefresh(ids, changed)) runAfterChange(EntityAttributes::refresh);
 				applyRedefinitions();
 				ModClasses.activate(replaced, folder);
 				attempt(() -> Callbacks.turnOn(ids));
