@@ -85,6 +85,8 @@ import static modinjector.redirect.ReflectionPatcher.exposeAgain;
 public final class Injector {
 
 	private static boolean isStarted;
+	/** Classes that support mods that are not installed. */
+	private static final List<byte[]> skipped = Rollback.list();
 
 	/**
 	 * Loads mods that may need each other. The game notices nothing until {@link Redefinitions#applyRedefinitions}.
@@ -210,7 +212,10 @@ public final class Injector {
 				.sorted(Comparator.comparingInt(ClassTools::depth)) // parents before children
 				.map(CodeRedirector::patchModClass).toList();
 		byte[][] patched = writers.parallelStream().map(Supplier::get).toArray(byte[][]::new);
-		for (byte[] bytecode : patched) loadClass(bytecode);
+		List<byte[]> unloaded = new ArrayList<>(List.of(patched));
+		unloaded.addAll(skipped); // the mod that they support may be here now
+		skipped.clear();
+		for (byte[] bytecode : unloaded) if (loadClass(bytecode) == null) skipped.add(bytecode);
 		System.out.println("[Injector] Loaded " + patched.length + " classes and " + code.mixins().size() + " mixins");
 		collectDeferred(deferred, changed);
 		addDependentTargets(changed);
