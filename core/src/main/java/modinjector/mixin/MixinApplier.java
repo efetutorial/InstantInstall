@@ -86,9 +86,11 @@ public final class MixinApplier {
 		holder.visit(after.version, Opcodes.ACC_PUBLIC, handlersName.replace("StaticHandlers_", "Members_"), null, "java/lang/Object", null);
 
 		LateValues.extract(before, after, external);
+		Map<String, String> modTypes = ModClasses.contains(after.name) ? modTypes(before) : null;
+		SimpleRemapper modRemapper = modTypes == null ? null : new SimpleRemapper(modTypes);
 		Set<String> moved = new HashSet<>();
-		Map<String, String> renamed = moveMethods(before, after, external, holder, moved);
-		Set<String> added = moveFields(before, after, holder);
+		Map<String, String> renamed = moveMethods(before, after, external, holder, moved, modRemapper);
+		Set<String> added = moveFields(before, after, holder, modRemapper);
 		if (!holder.fields.isEmpty() || !holder.methods.isEmpty()) {
 			ReflectionPatcher.addHolder(findTarget(after.name), loadClass(toByteArray(holder, true)));
 		}
@@ -109,22 +111,52 @@ public final class MixinApplier {
 			LateValues.run(findTarget(after.name), handlers.get(after.name));
 		}
 
-		if (ModClasses.contains(after.name)) redirect(after, null, Collections.emptySet(), Collections.emptyMap()); // a mixin into a mod
+		if (modTypes != null) after = patchModTarget(before, after, modTypes); // a mixin into a mod
 		return toByteArray(after, true);
 	}
 
+	/** Erased types that were already erased when the mod class was loaded. */
+	private static Map<String, String> modTypes(ClassNode before) {
+		Map<String, String> types = TypeNames.replacements();
+		if (!TypeNames.isRenamed(before.superName)) types.remove(before.superName);
+		types.keySet().removeIf(name -> mentionsInSchema(before, "L" + name + ";"));
+		return types;
+	}
+
+	private static boolean mentionsInSchema(ClassNode node, String desc) {
+		return node.fields.stream().anyMatch(field -> field.desc.contains(desc))
+				|| node.methods.stream().anyMatch(method -> method.desc.contains(desc));
+	}
+
+	private static ClassNode patchModTarget(ClassNode before, ClassNode after, Map<String, String> types) {
+		redirect(after, null, Collections.emptySet(), types);
+		guardWrappers(after);
+		after.innerClasses.removeIf(inner -> types.containsKey(inner.name));
+		if (types.isEmpty()) return after;
+		ClassNode remapped = new ClassNode();
+		after.accept(new ClassRemapper(remapped, new SimpleRemapper(types)));
+		restoreSchema(before, remapped);
+		return remapped;
+	}
+
 	/** Leaves in after only the methods of before. Fills moved with name + desc of the others, returns new names -> names from before. */
-	private static Map<String, String> moveMethods(ClassNode before, ClassNode after, ClassNode external, ClassNode holder, Set<String> moved) {
+	private static Map<String, String> moveMethods(ClassNode before, ClassNode after, ClassNode external, ClassNode holder, Set<String> moved, SimpleRemapper remapper) {
+		if (remapper != null) {
+			Set<String> signatures = new HashSet<>(); // Object replaces an erased type, so a method may match its own bridge
+			for (MethodNode m : after.methods) if ((m.access & Opcodes.ACC_BRIDGE) == 0) signatures.add(m.name + remapper.mapMethodDesc(m.desc));
+			after.methods.removeIf(m -> (m.access & Opcodes.ACC_BRIDGE) != 0 && !signatures.add(m.name + remapper.mapMethodDesc(m.desc)));
+		}
 		Map<String, MethodNode> original = new HashMap<>(), missing = new LinkedHashMap<>(); // missing - not present in after
 		for (MethodNode m : before.methods) {
 			original.put(m.name + m.desc, m);
 			missing.put(m.name + m.desc, m);
 		}
-		for (MethodNode m : after.methods) missing.remove(m.name + m.desc);
+		for (MethodNode m : after.methods) missing.remove(m.name + (remapper == null ? m.desc : remapper.mapMethodDesc(m.desc)));
 
 		Map<String, String> renamed = new HashMap<>();
 		for (MethodNode mn : new ArrayList<>(after.methods)) {
-			MethodNode old = original.get(mn.name + mn.desc);
+			String key = mn.name + (remapper == null ? mn.desc : remapper.mapMethodDesc(mn.desc));
+			MethodNode old = original.get(key);
 			MethodNode applied = mn.name.equals("<clinit>") ? Initializers.remember(after.name, mn) : null;
 			if (mn.name.equals("<init>")) Initializers.extract(before, mn, external);
 
@@ -157,11 +189,11 @@ public final class MixinApplier {
 	}
 
 	/** Leaves in after only the fields of before, returns name + desc of the others. */
-	private static Set<String> moveFields(ClassNode before, ClassNode after, ClassNode holder) {
+	private static Set<String> moveFields(ClassNode before, ClassNode after, ClassNode holder, SimpleRemapper remapper) {
 		Set<String> old = new HashSet<>(), added = new HashSet<>();
 		for (FieldNode f : before.fields) old.add(f.name + f.desc);
 		for (FieldNode f : after.fields) {
-			if (old.contains(f.name + f.desc)) continue;
+			if (old.contains(f.name + (remapper == null ? f.desc : remapper.mapDesc(f.desc)))) continue;
 			added.add(f.name + f.desc);
 			holder.fields.add(f);
 			AddedFields.add(after.name, f);
