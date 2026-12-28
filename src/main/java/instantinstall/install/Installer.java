@@ -288,6 +288,10 @@ public final class Installer {
 		switch (needed) {
 			case ANY_TIME, UNCERTAIN -> load(project, files, () -> loadAndSave(files), isLoaded -> {});
 			case WORLD_CLOSED -> loadWithoutWorld(project, files);
+			case WORLD_CLOSED_UNCERTAIN -> {
+				if (minecraft.level == null && minecraft.getSingleplayerServer() == null) loadOnEmptyScreen(project, files, null);
+				else ask("restart", project, "", () -> save(project, files));
+			}
 			case RESTART -> ask("restart", project, "", () -> save(project, files));
 		}
 	}
