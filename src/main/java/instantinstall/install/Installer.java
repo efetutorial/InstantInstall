@@ -32,6 +32,7 @@ import instantinstall.modrinth.Version.Dependency;
 import instantinstall.screen.InstallerScreen;
 import instantinstall.screen.ProjectScreen;
 import instantinstall.settings.Setting;
+import modinjector.game.Game;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.GenericMessageScreen;
@@ -130,7 +131,7 @@ public final class Installer {
 		return Library.refresh().whenCompleteAsync((nothing, error) -> {
 			if (error != null) logger.warn("Can't find out which mods are installed: {}", error.toString());
 			states.entrySet().removeIf(state -> state.getValue() == State.INSTALLED && Library.has(state.getKey())); // it knows more
-		}, minecraft);
+		}, Game::execute);
 	}
 
 	public static CompletableFuture<List<Project>> installed(Kind kind) {
@@ -271,7 +272,7 @@ public final class Installer {
 			return hasQuestion || !ModSwitch.afterRestart(files).isEmpty() ? State.OUTDATED : ModSwitch.update(files);
 		}, state -> showUpdate(project, state))).toArray(CompletableFuture[]::new);
 		CompletableFuture.allOf(updates)
-				.whenCompleteAsync((nothing, error) -> Dialogs.showUpdates(outdated.stream().collect(Collectors.groupingBy(Installer::state))), minecraft);
+				.whenCompleteAsync((nothing, error) -> Dialogs.showUpdates(outdated.stream().collect(Collectors.groupingBy(Installer::state))), Game::execute);
 	}
 
 	private static void showUpdate(Project project, State result) {
@@ -400,7 +401,7 @@ public final class Installer {
 	}
 
 	private static <T> CompletableFuture<T> run(Project project, Callable<T> work, Consumer<T> next) {
-		return run(project, work, next, minecraft);
+		return run(project, work, next, Game::execute);
 	}
 
 	private static <T> CompletableFuture<T> run(Project project, Callable<T> work, Consumer<T> next, Executor executor) {
@@ -410,7 +411,7 @@ public final class Installer {
 			return result;
 		}, executor).whenCompleteAsync((result, error) -> {
 			if (error != null) fail(project, error);
-		}, minecraft);
+		}, Game::execute);
 	}
 
 	private static void fail(Project project, Throwable error) {
