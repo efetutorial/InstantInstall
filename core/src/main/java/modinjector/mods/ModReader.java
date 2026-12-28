@@ -136,14 +136,19 @@ public final class ModReader {
 
 		for (Map.Entry<String, byte[]> file : files.entrySet()) {
 			String name = file.getKey();
-			boolean isService = name.startsWith("META-INF/services/");
-			if (isService || !name.startsWith("META-INF/") && !name.equals("fabric.mod.json")) ModResources.add(mod.getId(), name, file.getValue());
+			if (!isSkippedMeta(name) && !name.equals("fabric.mod.json")) ModResources.add(mod.getId(), name, file.getValue());
 			if (!name.endsWith(".class") || name.startsWith("META-INF/") || name.endsWith("module-info.class")) continue;
 			name = name.substring(0, name.length() - ".class".length());
 			ModClasses.setOwner(name, mod.getId());
 			if (!isMixin(file.getValue())) code.classes.add(file.getValue());
 			else if (listed.contains(name) || plugged.stream().anyMatch(name::startsWith)) code.mixins.add(file.getValue());
 		}
+	}
+
+	private static boolean isSkippedMeta(String name) {
+		if (!name.startsWith("META-INF/")) return false;
+		return name.equals("META-INF/MANIFEST.MF") || name.startsWith("META-INF/jars/")
+				|| name.endsWith(".SF") || name.endsWith(".DSA") || name.endsWith(".RSA") || name.endsWith(".EC");
 	}
 
 	/** Configs can inherit settings of another one, it gets before them. */

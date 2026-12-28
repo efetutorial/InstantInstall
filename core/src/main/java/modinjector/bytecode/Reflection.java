@@ -18,7 +18,7 @@ public final class Reflection {
 	public static Field field(Class<?> owner, String name) throws NoSuchFieldException {
 		for (Class<?> c = owner; c != null; c = c.getSuperclass()) {
 			for (Field field : c.getDeclaredFields()) {
-				if (!Names.toMojang(field.getName()).equals(name)) continue;
+				if (!field.getName().equals(name) && !Names.toMojang(field.getName()).equals(name)) continue;
 				field.setAccessible(true);
 				return field;
 			}
@@ -36,7 +36,7 @@ public final class Reflection {
 		boolean isStatic = self instanceof Class;
 		for (Class<?> c : supertypes(isStatic ? (Class<?>) self : self.getClass(), new LinkedHashSet<>())) {
 			for (Method method : c.getDeclaredMethods()) {
-				if (!Names.toMojang(method.getName()).equals(name) || method.isBridge()) continue;
+				if (!method.getName().equals(name) && !Names.toMojang(method.getName()).equals(name) || method.isBridge()) continue;
 				if (Modifier.isStatic(method.getModifiers()) != isStatic || !accepts(method.getParameterTypes(), arguments)) continue;
 				method.setAccessible(true);
 				try {
