@@ -37,7 +37,7 @@ public final class Modrinth {
 	}
 
 	private static final String API = "https://api.modrinth.com/v2/";
-	private static final int SEARCH_LIMIT = 50;
+	private static final int PAGE_SIZE = 50;
 	private static final int MAX_PICTURE_SIZE = 10 * 1024 * 1024; // Modrinth accepts pictures up to 5 MB, other sites have larger ones
 	private static final Duration TIMEOUT = Duration.ofSeconds(30);
 	private static final Duration DOWNLOAD_TIMEOUT = Duration.ofMinutes(10); // of a whole file on a slow connection
@@ -50,14 +50,18 @@ public final class Modrinth {
 
 	private Modrinth() {}
 
-	/** What fits this version of the game. Libraries are only for other mods, so they are found only by their names. */
-	public static CompletableFuture<List<Project>> search(String query, Kind kind, Category category, Sorting sorting) {
+	/**
+	 * One page of what fits this version of the game. Libraries are only for other mods, so they are found only by their names.
+	 *
+	 * @param offset - number of the results before the page. After the last one the page is empty
+	 */
+	public static CompletableFuture<List<Project>> search(String query, Kind kind, Category category, Sorting sorting, int offset) {
 		List<List<String>> facets = new ArrayList<>(List.of(List.of("project_type:" + kind.id()), List.of("versions:" + GAME_VERSION)));
 		if (kind != Kind.RESOURCEPACK) facets.add(List.of("categories:" + kind.loader()));
 		if (kind == Kind.MOD) facets.add(List.of("client_side:required", "client_side:optional"));
 		if (category != Category.ALL) facets.add(List.of("categories:" + category.id()));
 		else if (query.isBlank()) facets.add(List.of("categories!=library"));
-		String path = "search?limit=" + SEARCH_LIMIT + "&index=" + sorting.id() + "&query=" + encode(query) + "&facets=" + encode(gson.toJson(facets));
+		String path = "search?limit=" + PAGE_SIZE + "&offset=" + offset + "&index=" + sorting.id() + "&query=" + encode(query) + "&facets=" + encode(gson.toJson(facets));
 		return get(path, new TypeToken<SearchResult>() {}).thenApply(result -> as(kind, result.hits()));
 	}
 
