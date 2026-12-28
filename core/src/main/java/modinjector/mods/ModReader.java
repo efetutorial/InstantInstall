@@ -21,8 +21,10 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
 import net.fabricmc.loader.impl.discovery.ModCandidateImpl;
@@ -148,15 +150,13 @@ public final class ModReader {
 			JsonObject config = new Gson().fromJson(content, JsonObject.class);
 			code.configs.put(name, new ConfigFile(content, mod.getId(), parentOf(content)));
 
-			JsonElement pkg = config.get("package");
-			String folder = pkg != null && !pkg.isJsonNull() ? pkg.getAsString().replace('.', '/') + "/" : "";
-			if (config.has("plugin") && !config.get("plugin").isJsonNull()) plugged.add(folder);
+			String folder = config.get("package") instanceof JsonPrimitive pkg && pkg.isString() ? pkg.getAsString().replace('.', '/') + "/" : "";
+			if (config.get("plugin") instanceof JsonPrimitive) plugged.add(folder);
 			for (String list : new String[] {"mixins", environment == EnvType.CLIENT ? "client" : "server"}) {
-				JsonElement entries = config.get(list);
-				if (entries != null && entries.isJsonArray()) {
-					entries.getAsJsonArray().forEach(mixin -> {
-						if (mixin != null && !mixin.isJsonNull()) listed.add(folder + mixin.getAsString().replace('.', '/'));
-					});
+				if (config.get(list) instanceof JsonArray entries) {
+					for (JsonElement mixin : entries) {
+						if (mixin instanceof JsonPrimitive entry && entry.isString()) listed.add(folder + entry.getAsString().replace('.', '/'));
+					}
 				}
 			}
 		}

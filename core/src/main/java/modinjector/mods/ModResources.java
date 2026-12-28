@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -46,10 +47,12 @@ public final class ModResources extends URLStreamHandler {
 	/** Registers package directories of a mod jar so ClassLoader.getResources finds them for classpath scanners. */
 	public static void addJar(Path jar, Collection<String> files) {
 		String base = "jar:" + jar.toUri() + "!/";
+		Set<String> seen = new HashSet<>();
 		for (String name : files) {
 			if (!name.endsWith(".class") || name.startsWith("META-INF/")) continue;
 			for (int slash = name.lastIndexOf('/'); slash > 0; slash = name.lastIndexOf('/', slash - 1)) {
 				String dir = name.substring(0, slash);
+				if (!seen.add(dir)) break; // parent directories of dir were already added
 				try {
 					URL url = URI.create(base + dir).toURL();
 					List<URL> urls = packages.computeIfAbsent(dir, k -> new CopyOnWriteArrayList<>());
@@ -61,6 +64,7 @@ public final class ModResources extends URLStreamHandler {
 
 	/** Appends package jar URLs of loaded mods to ClassLoader.getResources / findResources results. */
 	public static Enumeration<URL> findResources(String name, Enumeration<URL> existing) {
+		if (name == null) return existing;
 		String dir = name;
 		while (dir.startsWith("/")) dir = dir.substring(1);
 		while (dir.endsWith("/")) dir = dir.substring(0, dir.length() - 1);
