@@ -30,8 +30,10 @@ public final class Methods {
 		copy.tryCatchBlocks.clear();
 		copy.localVariables = null;
 		copy.visibleLocalVariableAnnotations = copy.invisibleLocalVariableAnnotations = null;
-		copy.instructions.add(new InsnNode(Opcodes.ACONST_NULL));
-		copy.instructions.add(new InsnNode(Opcodes.ATHROW));
+		if ((copy.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) == 0) {
+			copy.instructions.add(new InsnNode(Opcodes.ACONST_NULL));
+			copy.instructions.add(new InsnNode(Opcodes.ATHROW));
+		}
 		return copy;
 	}
 
