@@ -281,6 +281,7 @@ public final class MixinApplier {
 			if (!isAccessible(c)) types.put(Type.getInternalName(c), accessibleSuper(c));
 		}
 		for (String name : classesIn(external, owner.substring(0, owner.lastIndexOf('/') + 1))) {
+			hierarchy.add(name); // generated handlers live in another package and lose package-private and protected access
 			if (!isAccessible(findClass(name))) types.put(name, accessibleSuper(findClass(name)));
 		}
 
