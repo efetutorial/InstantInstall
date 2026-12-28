@@ -1,5 +1,6 @@
 package modinjector.mixin;
 
+import java.lang.reflect.Array;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -115,9 +116,13 @@ public final class ConstructorHooks {
 	}
 
 	private static Callable<?> call(Method hook, Object object, Object argument) {
-		Object[] arguments = new Object[hook.getParameterCount()];
+		Class<?>[] types = hook.getParameterTypes();
+		Object[] arguments = new Object[types.length];
 		arguments[0] = object;
-		arguments[1] = argument;
+		for (int i = 1; i < types.length; i++) {
+			if (i == 1 && argument != null) arguments[i] = argument;
+			else if (types[i].isPrimitive()) arguments[i] = Array.get(Array.newInstance(types[i], 1), 0);
+		}
 		return () -> hook.invoke(null, arguments);
 	}
 }

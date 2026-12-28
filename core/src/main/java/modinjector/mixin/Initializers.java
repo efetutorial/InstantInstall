@@ -35,7 +35,7 @@ import static modinjector.bytecode.Methods.toStatic;
 import static modinjector.mixin.MixinConfigs.mixinTargets;
 
 /** Code that mixins add to static blocks and constructors: the game has already executed them, so it is extracted and runs separately. */
-final class Initializers {
+public final class Initializers {
 
 	/** targetClass -> static block after mixins were applied last time: its tail has already been executed. */
 	private static final Map<String, MethodNode> appliedInitializers = Rollback.map();
@@ -197,7 +197,7 @@ final class Initializers {
 		}
 	}
 	/** Runs added parts of static blocks in the order of the JVM: the classes that a block mentions are initialized before it goes on. */
-	static void runTails() throws ReflectiveOperationException {
+	public static void runTails() throws ReflectiveOperationException {
 		for (String owner : List.copyOf(tails.keySet())) runTail(owner);
 	}
 
