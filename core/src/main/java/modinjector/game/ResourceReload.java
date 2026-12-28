@@ -135,12 +135,19 @@ public final class ResourceReload {
 			listeners.clear();
 			listeners.addAll(all);
 		}
+		int openings = Registries.openings();
 		isRunning = isReloading = true;
 		((CompletableFuture<?>) invoke(reload, "done")).whenCompleteAsync((result, e) -> {
 			isReloading = false;
+			boolean isDisturbed = e != null && openings != Registries.openings(); // it has seen only a part of what another mod adds
+			if (isDisturbed) {
+				newFiles.addAll(files);
+				newChanges.addAll(changed);
+				isNeeded = true;
+			}
 			isRunning = isNeeded;
 			if (e == null) attempt(ResourceReload::redrawTerrain);
-			report("Models, textures and sounds", e);
+			if (!isDisturbed) report("Models, textures and sounds", e);
 			startNext();
 		}, Game::execute);
 	}
