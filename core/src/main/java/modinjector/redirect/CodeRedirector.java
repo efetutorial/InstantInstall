@@ -282,7 +282,7 @@ public final class CodeRedirector {
 
 	private void redirectHandles(InvokeDynamicInsnNode indy) {
 		Object[] args = indy.bsmArgs = indy.bsmArgs.clone(); // the array is shared with copies of the method
-		for (int i = 0; i < args.length; i++) if (args[i] instanceof Handle handle) args[i] = redirectHandle(handle);
+		for (int i = 0; i < args.length; i++) if (args[i] instanceof Handle handle) args[i] = redirectHandle(indy, handle);
 	}
 
 	/** Lambdas of erased (inaccessible) functional interfaces cannot use LambdaMetafactory after erasure to Object. */
@@ -379,19 +379,29 @@ public final class CodeRedirector {
 	}
 
 	/** Method references and lambdas: an inaccessible method is wrapped in a static method of the same class. */
-	private Handle redirectHandle(Handle handle) {
+	private Handle redirectHandle(InvokeDynamicInsnNode indy, Handle handle) {
 		int tag = handle.getTag();
 		boolean isField = tag < Opcodes.H_INVOKEVIRTUAL;
 		if (isField || tag == Opcodes.H_INVOKESTATIC && isOwnMember(handle.getOwner(), handle.getName(), handle.getDesc())) return handle;
 
 		String self = tag == Opcodes.H_INVOKESTATIC || tag == Opcodes.H_NEWINVOKESPECIAL ? "" : "L" + handle.getOwner() + ";";
 		String desc = "(" + self + handle.getDesc().substring(1);
+		// LambdaMetafactory requires exact type equality for captured params of a static impl, unlike virtual receivers
+		String capturedSelf = !self.isEmpty() && indy.bsm.getOwner().equals("java/lang/invoke/LambdaMetafactory")
+				&& Type.getArgumentTypes(indy.desc).length > 0 ? Type.getArgumentTypes(indy.desc)[0].getDescriptor() : self;
+		String bridgedDesc = "(" + capturedSelf + handle.getDesc().substring(1);
+
 		if (target != null && target.hasMoved(handle.getOwner(), handle.getName() + handle.getDesc())) {
-			return new Handle(Opcodes.H_INVOKESTATIC, target.handlers, handle.getName(), remapper.mapMethodDesc(desc), false);
+			if (capturedSelf.equals(self)) {
+				return new Handle(Opcodes.H_INVOKESTATIC, target.handlers, handle.getName(), remapper.mapMethodDesc(desc), false);
+			}
+			MethodNode bridge = bridgeTo(handle, bridgedDesc);
+			node.methods.add(bridge);
+			return new Handle(Opcodes.H_INVOKESTATIC, node.name, bridge.name, bridge.desc, (node.access & Opcodes.ACC_INTERFACE) != 0);
 		}
 		if (!isOwnCode || !isRestricted(handle.getOwner(), handle.getName(), handle.getDesc())) return handle;
 
-		MethodNode bridge = bridgeTo(handle, tag == Opcodes.H_NEWINVOKESPECIAL ? factoryDesc(handle.getOwner(), desc) : desc);
+		MethodNode bridge = bridgeTo(handle, tag == Opcodes.H_NEWINVOKESPECIAL ? factoryDesc(handle.getOwner(), desc) : bridgedDesc);
 		node.methods.add(bridge);
 		return new Handle(Opcodes.H_INVOKESTATIC, node.name, bridge.name, bridge.desc, (node.access & Opcodes.ACC_INTERFACE) != 0);
 	}
