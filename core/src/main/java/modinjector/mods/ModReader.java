@@ -161,15 +161,38 @@ public final class ModReader {
 			}
 		}
 
+		Map<String, byte[]> classFiles = new LinkedHashMap<>();
+		Set<String> allMixins = new HashSet<>(), activeMixins = new HashSet<>();
 		for (Map.Entry<String, byte[]> file : files.entrySet()) {
 			String name = file.getKey();
 			if (!isSkippedMeta(name) && !name.equals("fabric.mod.json")) ModResources.add(mod.getId(), name, file.getValue());
 			if (!name.endsWith(".class") || name.startsWith("META-INF/") || name.endsWith("module-info.class")) continue;
 			name = name.substring(0, name.length() - ".class".length());
 			ModClasses.setOwner(name, mod.getId());
-			if (!isMixin(file.getValue())) code.classes.add(file.getValue());
-			else if (listed.contains(name) || plugged.stream().anyMatch(name::startsWith)) code.mixins.add(file.getValue());
+			if (isMixin(file.getValue())) {
+				allMixins.add(name);
+				if (listed.contains(name) || plugged.stream().anyMatch(name::startsWith)) {
+					activeMixins.add(name);
+					code.mixins.add(file.getValue());
+				}
+			} else {
+				classFiles.put(name, file.getValue());
+			}
 		}
+		for (Map.Entry<String, byte[]> entry : classFiles.entrySet()) {
+			if (!isSkippedMixinInner(entry.getKey(), allMixins, activeMixins)) code.classes.add(entry.getValue());
+		}
+	}
+
+	/** Inner classes of inactive mixins and anonymous/local classes of any mixin are not loaded as ordinary mod classes. */
+	private static boolean isSkippedMixinInner(String name, Set<String> allMixins, Set<String> activeMixins) {
+		for (int dollar = name.lastIndexOf('$'); dollar > 0; dollar = name.lastIndexOf('$', dollar - 1)) {
+			String outer = name.substring(0, dollar);
+			if (!allMixins.contains(outer)) continue;
+			if (!activeMixins.contains(outer)) return true;
+			if (dollar + 1 < name.length() && Character.isDigit(name.charAt(dollar + 1))) return true;
+		}
+		return false;
 	}
 
 	private static boolean isSkippedMeta(String name) {
