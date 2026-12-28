@@ -18,6 +18,8 @@ public final class Bridge {
 	public static Class<?>[] bridgeTargets = {};
 	/** Alternating: an added interface, its targetClass. */
 	public static Class<?>[] bridgeInterfaces = {};
+	/** Alternating: an erased added interface, its targetClass. */
+	public static Class<?>[] bridgeErasedInterfaces = {};
 	/** Alternating: a class from {@link ReflectionPatcher#memberHolders}, its targetClass. */
 	public static Class<?>[] bridgeHolders = {};
 	public static BiFunction<Object, Class<?>, Object> bridgeConvert;
@@ -39,11 +41,21 @@ public final class Bridge {
 		return result == null ? object : result;
 	}
 
+	public static boolean bridgeIsErasedAssignable(Class<?> type, Class<?> from) {
+		Class<?>[] erased = bridgeErasedInterfaces;
+		for (int i = 0; i < erased.length; i += 2) if (erased[i] == type && erased[i + 1].isAssignableFrom(from)) return true;
+		return false;
+	}
+
 	public static boolean bridgeClassIsInstance(Class<?> type, Object object) {
-		return bridgeIsInstance(object, type);
+		if (bridgeIsInstance(object, type)) return true;
+		Object raw = bridgeUnwrap(object);
+		return raw != null && bridgeIsErasedAssignable(type, raw.getClass());
 	}
 
 	public static Object bridgeClassCast(Class<?> type, Object object) {
+		Object raw = bridgeUnwrap(object);
+		if (raw != null && bridgeIsErasedAssignable(type, raw.getClass())) return raw;
 		return type.cast(bridgeCast(object, type));
 	}
 
@@ -70,7 +82,7 @@ public final class Bridge {
 		if (type.isAssignableFrom(from)) return true;
 		Class<?>[] added = bridgeInterfaces;
 		for (int i = 0; i < added.length; i += 2) if (added[i] == type && added[i + 1].isAssignableFrom(from)) return true;
-		return false;
+		return bridgeIsErasedAssignable(type, from);
 	}
 
 	public static boolean bridgeSame(Object a, Object b) {
