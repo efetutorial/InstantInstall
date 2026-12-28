@@ -39,7 +39,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.storage.LevelResource;
-import net.minecraft.world.level.storage.LevelStorageSource.LevelStorageAccess;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -344,7 +343,7 @@ public final class Installer {
 		String message = backsUp(world) ? "instant-install.backing_up" : "instant-install.loading";
 		minecraft.gui.setScreen(new GenericMessageScreen(Component.translatable(message, project.title())));
 		load(project, files, () -> {
-			if (backsUp(world)) backUp(world);
+			if (backsUp(world)) Backups.make(world); // if this fails, the mod is not loaded
 			return loadAndSave(files);
 		}, isLoaded -> {
 			minecraft.gui.setScreen(previous);
@@ -353,13 +352,6 @@ public final class Installer {
 			minecraft.gui.setScreen(previous);
 			return null;
 		});
-	}
-
-	/** Makes the same file as the button of the game. If this fails, the mod is not loaded. */
-	private static void backUp(String world) throws IOException {
-		try (LevelStorageAccess access = minecraft.getLevelSource().createAccess(world)) {
-			access.makeWorldBackup();
-		}
 	}
 
 	/** Mods that are loaded, but may be off. */
