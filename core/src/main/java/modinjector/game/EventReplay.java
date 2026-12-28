@@ -79,7 +79,7 @@ public final class EventReplay {
 			Object commands = invoke(server, "getCommands");
 			Object selection = get(findClass("net/minecraft/commands/Commands$CommandSelection"), "INTEGRATED");
 			fire(COMMANDS + ".EVENT", invoke(commands, "getDispatcher"),
-					context(invoke(server, "registryAccess"), invoke(get(server, "worldData"), "enabledFeatures")),
+					context(invoke(get(server, "worldData"), "enabledFeatures")),
 					selection);
 			for (Object player : players) invoke(commands, "sendCommands", player);
 		}
@@ -110,7 +110,7 @@ public final class EventReplay {
 		if (added.containsKey(CLIENT_COMMANDS + ".EVENT")) {
 			Class<?> internals = findClass("net/fabricmc/fabric/impl/command/client/ClientCommandInternals");
 			fire(CLIENT_COMMANDS + ".EVENT", invoke(internals, "getActiveDispatcher"),
-					context(invoke(connection, "registryAccess"), invoke(connection, "enabledFeatures")));
+					context(invoke(connection, "enabledFeatures")));
 			invoke(internals, "addCommands", connection);
 		}
 		fire(CLIENT_PLAY + ".INIT", connection, client);
@@ -126,8 +126,8 @@ public final class EventReplay {
 		}
 	}
 
-	private static Object context(Object registries, Object features) throws ReflectiveOperationException {
-		return invoke(findClass("net/minecraft/commands/CommandBuildContext"), "simple", registries, features);
+	private static Object context(Object features) throws ReflectiveOperationException {
+		return invoke(findClass("net/minecraft/commands/CommandBuildContext"), "simple", features);
 	}
 
 	private static List<Object> copy(Object iterable) {
