@@ -259,6 +259,10 @@ public final class Linker {
 		} catch (NoSuchMethodException e) {
 			String args = desc.substring(1);
 			MethodHandle result = findAdded(owner, name, args);
+			if (result == null) {
+				args = patchedDesc(desc).substring(1);
+				result = findAdded(owner, name, args);
+			}
 			if (result == null) throw e;
 			for (Class<?> child : overriding(Set.of(owner), name, args)) result = ifInstance(child, findAdded(child, name, args).asType(result.type()), result);
 			return result;
