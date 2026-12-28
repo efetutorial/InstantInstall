@@ -1,5 +1,6 @@
 package modinjector.mixin;
 
+import java.lang.reflect.Array;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -40,6 +41,21 @@ final class FieldValues {
 		List<Object> result = new ArrayList<>();
 		for (int i = 1; i < current.length; i += 2) result.add(current[i]);
 		return result;
+	}
+
+	/** Shallow copy of all stored field cells into target. */
+	void copyTo(FieldValues target) {
+		Object[] current = entries;
+		for (int i = 0; i < current.length; i += 2) {
+			Object value = current[i + 1];
+			if (value != null && value.getClass().isArray()) {
+				int length = Array.getLength(value);
+				Object cell = Array.newInstance(value.getClass().getComponentType(), length);
+				System.arraycopy(value, 0, cell, 0, length);
+				value = cell;
+			}
+			target.put((String) current[i], value);
+		}
 	}
 
 	private static int indexOf(Object[] entries, String name) {
