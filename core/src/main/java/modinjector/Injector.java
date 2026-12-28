@@ -14,6 +14,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import modinjector.bytecode.ClassTools;
 import modinjector.bytecode.Redefinitions;
@@ -63,6 +64,7 @@ import static modinjector.game.Game.attempt;
 import static modinjector.mixin.MethodOverrides.applyForcedOverrides;
 import static modinjector.mixin.MethodOverrides.hasJumps;
 import static modinjector.mixin.MethodOverrides.overriddenJdkNames;
+import static modinjector.mixin.MixinConfigs.collectDeferred;
 import static modinjector.mixin.MixinConfigs.collectMixins;
 import static modinjector.mixin.MixinConfigs.initMixins;
 import static modinjector.mixin.MixinConfigs.mixinConfigs;
@@ -187,9 +189,10 @@ public final class Injector {
 
 		List<ClassNode> classes = code.classes().parallelStream().map(ClassTools::readClass).toList();
 		classes.forEach(ModClasses::add);
-		Set<Class<?>> changed = collectMixins(code.mixins());
+		Set<String> newClasses = classes.stream().map(node -> node.name).collect(Collectors.toSet());
+		Set<String> deferred = new LinkedHashSet<>();
+		Set<Class<?>> changed = collectMixins(code.mixins(), newClasses, deferred);
 		changed.addAll(MixinConfigs.removeMixins(replaced));
-		addDependentTargets(changed);
 		for (Map.Entry<ModCandidateImpl, Map<String, byte[]>> mod : mods.entrySet()) {
 			String accessWidener = mod.getKey().getMetadata().getClassTweaker();
 			if (accessWidener != null) applyAccessWidener(new String(mod.getValue().get(accessWidener), StandardCharsets.UTF_8));
@@ -201,6 +204,8 @@ public final class Injector {
 		byte[][] patched = writers.parallelStream().map(Supplier::get).toArray(byte[][]::new);
 		for (byte[] bytecode : patched) loadClass(bytecode);
 		System.out.println("[Injector] Loaded " + patched.length + " classes and " + code.mixins().size() + " mixins");
+		collectDeferred(deferred, changed);
+		addDependentTargets(changed);
 
 		rebuild(changed, code.configs());
 		createBridge();

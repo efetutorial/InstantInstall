@@ -11,6 +11,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import modinjector.Rollback;
 import modinjector.mods.ModClasses;
 import modinjector.mods.TypeNames;
+import net.fabricmc.loader.impl.launch.FabricLauncherBase;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
@@ -47,7 +48,11 @@ public final class AddedInterfaces {
 				return;
 			}
 			List<String> missing = new ArrayList<>(targets);
-			for (String target : targets) if (itf.isAssignableFrom(findClass(target))) missing.remove(target);
+			for (String target : targets) {
+				if (FabricLauncherBase.getLauncher().isClassLoaded(target.replace('/', '.')) && itf.isAssignableFrom(findClass(target))) {
+					missing.remove(target);
+				}
+			}
 			if (missing.isEmpty()) return;
 
 			addTargets(wrapped, name, missing);
