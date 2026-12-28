@@ -285,6 +285,7 @@ public final class CodeRedirector {
 		if (owner.startsWith("[")) return false;
 		if (ModClasses.contains(owner)) return inheritsHidden(owner, name, desc);
 		return isWidened(owner, name, desc)
+				|| desc.startsWith("(") && AddedInterfaces.isAddedMethod(owner, name, desc)
 				|| !desc.equals(desc.startsWith("(") ? remapper.mapMethodDesc(desc) : remapper.mapDesc(desc));
 	}
 
