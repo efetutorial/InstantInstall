@@ -4,7 +4,11 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import instantinstall.install.Installer;
 import instantinstall.install.Installer.State;
@@ -32,6 +36,7 @@ public final class InstallerScreen extends Screen {
 	private static final int UPDATE_WIDTH = 90;
 	private static final int MENU_WIDTH = 96;
 	private static final int SEARCH_DELAY_TICKS = 6; // 0.3 s, so that not every letter is a request
+	private static final int RETRY_DELAY = 5; // seconds after a page that could not be loaded
 
 	private final Screen parent;
 	private String query = "";
@@ -44,6 +49,10 @@ public final class InstallerScreen extends Screen {
 	private Component status = Component.empty();
 	private int ticksToSearch = 1;
 	private int searches;
+	/** Number of the results that Modrinth has sent for this search. */
+	private int offset;
+	/** Whether the next page can be loaded now. */
+	private boolean hasMore;
 	private final Pictures icons = new Pictures(() -> {});
 	private ProjectList list;
 	private Button updateAll;
@@ -137,17 +146,36 @@ public final class InstallerScreen extends Screen {
 
 	@Override
 	public void tick() {
-		updateAll.active = projects.stream().anyMatch(project -> Installer.state(project) == State.OUTDATED);
+		updateAll.active = showsInstalled && projects.stream().anyMatch(project -> Installer.state(project) == State.OUTDATED);
 		if (ticksToSearch > 0 && --ticksToSearch == 0) search();
+		if (hasMore && ticksToSearch == 0 && list.isNearEnd()) loadMore();
 	}
 
 	private void search() {
 		int number = ++searches;
 		show(List.of(), Component.translatable("instant-install.searching"));
-		(showsInstalled ? findInstalled() : Modrinth.search(query, kind, category, sorting)).whenCompleteAsync((found, error) -> {
+		(showsInstalled ? findInstalled() : Modrinth.search(query, kind, category, sorting, 0)).whenCompleteAsync((found, error) -> {
 			if (number != searches) return; // the text has changed since then
 			if (error != null) show(List.of(), Problems.describe(error));
 			else show(found, Component.translatable("instant-install.nothing_found"));
+			hasMore = !showsInstalled && !projects.isEmpty();
+		}, minecraft);
+	}
+
+	private void loadMore() {
+		int number = searches;
+		hasMore = false; // until this page is here
+		Modrinth.search(query, kind, category, sorting, offset).whenCompleteAsync((found, error) -> {
+			if (number != searches) return;
+			if (error != null) {
+				CompletableFuture.delayedExecutor(RETRY_DELAY, TimeUnit.SECONDS, minecraft).execute(() -> hasMore |= number == searches);
+				return;
+			}
+			offset += found.size();
+			hasMore = !found.isEmpty();
+			Set<String> shown = projects.stream().map(Project::key).collect(Collectors.toSet()); // the order can change between two pages
+			projects = Stream.concat(projects.stream(), found.stream().filter(project -> !shown.contains(project.key()))).toList();
+			list.showMore(projects, showsInstalled);
 		}, minecraft);
 	}
 
@@ -169,6 +197,8 @@ public final class InstallerScreen extends Screen {
 
 	private void show(List<Project> found, Component statusWhenEmpty) {
 		projects = found;
+		offset = found.size();
+		hasMore = false;
 		status = statusWhenEmpty;
 		list.show(found, showsInstalled);
 	}

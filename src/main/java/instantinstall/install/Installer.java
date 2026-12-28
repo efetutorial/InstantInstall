@@ -13,6 +13,8 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -39,7 +41,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.storage.LevelResource;
-import net.minecraft.world.level.storage.LevelStorageSource.LevelStorageAccess;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -87,6 +88,10 @@ public final class Installer {
 	private static final Minecraft minecraft = Minecraft.getInstance();
 	private static final Map<String, State> states = new HashMap<>();
 	private static final Queue<Project> waiting = new ArrayDeque<>();
+	/** Downloaded mods that go on when the player can be asked. */
+	private static final Queue<Runnable> downloaded = new ConcurrentLinkedQueue<>();
+	/** The folder of the world to open again when all mods are ready. */
+	private static String closedWorld;
 
 	private Installer() {}
 
@@ -184,7 +189,7 @@ public final class Installer {
 			return;
 		}
 		if (!FabricLoader.getInstance().isModLoaded(entry.modId())) { // it was off when the game started
-			run(project, () -> new Download(List.of(ModsFolder.read(entry.file()))), download -> check(project, download, false));
+			run(project, () -> new Download(List.of(ModsFolder.read(entry.file()))), download -> check(project, download, false), downloaded::add);
 			return;
 		}
 		run(project, () -> {
@@ -204,8 +209,13 @@ public final class Installer {
 	/** Called every tick. Mods are installed one after another, because each of them can have questions or close the world. */
 	public static void installWaiting() {
 		Screen screen = minecraft.gui.screen();
-		boolean canAsk = screen == null || screen instanceof InstallerScreen || screen instanceof ProjectScreen; // others are questions or a world that is being opened
-		if (canAsk && !waiting.isEmpty() && !states.containsValue(State.WORKING)) install(waiting.poll());
+		if (screen instanceof TitleScreen || minecraft.level != null) closedWorld = null; // the player has decided otherwise
+		boolean canAsk = screen == null || screen instanceof InstallerScreen || screen instanceof ProjectScreen || screen instanceof TitleScreen; // others are questions or a world that is being opened
+		if (!canAsk) return;
+		if (!downloaded.isEmpty()) downloaded.poll().run();
+		else if (states.containsValue(State.WORKING)) return;
+		else if (!waiting.isEmpty()) install(waiting.poll());
+		else if (closedWorld != null) minecraft.createWorldOpenFlows().openWorld(closedWorld, () -> minecraft.gui.setScreen(new TitleScreen()));
 	}
 
 	public static void install(Project project) {
@@ -214,7 +224,7 @@ public final class Installer {
 			return;
 		}
 		boolean isUpdate = project.isLocal() ? LocalMods.isOtherVersionLoaded(project) : Library.updateFor(project).isPresent();
-		run(project, () -> new Download(Downloader.download(project, isUpdate)), download -> check(project, download, isUpdate));
+		run(project, () -> new Download(Downloader.download(project, isUpdate)), download -> check(project, download, isUpdate), downloaded::add);
 	}
 
 	private static void installPack(Project project) {
@@ -326,6 +336,7 @@ public final class Installer {
 		ask("world_open", project, backup, () -> {
 			minecraft.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE); // saves it
 			minecraft.gui.setScreen(new InstallerScreen(new TitleScreen()));
+			if (Setting.REOPEN_WORLD.isOn()) closedWorld = world;
 			loadOnEmptyScreen(project, files, world);
 		});
 	}
@@ -344,22 +355,12 @@ public final class Installer {
 		String message = backsUp(world) ? "instant-install.backing_up" : "instant-install.loading";
 		minecraft.gui.setScreen(new GenericMessageScreen(Component.translatable(message, project.title())));
 		load(project, files, () -> {
-			if (backsUp(world)) backUp(world);
+			if (backsUp(world)) Backups.make(world); // if this fails, the mod is not loaded
 			return loadAndSave(files);
-		}, isLoaded -> {
-			minecraft.gui.setScreen(previous);
-			if (isLoaded && world != null && Setting.REOPEN_WORLD.isOn()) minecraft.createWorldOpenFlows().openWorld(world, () -> minecraft.gui.setScreen(new TitleScreen()));
-		}).exceptionally(error -> { // it may work, but was not saved
+		}, isLoaded -> minecraft.gui.setScreen(previous)).exceptionally(error -> { // it may work, but was not saved
 			minecraft.gui.setScreen(previous);
 			return null;
 		});
-	}
-
-	/** Makes the same file as the button of the game. If this fails, the mod is not loaded. */
-	private static void backUp(String world) throws IOException {
-		try (LevelStorageAccess access = minecraft.getLevelSource().createAccess(world)) {
-			access.makeWorldBackup();
-		}
 	}
 
 	/** Mods that are loaded, but may be off. */
@@ -399,11 +400,15 @@ public final class Installer {
 	}
 
 	private static <T> CompletableFuture<T> run(Project project, Callable<T> work, Consumer<T> next) {
+		return run(project, work, next, minecraft);
+	}
+
+	private static <T> CompletableFuture<T> run(Project project, Callable<T> work, Consumer<T> next, Executor executor) {
 		states.put(project.key(), State.WORKING);
 		return inBackground(work).thenApplyAsync(result -> {
 			next.accept(result);
 			return result;
-		}, minecraft).whenCompleteAsync((result, error) -> {
+		}, executor).whenCompleteAsync((result, error) -> {
 			if (error != null) fail(project, error);
 		}, minecraft);
 	}
