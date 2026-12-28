@@ -150,6 +150,18 @@ public final class FieldStorage {
 		return record.use();
 	}
 
+	/** Copies added field values from an object to its clone. */
+	static void copyValues(Object from, Object to) {
+		FieldValues source = existingValues(from);
+		if (source != null) source.copyTo(values(to));
+	}
+
+	private static FieldValues existingValues(Object self) {
+		if (self instanceof FieldCarrier carrier) return (FieldValues) carrier.injector$getValues();
+		Record record = find(records.get(System.identityHashCode(self)), self);
+		return record == null ? null : record.use();
+	}
+
 	private static FieldValues values(FieldCarrier carrier) {
 		Object values = carrier.injector$getValues();
 		if (values == null) {
