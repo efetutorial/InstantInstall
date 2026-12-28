@@ -5,10 +5,8 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
 import java.util.regex.Pattern;
 
@@ -38,10 +36,7 @@ public final class ResourceReload {
 	/** The package with the code of particles. */
 	private static final String PARTICLES = "net/minecraft/client/particle/";
 
-	private static volatile boolean isRunning, isReloading;
-
-	/** Work for the client thread. The game would forget its own when the player leaves a world. */
-	private static final Queue<Runnable> tasks = new ConcurrentLinkedQueue<>();
+	private static volatile boolean isRunning, isReloading, isNeeded;
 
 	/** Of the mods that wait for the next reload, used by the client thread. */
 	private static final List<String> newFiles = new ArrayList<>();
@@ -55,11 +50,6 @@ public final class ResourceReload {
 	/** Called before the first frame with new mods. */
 	public static void expect() {
 		isRunning = true;
-	}
-
-	/** Called before every frame. */
-	public static void runTasks() {
-		for (Runnable task = tasks.poll(); task != null; task = tasks.poll()) task.run();
 	}
 
 	/** Number of registered client resource reload listeners (vanilla + Fabric API), to detect newly added ones. */
@@ -87,12 +77,18 @@ public final class ResourceReload {
 		boolean hasAssets = hasNewEntries || contain(files, PREPARED) || listenerCount() > oldListeners;
 		Object client = Game.client(), server = Game.server();
 		if (hasData && server != null) ((Executor) server).execute(() -> attempt(() -> reloadData(server)));
-		if (hasAssets) tasks.add(() -> {
+		if (hasAssets) Game.execute(() -> {
 			newFiles.addAll(files);
 			newChanges.addAll(changed);
-			if (!isReloading) attempt(() -> reloadAssets(client)); // two at once break each other
+			isNeeded = true;
+			startNext();
 		});
-		else isRunning = isReloading;
+		else isRunning = isReloading || isNeeded;
+	}
+
+	/** Two reloads at once would break each other. */
+	static void startNext() {
+		if (isNeeded && !isReloading) Registries.ifClosed(() -> reloadAssets(Game.client()));
 	}
 
 	private static boolean contain(List<String> files, Pattern pattern) {
@@ -118,7 +114,7 @@ public final class ResourceReload {
 		Set<Class<?>> changed = Set.copyOf(newChanges);
 		newFiles.clear();
 		newChanges.clear();
-		isRunning = false;
+		isNeeded = isRunning = false;
 		if (findClass("net/minecraft/client/gui/screens/LoadingOverlay").isInstance(invoke(client, "getOverlay"))) {
 			invoke(client, "reloadResourcePacks"); // the game is already reloading, it will do this once more
 			return;
@@ -134,18 +130,19 @@ public final class ResourceReload {
 		listeners.removeAll(unneeded(client, files, changed));
 		Object reload;
 		try {
-			reload = invoke(manager, "createReload", background, (Executor) tasks::add, initialTask, opened);
+			reload = invoke(manager, "createReload", background, (Executor) Game::execute, initialTask, opened);
 		} finally {
 			listeners.clear();
 			listeners.addAll(all);
 		}
 		isRunning = isReloading = true;
 		((CompletableFuture<?>) invoke(reload, "done")).whenCompleteAsync((result, e) -> {
-			isRunning = isReloading = false;
+			isReloading = false;
+			isRunning = isNeeded;
 			if (e == null) attempt(ResourceReload::redrawTerrain);
 			report("Models, textures and sounds", e);
-			if (!newFiles.isEmpty()) attempt(() -> reloadAssets(client));
-		}, tasks::add);
+			startNext();
+		}, Game::execute);
 	}
 
 	/** These listeners would only stop the frames and the music. */
