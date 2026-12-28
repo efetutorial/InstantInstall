@@ -5,6 +5,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.invoke.MutableCallSite;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
@@ -33,6 +34,7 @@ import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
 import static modinjector.Environment.classLoader;
+import static modinjector.Environment.trusted;
 import static modinjector.Natives.patchVirtual;
 import static modinjector.bytecode.ClassTools.declaredMethods;
 import static modinjector.bytecode.ClassTools.findClass;
@@ -242,6 +244,9 @@ public final class MethodOverrides {
 	public static MethodHandle linkSuper(MethodHandles.Lookup lookup, Class<?> owner, String name, String desc, MethodType method) throws Throwable {
 		Class<?> caller = lookup.lookupClass();
 		if (owner == caller) return null; // private
+		if (owner == Object.class && name.equals("clone") && desc.equals("()Ljava/lang/Object;") && AddedInterfaces.isWrapped("java/lang/Cloneable")) {
+			return MethodHandles.lookup().findStatic(MethodOverrides.class, "cloneObject", MethodType.methodType(Object.class, Object.class));
+		}
 
 		for (Class<?> c : owner.isInterface() ? Collections.<Class<?>>singleton(owner) : supertypes(caller.getSuperclass(), new LinkedHashSet<>())) {
 			String type = Type.getInternalName(c);
@@ -253,6 +258,45 @@ public final class MethodOverrides {
 			if (declares(c, name, method)) return null;
 		}
 		return null;
+	}
+
+	/** Shallow copy of an object whose class gained Cloneable from a mixin and cannot use Object.clone. */
+	private static Object cloneObject(Object self) throws Throwable {
+		boolean isCloneable = self instanceof Cloneable;
+		if (!isCloneable) {
+			for (String target : AddedInterfaces.wrappedTargets("java/lang/Cloneable")) {
+				if (findClass(target).isInstance(self)) {
+					isCloneable = true;
+					break;
+				}
+			}
+		}
+		if (!isCloneable) throw new CloneNotSupportedException(self.getClass().getName());
+
+		Class<?> unsafeClass = Class.forName("jdk.internal.misc.Unsafe");
+		Object unsafe = trusted.findStatic(unsafeClass, "getUnsafe", MethodType.methodType(unsafeClass)).invoke();
+		Object copy = trusted.findVirtual(unsafeClass, "allocateInstance", MethodType.methodType(Object.class, Class.class))
+				.invoke(unsafe, self.getClass());
+		MethodHandle getFields = trusted.findVirtual(Class.class, "getDeclaredFields0", MethodType.methodType(Field[].class, boolean.class));
+		MethodHandle getOffset = trusted.findVirtual(unsafeClass, "objectFieldOffset", MethodType.methodType(long.class, Field.class)).bindTo(unsafe);
+		for (Class<?> c = self.getClass(); c != null; c = c.getSuperclass()) {
+			for (Field field : (Field[]) getFields.invoke(c, false)) {
+				if (Modifier.isStatic(field.getModifiers())) continue;
+				copyField(unsafeClass, unsafe, self, copy, (long) getOffset.invoke(field), field.getType());
+			}
+		}
+		if (copy instanceof FieldCarrier carrier) carrier.injector$setValues(null);
+		FieldStorage.copyValues(self, copy);
+		return copy;
+	}
+
+	private static void copyField(Class<?> unsafeClass, Object unsafe, Object from, Object to, long offset, Class<?> type) throws Throwable {
+		String kind = type.isPrimitive() ? Character.toUpperCase(type.getName().charAt(0)) + type.getName().substring(1) : "Reference";
+		Class<?> valueType = type.isPrimitive() ? type : Object.class;
+		Object value = trusted.findVirtual(unsafeClass, "get" + kind, MethodType.methodType(valueType, Object.class, long.class))
+				.invoke(unsafe, from, offset);
+		trusted.findVirtual(unsafeClass, "put" + kind, MethodType.methodType(void.class, Object.class, long.class, valueType))
+				.invoke(unsafe, to, offset, value);
 	}
 
 	private static boolean declares(Class<?> clazz, String name, MethodType type) {
@@ -274,9 +318,18 @@ public final class MethodOverrides {
 			for (MethodNode m : node.methods) {
 				if (!m.name.equals(name) || !m.desc.equals(desc)) continue;
 				m.name += OVERRIDE;
-				if (parent == node) forcedOverrides.add(new ForcedOverride(owner, name, desc, node.name));
+				if (!declaresInAncestor(node, name, desc)) forcedOverrides.add(new ForcedOverride(owner, name, desc, node.name));
 			}
 		}
+	}
+
+	private static boolean declaresInAncestor(ClassNode node, String name, String desc) {
+		for (ClassNode parent = ModClasses.get(node.superName); parent != null; parent = ModClasses.get(parent.superName)) {
+			for (MethodNode m : parent.methods) {
+				if (m.desc.equals(desc) && (m.name.equals(name) || m.name.equals(name + OVERRIDE))) return true;
+			}
+		}
+		return false;
 	}
 
 	/** Adds jumps to the overrides that do not have them: new ones and those whose owner has just been rebuilt. */
