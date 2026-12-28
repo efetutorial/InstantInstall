@@ -16,7 +16,9 @@ import java.util.stream.Collectors;
 import modinjector.Rollback;
 import modinjector.bytecode.Redefinitions;
 import modinjector.game.Game;
+import modinjector.mods.ModClasses;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
@@ -31,6 +33,8 @@ import org.objectweb.asm.tree.analysis.AnalyzerException;
 import org.objectweb.asm.tree.analysis.BasicInterpreter;
 import org.objectweb.asm.tree.analysis.BasicValue;
 import org.objectweb.asm.tree.analysis.Frame;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.struct.InjectionInfo;
 
 import static modinjector.bytecode.ClassTools.findTarget;
 import static modinjector.bytecode.ClassTools.isInitialized;
@@ -46,6 +50,8 @@ final class LateValues {
 
 	/** Beginning of names of the extracted assignments, the rest is the name of the field. */
 	private static final String PREFIX = "initializer$value$";
+	/** Mixin names injectors prefix$id$name, Fabric adds the mod id: prefix$id$mod$name. */
+	private static final int UNDECORATED_PARTS = 3, DECORATED_PARTS = 4;
 
 	/** Hooks that the game has the values of. */
 	private static final Set<String> used = Rollback.set();
@@ -73,7 +79,22 @@ final class LateValues {
 	}
 
 	private static boolean isValueHook(MethodNode method) {
-		return MixinApplier.isOurs(method) && !method.name.startsWith(Initializers.INJECTED) && method.name.contains("$");
+		if (!MixinApplier.isOurs(method) || method.name.startsWith(Initializers.INJECTED)) return false;
+		ClassNode mixin = ModClasses.get(mixinOf(method).replace('.', '/'));
+		if (mixin == null) return false;
+		String[] parts = method.name.split("\\$", DECORATED_PARTS);
+		if (parts.length < UNDECORATED_PARTS) return false;
+		String name = parts[parts.length - 1];
+		String undecorated = parts.length == DECORATED_PARTS ? parts[parts.length - 2] + "$" + name : null;
+		return mixin.methods.stream()
+				.filter(candidate -> candidate.name.equals(name) || candidate.name.equals(undecorated))
+				.anyMatch(candidate -> isValueInjector(candidate) && !ConstructorHooks.canRunLate(candidate));
+	}
+
+	private static boolean isValueInjector(MethodNode method) {
+		String inject = Type.getDescriptor(Inject.class);
+		return Injectors.annotations(method).anyMatch(annotation -> !annotation.desc.equals(inject)
+				&& InjectionInfo.getRegisteredAnnotations().stream().anyMatch(type -> Type.getDescriptor(type).equals(annotation.desc)));
 	}
 
 	private static List<MethodInsnNode> newCalls(MethodNode method, Map<String, MethodNode> hooks) {
