@@ -117,6 +117,7 @@ public final class Injector {
 				Set<Class<?>> changed = applyMods(mods, replaced);
 				applyToMods();
 				EventReplay events = new EventReplay();
+				int oldListeners = ResourceReload.listenerCount();
 				boolean hasNewEntries = register(mods); // mixins are enabled last, otherwise the game would call them before the mod is ready
 				ConstructorHooks.run(ids);
 				runAfterChange(ResourceReload::expect);
@@ -125,7 +126,7 @@ public final class Injector {
 				ModClasses.activate(replaced, folder);
 				attempt(() -> Callbacks.turnOn(ids));
 				attempt(() -> catchUp(ids, changed, events));
-				attempt(() -> ResourceReload.run(mods, changed, hasNewEntries));
+				attempt(() -> ResourceReload.run(mods, changed, hasNewEntries, oldListeners));
 				System.out.println("[Injector] Finished");
 				return true;
 			} catch (Throwable throwable) {
