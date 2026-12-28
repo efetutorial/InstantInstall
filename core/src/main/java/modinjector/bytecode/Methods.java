@@ -1,11 +1,15 @@
 package modinjector.bytecode;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.UnaryOperator;
 
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
@@ -76,5 +80,12 @@ public final class Methods {
 		List<AbstractInsnNode> result = new ArrayList<>();
 		for (AbstractInsnNode insn : method.instructions) if (insn.getOpcode() >= 0) result.add(insn);
 		return result;
+	}
+
+	/** Removes bridge methods whose signature collides with another method after type erasure. */
+	public static void removeDuplicateBridges(ClassNode node, UnaryOperator<String> mapDesc) {
+		Set<String> signatures = new HashSet<>();
+		for (MethodNode m : node.methods) if ((m.access & Opcodes.ACC_BRIDGE) == 0) signatures.add(m.name + mapDesc.apply(m.desc));
+		node.methods.removeIf(m -> (m.access & Opcodes.ACC_BRIDGE) != 0 && !signatures.add(m.name + mapDesc.apply(m.desc)));
 	}
 }

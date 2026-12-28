@@ -7,6 +7,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.net.URL;
+import java.util.Enumeration;
 import java.util.function.BiFunction;
 
 public final class Bridge {
@@ -24,6 +26,11 @@ public final class Bridge {
 	public static Class<?>[] bridgeHolders = {};
 	public static BiFunction<Object, Class<?>, Object> bridgeConvert;
 	public static BiFunction<Object, Object, Object> bridgeUnreflect;
+	public static BiFunction<String, Enumeration<URL>, Enumeration<URL>> bridgeResources;
+
+	public static Enumeration<URL> bridgeFindResources(String name, Enumeration<URL> existing) {
+		return bridgeResources == null ? existing : bridgeResources.apply(name, existing);
+	}
 
 	public static boolean bridgeIsRelevant(Object object) {
 		if (object instanceof Proxy) return true;
