@@ -5,8 +5,10 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
 import java.util.regex.Pattern;
 
@@ -39,6 +41,9 @@ public final class ResourceReload {
 
 	private static volatile boolean isRunning, isReloading;
 
+	/** Work for the client thread. The game would forget its own when the player leaves a world. */
+	private static final Queue<Runnable> tasks = new ConcurrentLinkedQueue<>();
+
 	/** Of the mods that wait for the next reload, used by the client thread. */
 	private static final List<String> newFiles = new ArrayList<>();
 	private static final Set<Class<?>> newChanges = new HashSet<>();
@@ -51,6 +56,11 @@ public final class ResourceReload {
 	/** Called before the first frame with new mods. */
 	public static void expect() {
 		isRunning = true;
+	}
+
+	/** Called before every frame. */
+	public static void runTasks() {
+		for (Runnable task = tasks.poll(); task != null; task = tasks.poll()) task.run();
 	}
 
 	/** Number of registered client resource reload listeners (vanilla + Fabric API), to detect newly added ones. */
@@ -78,7 +88,7 @@ public final class ResourceReload {
 		boolean hasAssets = hasNewEntries || contain(files, PREPARED) || listenerCount() > oldListeners;
 		Object client = Game.client(), server = Game.server();
 		if (hasData && server != null) ((Executor) server).execute(() -> attempt(() -> reloadData(server)));
-		if (hasAssets) ((Executor) client).execute(() -> {
+		if (hasAssets) tasks.add(() -> {
 			newFiles.addAll(files);
 			newChanges.addAll(changed);
 			if (!isReloading) attempt(() -> reloadAssets(client)); // two at once break each other
@@ -124,7 +134,7 @@ public final class ResourceReload {
 		listeners.removeAll(unneeded(client, files, changed));
 		Object reload;
 		try {
-			reload = invoke(manager, "createReload", background, client, initialTask, opened);
+			reload = invoke(manager, "createReload", background, (Executor) tasks::add, initialTask, opened);
 		} finally {
 			listeners.clear();
 			listeners.addAll(all);
@@ -135,7 +145,7 @@ public final class ResourceReload {
 			if (e == null) attempt(ResourceReload::redrawTerrain);
 			report("Models, textures and sounds", e);
 			if (!newFiles.isEmpty()) attempt(() -> reloadAssets(client));
-		}, (Executor) client);
+		}, tasks::add);
 	}
 
 	/** These listeners would only stop the frames and the music. */
