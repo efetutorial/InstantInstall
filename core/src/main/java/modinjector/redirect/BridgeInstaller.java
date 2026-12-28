@@ -16,6 +16,7 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 
 import modinjector.mixin.AddedInterfaces;
+import modinjector.mods.ModClasses;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
@@ -79,6 +80,14 @@ public final class BridgeInstaller {
 		for (Map.Entry<String, List<String>> entry : AddedInterfaces.wrapped().entrySet()) {
 			for (String target : entry.getValue()) Collections.addAll(interfaces, findClass(entry.getKey()), findClass(target));
 		}
+		List<Class<?>> erased = new ArrayList<>();
+		for (Map.Entry<String, List<String>> entry : AddedInterfaces.accessors().entrySet()) {
+			if (ModClasses.isMixin(entry.getKey())) continue; // @Accessor mixins are not real interfaces
+			try {
+				Class<?> itf = findClass(entry.getKey());
+				for (String target : entry.getValue()) Collections.addAll(erased, itf, findClass(target));
+			} catch (ClassNotFoundException | LinkageError ignored) {}
+		}
 		BiFunction<Object, Class<?>, Object> convert = (object, type) -> {
 			if (type == null) return unwrap(object);
 			Object result = findConverted(type, object);
@@ -86,10 +95,12 @@ public final class BridgeInstaller {
 		};
 		Bridge.bridgeTargets = targets.toArray(new Class<?>[0]);
 		Bridge.bridgeInterfaces = interfaces.toArray(new Class<?>[0]);
+		Bridge.bridgeErasedInterfaces = erased.toArray(new Class<?>[0]);
 		Bridge.bridgeConvert = convert;
 		clazz.getField("bridgeTargets").set(null, Bridge.bridgeTargets);
 		clazz.getField("bridgeConvert").set(null, convert);
 		clazz.getField("bridgeInterfaces").set(null, Bridge.bridgeInterfaces);
+		clazz.getField("bridgeErasedInterfaces").set(null, Bridge.bridgeErasedInterfaces);
 		if (!ReflectionPatcher.hasHolders()) return;
 
 		BiFunction<Object, Object, Object> unreflect = ReflectionPatcher::unreflectAdded;
