@@ -1,12 +1,16 @@
 package modinjector.redirect;
 
 import java.lang.invoke.CallSite;
+import java.lang.invoke.LambdaMetafactory;
+import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -49,6 +53,11 @@ public final class CodeRedirector {
 	private static final String LINK_DESC = MethodType.methodType(
 			CallSite.class, MethodHandles.Lookup.class, String.class, MethodType.class, // passed by the JVM
 			int.class, String.class, String.class, String.class, String.class // opcode, owner, name, desc, caller
+	).toMethodDescriptorString();
+	/** Descriptor of {@link Linker#lambda}. */
+	private static final String LAMBDA_DESC = MethodType.methodType(
+			CallSite.class, MethodHandles.Lookup.class, String.class, MethodType.class, // passed by the JVM
+			String.class, String.class, MethodHandle.class, String.class, Object[].class // sam, samDesc, impl, instantiatedDesc, extras
 	).toMethodDescriptorString();
 
 	/** Redirects the code of a loaded mod class. The result writes its bytecode and may run in any thread. */
@@ -225,6 +234,7 @@ public final class CodeRedirector {
 				replacement = redirectCall(call);
 			} else if (insn instanceof InvokeDynamicInsnNode indy) {
 				redirectHandles(indy);
+				if (isOwnCode) replacement = redirectLambda(indy);
 			} else if (insn.getOpcode() == Opcodes.NEW) {
 				allocations.push((TypeInsnNode) insn);
 			} else if (isOwnCode && insn instanceof TypeInsnNode type) {
@@ -273,6 +283,44 @@ public final class CodeRedirector {
 	private void redirectHandles(InvokeDynamicInsnNode indy) {
 		Object[] args = indy.bsmArgs = indy.bsmArgs.clone(); // the array is shared with copies of the method
 		for (int i = 0; i < args.length; i++) if (args[i] instanceof Handle handle) args[i] = redirectHandle(handle);
+	}
+
+	/** Lambdas of erased (inaccessible) functional interfaces cannot use LambdaMetafactory after erasure to Object. */
+	private AbstractInsnNode redirectLambda(InvokeDynamicInsnNode indy) {
+		if (!indy.bsm.getOwner().equals("java/lang/invoke/LambdaMetafactory")) return null;
+		Type returnType = Type.getReturnType(indy.desc);
+		if (returnType.getSort() != Type.OBJECT) return null;
+		String sam = returnType.getInternalName();
+
+		int arg = 0;
+		Type samType = (Type) indy.bsmArgs[arg++];
+		Handle impl = (Handle) indy.bsmArgs[arg++];
+		Type instantiated = (Type) indy.bsmArgs[arg++];
+		List<Object> extras = new ArrayList<>();
+		boolean hasHiddenMarker = false;
+		if (indy.bsm.getName().equals("altMetafactory")) {
+			int flags = (Integer) indy.bsmArgs[arg++];
+			if ((flags & LambdaMetafactory.FLAG_SERIALIZABLE) != 0) extras.add("java/io/Serializable");
+			if ((flags & LambdaMetafactory.FLAG_MARKERS) != 0) {
+				for (int i = 0, count = (Integer) indy.bsmArgs[arg++]; i < count; i++) {
+					String marker = ((Type) indy.bsmArgs[arg++]).getInternalName();
+					extras.add(marker);
+					if (isHidden(marker, types)) hasHiddenMarker = true;
+				}
+			}
+			if ((flags & LambdaMetafactory.FLAG_BRIDGES) != 0) {
+				for (int i = 0, count = (Integer) indy.bsmArgs[arg++]; i < count; i++) {
+					extras.add(((Type) indy.bsmArgs[arg++]).getDescriptor());
+				}
+			}
+		}
+		if (!isHidden(sam, types) && !hasHiddenMarker) return null;
+
+		List<Object> args = new ArrayList<>();
+		Collections.addAll(args, sam, samType.getDescriptor(), impl, instantiated.getDescriptor());
+		args.addAll(extras);
+		Handle bootstrap = new Handle(Opcodes.H_INVOKESTATIC, Type.getInternalName(Linker.class), "lambda", LAMBDA_DESC, false);
+		return new InvokeDynamicInsnNode(indy.name, indy.desc, bootstrap, args.toArray());
 	}
 
 	private AbstractInsnNode redirectType(TypeInsnNode insn) {
